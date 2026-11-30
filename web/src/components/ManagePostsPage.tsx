@@ -169,13 +169,14 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
 
     const filteredPosts = posts.filter(post => {
         const rawStatus = (post.status || '').toUpperCase();
+        const isArchived = rawStatus === 'ARCHIVED';
         const isRejected = rawStatus === 'REJECTED' || Boolean(post.rejectionReason) || Boolean(post.isDuplicate);
         const isFailed = rawStatus === 'FAILED' || Boolean(post.error);
         const isPublished = post.approved || rawStatus === 'PUBLISHED';
 
         if (statusFilter === 'LIVE' && !isPublished) return false;
         if (statusFilter === 'REJECTED' && !isRejected && !isFailed) return false;
-        if (statusFilter === 'PENDING' && (isPublished || isRejected || isFailed)) return false;
+        if (statusFilter === 'PENDING' && (isPublished || isRejected || isFailed || isArchived)) return false;
 
         const q = searchTerm.toLowerCase();
         const headlineStr = getLocalizedText(post.headline, (post as any).language || 'te');
@@ -296,6 +297,7 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
                     )}
                     {filteredPosts.map(post => {
                         const rawStatus = (post.status || '').toUpperCase();
+                        const isArchived = rawStatus === 'ARCHIVED';
                         const isRejected = rawStatus === 'REJECTED' || Boolean(post.rejectionReason) || Boolean(post.isDuplicate);
                         const isFailed = rawStatus === 'FAILED' || Boolean(post.error);
                         const isPublished = post.approved || rawStatus === 'PUBLISHED';
@@ -337,6 +339,9 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
                                             } else if (isProcessing) {
                                                 badgeClass = 'bg-blue-100 text-blue-800 border-blue-300';
                                                 badgeText = 'సిద్ధమవుతోంది...';
+                                            } else if (isArchived) {
+                                                badgeClass = 'bg-gray-100 text-gray-700 border-gray-300';
+                                                badgeText = 'ఆర్కైవ్ చేయబడింది';
                                             }
                                             return (
                                                 <span className={`inline-block px-2 py-0.5 text-xs font-bold rounded border ${badgeClass}`}>

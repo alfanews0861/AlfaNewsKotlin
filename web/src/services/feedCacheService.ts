@@ -49,6 +49,9 @@ export interface CachedFeedParams {
   state?: string | null;
   district?: string | null;
   limit?: number;
+  beforeMs?: number | null;
+  categories?: string[] | null;
+  stateOnly?: boolean;
 }
 
 const PROD_FEED_ORIGIN = 'https://alfanews.app';
@@ -84,6 +87,16 @@ export function buildCachedFeedUrl(params: CachedFeedParams, hostname?: string):
   }
   if (params.limit && Number.isFinite(params.limit) && params.limit > 0) {
     qs.set('limit', String(Math.floor(params.limit)));
+  }
+  if (params.beforeMs && Number.isFinite(params.beforeMs) && params.beforeMs > 0) {
+    qs.set('beforeMs', String(Math.floor(params.beforeMs)));
+  }
+  if (params.categories && params.categories.length > 0) {
+    const cleanCats = params.categories.map((c) => c.trim()).filter(Boolean).slice(0, 10);
+    if (cleanCats.length > 0) qs.set('cat', cleanCats.join(','));
+  }
+  if (params.stateOnly) {
+    qs.set('stateOnly', '1');
   }
   return `${base}?${qs.toString()}`;
 }
@@ -145,6 +158,7 @@ export async function fetchCachedLocalFeed(params: {
   state?: string | null;
   district?: string | null;
   limit?: number;
+  beforeMs?: number | null;
 }): Promise<CachedLocalFeedResponse | null> {
   const url = buildCachedFeedUrl({
     type: 'local',
@@ -152,6 +166,7 @@ export async function fetchCachedLocalFeed(params: {
     state: params.state,
     district: params.district,
     limit: params.limit ?? 20,
+    beforeMs: params.beforeMs ?? null,
   });
   const data = await fetchJsonWithTimeout<CachedLocalFeedResponse>(url);
   if (!data || !Array.isArray(data.posts) || data.posts.length === 0) {
@@ -163,13 +178,21 @@ export async function fetchCachedLocalFeed(params: {
 export async function fetchCachedPortalFeed(params: {
   col: string;
   state?: string | null;
+  district?: string | null;
   limit?: number;
+  beforeMs?: number | null;
+  categories?: string[] | null;
+  stateOnly?: boolean;
 }): Promise<CachedPortalFeedResponse | null> {
   const url = buildCachedFeedUrl({
     type: 'portal',
     col: params.col,
     state: params.state,
+    district: params.district,
     limit: params.limit ?? 30,
+    beforeMs: params.beforeMs ?? null,
+    categories: params.categories ?? null,
+    stateOnly: params.stateOnly,
   });
   const data = await fetchJsonWithTimeout<CachedPortalFeedResponse>(url);
   if (!data || !Array.isArray(data.posts) || data.posts.length === 0) {

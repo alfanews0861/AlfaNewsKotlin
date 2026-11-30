@@ -511,6 +511,20 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         const matchedDist = ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
         const catTags = CATEGORY_QUERY_MAP[selectedCategory];
 
+        // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Serve category/state/district slices from CDN first!
+        const edgeRes = await fetchCachedPortalFeed({
+          col: isAp || isTs ? 'news' : isExpansionState ? getCollectionForEdition(resolveStateCode(selectedCategory) || activeEditionState, EDITIONS[resolveStateCode(selectedCategory) || activeEditionState].primaryLanguage) : isDistGroup ? getCollectionForEdition(districtTab, EDITIONS[districtTab].primaryLanguage) : targetCollection,
+          state: isAp ? 'AP' : isTs ? 'TS' : isDistGroup ? districtTab : isExpansionState ? (resolveStateCode(selectedCategory) || activeEditionState) : inferredCatState,
+          district: matchedDist || null,
+          categories: !isAp && !isTs && !isExpansionState && !matchedDist && !isDistGroup && catTags?.length ? catTags : null,
+          stateOnly: isAp || isTs || isExpansionState || isDistGroup,
+          limit: 20,
+        });
+        if (isMounted && edgeRes && edgeRes.posts.length > 0) {
+          mergePosts(edgeRes.posts);
+          return;
+        }
+
         if (isAp) {
           try {
             const snapAp = await getDocs(
@@ -665,6 +679,22 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
       let fetched: NewsPost[] = [];
 
+      // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Paginate via CDN before touching Firestore
+      const edgeCat = await fetchCachedPortalFeed({
+        col: targetCol,
+        state: isAp ? 'AP' : isTs ? 'TS' : catStateCode,
+        district: matchedDist || null,
+        categories: !isAp && !isTs && !matchedDist && catTags?.length ? catTags : null,
+        stateOnly: isAp || isTs || (Boolean(resolvedState) && resolvedState !== 'AP' && resolvedState !== 'TS'),
+        beforeMs: oldestTs,
+        limit: 30,
+      });
+      if (edgeCat && edgeCat.posts.length > 0) {
+        mergePosts(edgeCat.posts);
+        if (edgeCat.posts.length < 30) setHasMoreCategory(false);
+        return;
+      }
+
       if (isAp) {
         const snap = await getDocs(
           query(
@@ -761,6 +791,20 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       const oldestPost = allPosts[allPosts.length - 1];
       const oldestTs = oldestPost?.timestamp || Date.now();
       const activeCol = getCollectionForEdition(activeEditionState, EDITIONS[activeEditionState]?.primaryLanguage);
+
+      // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Paginate homepage via CDN before touching Firestore
+      const edgeMore = await fetchCachedPortalFeed({
+        col: activeCol,
+        state: activeEditionState,
+        beforeMs: oldestTs,
+        limit: 35,
+      });
+      if (edgeMore && edgeMore.posts.length > 0) {
+        mergePosts(edgeMore.posts);
+        if (edgeMore.posts.length < 35) setHasMoreHome(false);
+        return;
+      }
+
       const newsRef = collection(db, activeCol);
 
       const snap = await getDocs(

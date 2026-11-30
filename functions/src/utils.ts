@@ -7,9 +7,9 @@ import * as os from 'os';
 import { execSync } from 'child_process';
 const sharp = require('sharp');
 export const REGION = "asia-south1";
-export const SCHEDULED_MODEL = "gemini-3.5-flash-lite";
-export const PRO_MODEL = "gemini-3.5-flash-lite";
-export const FLASH_MODEL = "gemini-3.5-flash-lite";
+export const SCHEDULED_MODEL = "gemini-2.5-flash";
+export const PRO_MODEL = "gemini-2.5-flash";
+export const FLASH_MODEL = "gemini-2.5-flash";
 export const IMAGEN_MODEL = "gemini-3.1-flash-lite-image";
 export const IMAGEN_FAST_MODEL = "gemini-3.1-flash-lite-image";
 export const SAFETY_SCAN_MAX_OUTPUT_TOKENS = 2048;
@@ -40,18 +40,20 @@ export function getTopicName(prefix: string, value: string): string {
 }
 
 export const TEXT_MODELS = [
-    "gemini-3.5-flash-lite",    // 1. Primary Free Tier - Maximum Quota (High RPD, 30 RPM)
-    "gemini-flash-lite-latest", // 2. Direct latest flash-lite alias (active non-deprecated fallback)
-    "gemini-3.1-flash-lite",    // 3. High-throughput stable lite fallback
-    "gemini-3.8-flash",         // 4. Quality fallback (Paid key preferred or remaining free quota)
-    "gemini-3.6-flash"          // 5. Secondary fallback
+    "gemini-2.5-flash",         // 1. Primary High-Stability (1,500 RPD, tested 200 OK across active keys)
+    "gemini-3.1-flash-lite",    // 2. High-throughput stable lite fallback (tested 200 OK)
+    "gemini-3.5-flash-lite",    // 3. Flash lite tier
+    "gemini-flash-lite-latest", // 4. Direct latest flash-lite alias
+    "gemini-3.8-flash",         // 5. Quality fallback
+    "gemini-3.6-flash"          // 6. Secondary fallback
 ];
 
 const IMAGE_ANALYSIS_MODELS = [
-    "gemini-3.5-flash-lite",  // 1. Primary for Vision/Scan: 1,500 RPD, 30 RPM, super fast image parsing
+    "gemini-2.5-flash",       // 1. Primary for Vision/Scan: 1,500 RPD, rock solid multimodal
     "gemini-3.1-flash-lite",  // 2. Secondary high-throughput vision
-    "gemini-3.6-flash",       // 3. Fallback
-    "gemini-3.7-flash"        // 4. Ultimate fallback
+    "gemini-3.5-flash-lite",  // 3. Fallback
+    "gemini-3.6-flash",       // 4. Fallback
+    "gemini-3.7-flash"        // 5. Ultimate fallback
 ];
 
 function getApiKeys(): string[] {
@@ -141,7 +143,7 @@ export async function runWithAIFallback<T>(
         keysToTry = [paidKeyClean, ...keysToTry.filter(k => k !== paidKeyClean)];
     }
 
-    const MAX_TOTAL_ATTEMPTS = Math.min(keysToTry.length * 3, 6);
+    const MAX_TOTAL_ATTEMPTS = Math.max(12, keysToTry.length * 2);
     let totalAttempts = 0;
     let lastError: any = null;
 
@@ -156,6 +158,7 @@ export async function runWithAIFallback<T>(
 
         const keyLabel = isPaidKey ? "PAID" : `KEY_${k + 1}`;
         const ai = getAIInstanceInternal(currentKey);
+        let consecutiveKeyErrors = 0;
 
         for (let m = 0; m < modelsToTry.length; m++) {
             if (totalAttempts >= MAX_TOTAL_ATTEMPTS) {
@@ -185,21 +188,30 @@ export async function runWithAIFallback<T>(
                     break;
                 }
 
-                // If 429 (rate/quota limit)
-                if (status === 429) {
-                    const isDailyQuotaExhausted = errMsg.toLowerCase().includes("quota") || errMsg.toLowerCase().includes("exhausted");
-                    if (isDailyQuotaExhausted && k < keysToTry.length - 1) {
-                        console.warn(`[KEY-QUOTA-SWITCH] Key ${keyLabel} daily quota exhausted. Switching to next key in pool...`);
-                        break;
-                    }
-                    console.warn(`[MODEL-429] Model ${currentModelName} (${keyLabel}) hit rate limit. Trying next model...`);
-                    await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
+                // If 404 (model not found / deprecated for this key), try next model on this same key
+                if (status === 404) {
+                    console.warn(`[MODEL-404] Model ${currentModelName} not supported on ${keyLabel}. Trying next model...`);
+                    continue;
                 }
 
-                // If 503/504 transient server overload, wait with progressive backoff before trying next model
-                if (status === 503 || status === 504) {
-                    console.warn(`[MODEL-OVERLOAD] Model ${currentModelName} (${keyLabel}) overloaded (503/504). Waiting briefly before next model...`);
-                    await new Promise(resolve => setTimeout(resolve, 1200 + Math.random() * 800));
+                // If 429 (rate/quota limit) or 503/504 (server overload)
+                if (status === 429 || status === 503 || status === 504) {
+                    consecutiveKeyErrors++;
+                    const isStrictDailyLimit = errMsg.toLowerCase().includes("per_day") || errMsg.toLowerCase().includes("daily limit");
+                    
+                    // If 2 consecutive models fail on this key or strict daily limit hit, switch to next key in pool
+                    if ((isStrictDailyLimit || consecutiveKeyErrors >= 2) && k < keysToTry.length - 1) {
+                        console.warn(`[KEY-SWITCH] Key ${keyLabel} encountered ${isStrictDailyLimit ? 'strict daily limit' : `${consecutiveKeyErrors} consecutive errors`}. Switching to next key in pool...`);
+                        break;
+                    }
+
+                    if (status === 429) {
+                        console.warn(`[MODEL-429] Model ${currentModelName} (${keyLabel}) hit rate limit. Trying next model...`);
+                        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
+                    } else {
+                        console.warn(`[MODEL-OVERLOAD] Model ${currentModelName} (${keyLabel}) overloaded (503/504). Waiting briefly before next model...`);
+                        await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 400));
+                    }
                 }
             }
         }
@@ -1418,6 +1430,9 @@ export async function processAndOptimizeNewsImage(
         // 🛡️ STEP 1: AI Obscenity & Safety Scan (Instant Guard against adult/vulgar images)
         const safetyResult = await scanImageSafetyWithGeminiAI(buffer);
         if (!safetyResult.isSafe) {
+            if ((safetyResult as any).isTemporaryError) {
+                throw new Error(`Image safety scan temporarily unavailable: ${safetyResult.safetyDetails}`);
+            }
             console.warn(`[IMAGE_BLOCKED_UNSAFE] Post ${postId}: Image rejected for safety: ${safetyResult.rejectionReason} (${safetyResult.safetyDetails})`);
             return {
                 optimizedUrl: "",

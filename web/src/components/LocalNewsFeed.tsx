@@ -183,13 +183,14 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
     }
 
     try {
-        // 🌐 PHASE 2: Server-Side Edge Cache (/api/feed?type=local) on Page 1 — Zero Firestore Egress!
-        if (isInitial) {
+        // 🌐 PHASE 2: Server-Side Edge Cache (/api/feed?type=local) for Page 1 & Cursor Pagination — Zero Firestore Egress!
+        if (isInitial || typeof lastVisible.current === 'number') {
             const cachedLocal = await fetchCachedLocalFeed({
                 col: targetCollection,
                 state: effectiveState,
                 district: activeDistrict,
                 limit: 15,
+                beforeMs: isInitial ? null : lastVisible.current,
             });
             if (cachedLocal && cachedLocal.posts.length > 0) {
                 lastVisible.current =
@@ -197,7 +198,14 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                     cachedLocal.posts[cachedLocal.posts.length - 1]?.timestamp ??
                     null;
                 const sorted = sortByThreeTierLocality(cachedLocal.posts);
-                setNews(sorted);
+                if (isInitial) {
+                    setNews(sorted);
+                } else {
+                    setNews((prev) => {
+                        const existingIds = new Set(prev.map((p) => p.id));
+                        return [...prev, ...sorted.filter((p) => !existingIds.has(p.id))];
+                    });
+                }
                 if (cachedLocal.posts.length < 10) setHasMore(false);
                 return;
             }

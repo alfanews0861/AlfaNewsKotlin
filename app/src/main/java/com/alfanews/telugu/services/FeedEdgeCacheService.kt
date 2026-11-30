@@ -57,7 +57,9 @@ object FeedEdgeCacheService {
         stateCode: String?,
         district: String?,
         language: Language,
-        limit: Int = 25
+        limit: Int = 25,
+        mainBeforeMs: Long? = null,
+        localBeforeMs: Long? = null
     ): CachedHomeFeedResult? = withContext(Dispatchers.IO) {
         try {
             val urlBuilder = FEED_ENDPOINT.toHttpUrl().newBuilder()
@@ -70,6 +72,12 @@ object FeedEdgeCacheService {
             }
             if (!district.isNullOrBlank()) {
                 urlBuilder.addQueryParameter("district", district.trim())
+            }
+            if (mainBeforeMs != null && mainBeforeMs > 0L) {
+                urlBuilder.addQueryParameter("mainBeforeMs", mainBeforeMs.toString())
+            }
+            if (localBeforeMs != null && localBeforeMs > 0L) {
+                urlBuilder.addQueryParameter("localBeforeMs", localBeforeMs.toString())
             }
 
             val root = executeGetJson(urlBuilder.build().toString()) ?: return@withContext null
@@ -112,7 +120,8 @@ object FeedEdgeCacheService {
         stateCode: String?,
         district: String?,
         language: Language,
-        limit: Int = 20
+        limit: Int = 20,
+        beforeMs: Long? = null
     ): CachedLocalFeedResult? = withContext(Dispatchers.IO) {
         try {
             val urlBuilder = FEED_ENDPOINT.toHttpUrl().newBuilder()
@@ -125,6 +134,9 @@ object FeedEdgeCacheService {
             }
             if (!district.isNullOrBlank()) {
                 urlBuilder.addQueryParameter("district", district.trim())
+            }
+            if (beforeMs != null && beforeMs > 0L) {
+                urlBuilder.addQueryParameter("localBeforeMs", beforeMs.toString())
             }
 
             val root = executeGetJson(urlBuilder.build().toString()) ?: return@withContext null

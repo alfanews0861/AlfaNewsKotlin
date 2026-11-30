@@ -630,7 +630,7 @@ export const monitorReporterActivity = onSchedule(
         schedule: "0 10 * * *",
         timeZone: "Asia/Kolkata",
         region: REGION,
-        memory: "256MiB",
+        memory: "512MiB",
         timeoutSeconds: 300
     },
     async () => {

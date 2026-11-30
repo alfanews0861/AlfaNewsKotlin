@@ -750,6 +750,56 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
             try {
                 val district = _userDistrict.value
                 val userState = Constants.mapDistrictToState(district)
+                val activeStateCode = resolveActiveStateCode(district)
+                val activeCollection = com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(activeStateCode, currentLanguage)
+
+                // 🌐 ZERO-EGRESS EDGE CACHE PAGINATION: Try /api/feed with epoch-ms cursors before touching Firestore
+                if (mainCursor == null && localCursor == null && (mainCursorTs != null || localCursorTs != null)) {
+                    val edgeMore = com.alfanews.telugu.services.FeedEdgeCacheService.fetchHomeFeed(
+                        collection = activeCollection,
+                        stateCode = activeStateCode.name,
+                        district = district,
+                        language = currentLanguage,
+                        limit = 20,
+                        mainBeforeMs = mainCursorTs,
+                        localBeforeMs = localCursorTs
+                    )
+                    if (edgeMore != null) {
+                        val edgeMain = (edgeMore.statePosts + edgeMore.main).distinctBy { it.id }
+                            .filter { isPostAllowedForHomeFeed(it, district, userState) }
+                        val edgeLocal = edgeMore.local.filter { isPostAllowedForHomeFeed(it, district, userState) }
+                        if (edgeMore.mainLastTs != null) mainCursorTs = edgeMore.mainLastTs
+                        if (edgeMore.localLastTs != null) localCursorTs = edgeMore.localLastTs
+
+                        val previousTail = _news.value.takeLast(6)
+                        val newPosts = withContext(Dispatchers.Default) {
+                            rankAndBlendPosts(
+                                pref = emptyList(),
+                                main = edgeMain,
+                                local = edgeLocal,
+                                isFirstPage = false,
+                                userDistrict = district,
+                                userState = userState,
+                                tailPrefix = previousTail
+                            )
+                        }
+                        val currentIds = _news.value.map { it.id }.toSet()
+                        val uniqueNewPosts = newPosts.filter { !currentIds.contains(it.id) }
+                        if (uniqueNewPosts.isNotEmpty()) {
+                            _news.value = _news.value + uniqueNewPosts
+                            consecutiveEmptyLoads = 0
+                        } else {
+                            consecutiveEmptyLoads += 1
+                            if (edgeMore.main.isEmpty() && edgeMore.local.isEmpty()) {
+                                _hasMore.value = false
+                            } else if (consecutiveEmptyLoads >= 6) {
+                                _hasMore.value = false
+                            }
+                        }
+                        return@launch
+                    }
+                }
+
                 val preferredCats = try {
                     AnalyticsService.getExpandedPreferredCategoriesForQuery(10)
                 } catch (e: Exception) {
@@ -758,7 +808,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                 val shouldFetchPref = preferredCats.isNotEmpty() && (prefCursor != null || prefCursorTs != null)
                 val shouldFetchLocal = (localCursor != null || localCursorTs != null) && !district.isNullOrBlank()
                 val shouldFetchMain = mainCursor != null || mainCursorTs != null
-                val newsRef = FirebaseService.db.collection(resolveActiveCollection(district))
+                val newsRef = FirebaseService.db.collection(activeCollection)
 
                 val prefBatchDeferred = async(Dispatchers.IO) {
                     if (shouldFetchPref) {

@@ -607,7 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        startNewsListener()
+        // Disabled startNewsListener() to eliminate per-device real-time Firestore egress; FCM handles breaking alerts.
         startWeatherAlertListener()
         startAppConfigListener()
         ensureDefaultSubscriptions()
@@ -1381,7 +1381,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _language.value = newLanguage
         prefs.language = newLanguage
         AnalyticsService.setAppLanguage(newLanguage.name)
-        startNewsListener()
         if (prefs.isNotificationsEnabled) {
             viewModelScope.launch {
                 NotificationHelper.syncEditionTopic(getApplication())
@@ -1450,8 +1449,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else if (uid.isNullOrBlank() || uid == "guest") {
                 syncUserFcmToken(null)
             }
-            // ✅ FIX: Update FCM topic subscriptions & live edition listener when district/state changes
-            startNewsListener()
+            // ✅ FIX: Update FCM topic subscriptions when district/state changes (no real-time news listener egress)
             if (prefs.isNotificationsEnabled) {
                 NotificationHelper.syncDistrictTopic(getApplication(), district)
             }

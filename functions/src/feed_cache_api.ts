@@ -30,7 +30,7 @@ interface CacheEntry {
 }
 
 const INSTANCE_CACHE_TTL_MS = 60 * 1000; // 60 seconds warm instance RAM shield
-const INSTANCE_CACHE_MAX_KEYS = 150;
+const INSTANCE_CACHE_MAX_KEYS = 60;
 const instanceCache = new Map<string, CacheEntry>();
 
 export function clearFeedInstanceCache(): void {
@@ -159,14 +159,24 @@ export function serializeSlimNewsPost(id: string, data: Record<string, any>): Re
     return out;
 }
 
+export function parseOptionalCursorMs(raw: unknown): number | null {
+    if (raw === undefined || raw === null || raw === "") return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return Math.floor(parsed);
+}
+
 export function buildFeedCacheKey(
     type: string,
     col: NewsCollectionName,
     stateCode: StateCode | null,
     canonicalDistrict: string,
-    limitVal: number
+    limitVal: number,
+    cursorTag = ""
 ): string {
-    return `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}`;
+    return cursorTag
+        ? `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}|${cursorTag}`
+        : `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}`;
 }
 
 function getFromInstanceCache(key: string): Record<string, any> | null {
@@ -206,7 +216,7 @@ export const getCachedFeed = onRequest(
     {
         region: REGION,
         cors: true,
-        memory: "256MiB",
+        memory: "512MiB",
         maxInstances: 10,
         concurrency: 40,
         timeoutSeconds: 15,
@@ -238,18 +248,36 @@ export const getCachedFeed = onRequest(
             const defaultLimit = feedType === "portal" ? 30 : feedType === "local" ? 20 : 25;
             const reqLimit = clampLimit(req.query.limit, defaultLimit, 5, 35);
 
+            const beforeMs = parseOptionalCursorMs(req.query.beforeMs);
+            const mainBeforeMs = parseOptionalCursorMs(req.query.mainBeforeMs) ?? beforeMs;
+            const localBeforeMs = parseOptionalCursorMs(req.query.localBeforeMs) ?? beforeMs;
+            const rawCats = req.query.cat ? String(req.query.cat).split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10) : [];
+            const stateOnly = String(req.query.stateOnly || "") === "1";
+            const isPaginated = mainBeforeMs !== null || localBeforeMs !== null;
+            const portalTag = feedType === "portal"
+                ? `p${beforeMs || 0}_s${stateOnly ? 1 : 0}_c${rawCats.join("+")}`
+                : "";
+            const cursorTag = isPaginated
+                ? `m${mainBeforeMs || 0}_l${localBeforeMs || 0}${portalTag ? `_${portalTag}` : ""}`
+                : portalTag;
+
             const cacheKey = buildFeedCacheKey(
                 feedType,
                 col,
                 resolvedState,
                 canonicalDistrict,
-                reqLimit
+                reqLimit,
+                cursorTag
             );
+
+            const cacheControlHeader = isPaginated
+                ? "public, max-age=300, s-maxage=600, stale-while-revalidate=120"
+                : "public, max-age=120, s-maxage=300, stale-while-revalidate=120";
 
             const cached = getFromInstanceCache(cacheKey);
             if (cached) {
                 res.set("Content-Type", "application/json; charset=utf-8");
-                res.set("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=120");
+                res.set("Cache-Control", cacheControlHeader);
                 res.set("Vary", "Accept-Encoding");
                 res.set("X-Alfa-Cache", "HIT");
                 res.status(200).json(cached);
@@ -265,44 +293,58 @@ export const getCachedFeed = onRequest(
             let payload: Record<string, any>;
 
             if (feedType === "home") {
-                const mainQuery = newsRef
+                const mainBase = newsRef
                     .where("approved", "==", true)
-                    .orderBy("timestamp", "desc")
-                    .limit(reqLimit);
+                    .orderBy("timestamp", "desc");
+                const mainQuery = (mainBeforeMs !== null
+                    ? mainBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
+                    : mainBase
+                ).limit(reqLimit);
 
-                const stateQuery = stateAliases.length > 0
+                const stateBase = stateAliases.length > 0
                     ? newsRef
                         .where("approved", "==", true)
                         .where("state", "in", stateAliases)
                         .orderBy("timestamp", "desc")
-                        .limit(12)
+                    : null;
+                const stateQuery = stateBase
+                    ? (mainBeforeMs !== null
+                        ? stateBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
+                        : stateBase
+                    ).limit(12)
                     : null;
 
-                const localQuery = districtAliases.length > 1
+                const localBase = districtAliases.length > 1
                     ? newsRef
                         .where("approved", "==", true)
                         .where("district", "in", districtAliases)
                         .orderBy("timestamp", "desc")
-                        .limit(12)
                     : districtAliases.length === 1
                         ? newsRef
                             .where("approved", "==", true)
                             .where("district", "==", districtAliases[0])
                             .orderBy("timestamp", "desc")
-                            .limit(12)
                         : null;
+                const localQuery = localBase
+                    ? (localBeforeMs !== null
+                        ? localBase.startAfter(admin.firestore.Timestamp.fromMillis(localBeforeMs))
+                        : localBase
+                    ).limit(12)
+                    : null;
 
-                const greetingQuery = newsRef
-                    .where("approved", "==", true)
-                    .where("type", "==", "greeting")
-                    .orderBy("timestamp", "desc")
-                    .limit(1);
+                const greetingQuery = !isPaginated
+                    ? newsRef
+                        .where("approved", "==", true)
+                        .where("type", "==", "greeting")
+                        .orderBy("timestamp", "desc")
+                        .limit(1)
+                    : null;
 
                 const [mainDocs, stateDocs, localDocs, greetingDocs] = await Promise.all([
                     safeQueryDocs(mainQuery),
                     stateQuery ? safeQueryDocs(stateQuery) : Promise.resolve([]),
                     localQuery ? safeQueryDocs(localQuery) : Promise.resolve([]),
-                    safeQueryDocs(greetingQuery),
+                    greetingQuery ? safeQueryDocs(greetingQuery) : Promise.resolve([]),
                 ]);
 
                 const main = mainDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
@@ -331,33 +373,41 @@ export const getCachedFeed = onRequest(
                 };
             } else if (feedType === "local") {
                 let docs: admin.firestore.QueryDocumentSnapshot[] = [];
+                const localStartAfter = localBeforeMs !== null
+                    ? admin.firestore.Timestamp.fromMillis(localBeforeMs)
+                    : null;
 
                 if (districtAliases.length > 0) {
-                    const primaryQuery = districtAliases.length > 1
+                    const primaryBase = districtAliases.length > 1
                         ? newsRef
                             .where("approved", "==", true)
                             .where("district", "in", districtAliases)
                             .orderBy("timestamp", "desc")
-                            .limit(reqLimit)
                         : newsRef
                             .where("approved", "==", true)
                             .where("district", "==", districtAliases[0])
-                            .orderBy("timestamp", "desc")
-                            .limit(reqLimit);
+                            .orderBy("timestamp", "desc");
+                    const primaryQuery = (localStartAfter
+                        ? primaryBase.startAfter(localStartAfter)
+                        : primaryBase
+                    ).limit(reqLimit);
 
                     docs = await safeQueryDocs(primaryQuery);
 
                     if (docs.length === 0) {
-                        const catFallback = newsRef
+                        const catBase = newsRef
                             .where("approved", "==", true)
                             .where("categories", "array-contains-any", districtAliases)
-                            .orderBy("timestamp", "desc")
-                            .limit(reqLimit);
+                            .orderBy("timestamp", "desc");
+                        const catFallback = (localStartAfter
+                            ? catBase.startAfter(localStartAfter)
+                            : catBase
+                        ).limit(reqLimit);
                         docs = await safeQueryDocs(catFallback);
                     }
                 }
 
-                if (docs.length === 0 && stateAliases.length > 0) {
+                if (docs.length === 0 && !localStartAfter && stateAliases.length > 0) {
                     const stateFallback = newsRef
                         .where("approved", "==", true)
                         .where("state", "in", stateAliases)
@@ -366,7 +416,7 @@ export const getCachedFeed = onRequest(
                     docs = await safeQueryDocs(stateFallback);
                 }
 
-                if (docs.length === 0) {
+                if (docs.length === 0 && !localStartAfter) {
                     const generalFallback = newsRef
                         .where("approved", "==", true)
                         .orderBy("timestamp", "desc")
@@ -388,83 +438,157 @@ export const getCachedFeed = onRequest(
                     },
                 };
             } else {
-                // type === "portal": combined homepage snapshot for Web Portal
-                const isExpansion = resolvedState !== null && resolvedState !== "AP" && resolvedState !== "TS";
-                const primaryQuery = isExpansion
-                    ? newsRef
-                        .where("approved", "==", true)
-                        .where("stateCode", "==", resolvedState)
-                        .orderBy("timestamp", "desc")
-                        .limit(reqLimit)
-                    : newsRef
-                        .where("approved", "==", true)
-                        .orderBy("timestamp", "desc")
-                        .limit(reqLimit);
+                // type === "portal": combined homepage snapshot or filtered category/district/state/paginated slice for Web Portal
+                const portalStartAfter = beforeMs !== null
+                    ? admin.firestore.Timestamp.fromMillis(beforeMs)
+                    : null;
 
-                const extraQueries: Promise<admin.firestore.QueryDocumentSnapshot[]>[] = isExpansion
-                    ? [
-                        safeQueryDocs(
-                            newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
-                        ),
-                        safeQueryDocs(
-                            newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
-                        ),
-                        stateAliases.length > 0
-                            ? safeQueryDocs(
-                                newsRef.where("approved", "==", true).where("state", "in", stateAliases).orderBy("timestamp", "desc").limit(12)
-                            )
-                            : Promise.resolve([]),
-                    ]
-                    : [
-                        safeQueryDocs(
-                            newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
-                        ),
-                        safeQueryDocs(
-                            newsRef.where("approved", "==", true).where("categories", "array-contains", "Cinema").orderBy("timestamp", "desc").limit(10)
-                        ),
-                        safeQueryDocs(
-                            newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
-                        ),
-                    ];
-
-                let primaryDocs = await safeQueryDocs(primaryQuery);
-                if (primaryDocs.length === 0 && isExpansion) {
-                    primaryDocs = await safeQueryDocs(
-                        newsRef.where("approved", "==", true).orderBy("timestamp", "desc").limit(reqLimit)
+                if (districtAliases.length > 0) {
+                    const distBase = districtAliases.length > 1
+                        ? newsRef.where("approved", "==", true).where("district", "in", districtAliases).orderBy("timestamp", "desc")
+                        : newsRef.where("approved", "==", true).where("district", "==", districtAliases[0]).orderBy("timestamp", "desc");
+                    const distQuery = (portalStartAfter ? distBase.startAfter(portalStartAfter) : distBase).limit(reqLimit);
+                    const distDocs = await safeQueryDocs(distQuery);
+                    const posts = distDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
+                    payload = {
+                        ok: true,
+                        type: "portal",
+                        col,
+                        state: resolvedState || "AP",
+                        district: canonicalDistrict || null,
+                        cachedAt: Date.now(),
+                        posts,
+                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                    };
+                } else if (rawCats.length > 0) {
+                    const catBase = rawCats.length > 1
+                        ? newsRef.where("approved", "==", true).where("categories", "array-contains-any", rawCats).orderBy("timestamp", "desc")
+                        : newsRef.where("approved", "==", true).where("categories", "array-contains", rawCats[0]).orderBy("timestamp", "desc");
+                    const catQuery = (portalStartAfter ? catBase.startAfter(portalStartAfter) : catBase).limit(reqLimit);
+                    const catDocs = await safeQueryDocs(catQuery);
+                    const posts = catDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
+                    payload = {
+                        ok: true,
+                        type: "portal",
+                        col,
+                        state: resolvedState || "AP",
+                        cachedAt: Date.now(),
+                        posts,
+                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                    };
+                } else if (stateOnly && stateAliases.length > 0) {
+                    const stBase = newsRef
+                        .where("approved", "==", true)
+                        .where("state", "in", stateAliases)
+                        .orderBy("timestamp", "desc");
+                    const stQuery = (portalStartAfter ? stBase.startAfter(portalStartAfter) : stBase).limit(reqLimit);
+                    const stDocs = await safeQueryDocs(stQuery);
+                    const posts = stDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
+                    payload = {
+                        ok: true,
+                        type: "portal",
+                        col,
+                        state: resolvedState || "AP",
+                        cachedAt: Date.now(),
+                        posts,
+                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                    };
+                } else if (portalStartAfter) {
+                    const pageDocs = await safeQueryDocs(
+                        newsRef
+                            .where("approved", "==", true)
+                            .orderBy("timestamp", "desc")
+                            .startAfter(portalStartAfter)
+                            .limit(reqLimit)
                     );
-                }
+                    const posts = pageDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
+                    payload = {
+                        ok: true,
+                        type: "portal",
+                        col,
+                        state: resolvedState || "AP",
+                        cachedAt: Date.now(),
+                        posts,
+                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                    };
+                } else {
+                    const isExpansion = resolvedState !== null && resolvedState !== "AP" && resolvedState !== "TS";
+                    const primaryQuery = isExpansion
+                        ? newsRef
+                            .where("approved", "==", true)
+                            .where("stateCode", "==", resolvedState)
+                            .orderBy("timestamp", "desc")
+                            .limit(reqLimit)
+                        : newsRef
+                            .where("approved", "==", true)
+                            .orderBy("timestamp", "desc")
+                            .limit(reqLimit);
 
-                const extraResults = await Promise.all(extraQueries);
-                const seen = new Set<string>();
-                const merged: Record<string, any>[] = [];
+                    const extraQueries: Promise<admin.firestore.QueryDocumentSnapshot[]>[] = isExpansion
+                        ? [
+                            safeQueryDocs(
+                                newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
+                            ),
+                            safeQueryDocs(
+                                newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
+                            ),
+                            stateAliases.length > 0
+                                ? safeQueryDocs(
+                                    newsRef.where("approved", "==", true).where("state", "in", stateAliases).orderBy("timestamp", "desc").limit(12)
+                                )
+                                : Promise.resolve([]),
+                        ]
+                        : [
+                            safeQueryDocs(
+                                newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
+                            ),
+                            safeQueryDocs(
+                                newsRef.where("approved", "==", true).where("categories", "array-contains", "Cinema").orderBy("timestamp", "desc").limit(10)
+                            ),
+                            safeQueryDocs(
+                                newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
+                            ),
+                        ];
 
-                for (const docList of [primaryDocs, ...extraResults]) {
-                    for (const d of docList) {
-                        if (!seen.has(d.id)) {
-                            seen.add(d.id);
-                            merged.push(serializeSlimNewsPost(d.id, d.data()));
+                    let primaryDocs = await safeQueryDocs(primaryQuery);
+                    if (primaryDocs.length === 0 && isExpansion) {
+                        primaryDocs = await safeQueryDocs(
+                            newsRef.where("approved", "==", true).orderBy("timestamp", "desc").limit(reqLimit)
+                        );
+                    }
+
+                    const extraResults = await Promise.all(extraQueries);
+                    const seen = new Set<string>();
+                    const merged: Record<string, any>[] = [];
+
+                    for (const docList of [primaryDocs, ...extraResults]) {
+                        for (const d of docList) {
+                            if (!seen.has(d.id)) {
+                                seen.add(d.id);
+                                merged.push(serializeSlimNewsPost(d.id, d.data()));
+                            }
                         }
                     }
-                }
-                merged.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                    merged.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
-                payload = {
-                    ok: true,
-                    type: "portal",
-                    col,
-                    state: resolvedState || "AP",
-                    cachedAt: Date.now(),
-                    posts: merged,
-                    cursors: {
-                        lastTs: merged.length > 0 ? merged[merged.length - 1].timestamp : null,
-                    },
-                };
+                    payload = {
+                        ok: true,
+                        type: "portal",
+                        col,
+                        state: resolvedState || "AP",
+                        cachedAt: Date.now(),
+                        posts: merged,
+                        cursors: {
+                            lastTs: merged.length > 0 ? merged[merged.length - 1].timestamp : null,
+                        },
+                    };
+                }
             }
 
             setInInstanceCache(cacheKey, payload);
 
             res.set("Content-Type", "application/json; charset=utf-8");
-            res.set("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=120");
+            res.set("Cache-Control", cacheControlHeader);
             res.set("Vary", "Accept-Encoding");
             res.set("X-Alfa-Cache", "MISS");
             res.status(200).json(payload);

@@ -545,8 +545,9 @@ export async function extractVideoAudioSpeechContext(videoUrl: string, postId: s
 
     const tempDir = os.tmpdir();
     const safeId = postId.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 32);
-    const audioPath = path.join(tempDir, `speech_${safeId}_${Date.now()}.mp3`);
-    const videoLocalPath = path.join(tempDir, `input_${safeId}.mp4`);
+    const runSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const audioPath = path.join(tempDir, `speech_${safeId}_${runSuffix}.mp3`);
+    const videoLocalPath = path.join(tempDir, `input_${safeId}_${runSuffix}.mp4`);
 
     try {
         console.log(`[VIDEO_SPEECH] Extracting speech from video for post ${safeId}...`);
@@ -657,9 +658,12 @@ export async function extractVideoAudioSpeechContext(videoUrl: string, postId: s
         console.warn(`[VIDEO_SPEECH_NOTICE] Video speech processing skipped/failed: ${e?.message || e}`);
         return "";
     } finally {
-        // ALWAYS clean up temporary speech audio file
+        // ALWAYS clean up temporary speech audio and downloaded video files
         try {
             if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
+        } catch (_) {}
+        try {
+            if (fs.existsSync(videoLocalPath)) fs.unlinkSync(videoLocalPath);
         } catch (_) {}
     }
 }
@@ -671,7 +675,8 @@ export async function performAIProcessing(
     headline: string,
     content: string,
     actualPostData: any,
-    recentStories: Array<{ id: string; headline: string; content: string; location: string }> = []
+    recentStories: Array<{ id: string; headline: string; content: string; location: string }> = [],
+    postId?: string
 ): Promise<any[]> {
     // 1. FAST PRE-CHECK: Text similarity against recent stories in the same mandal (0 Gemini Token cost)
     // Only trigger for near-identical copy-paste (>88% similarity) and NOT for routine welfare/ward-level events or video coverage
@@ -685,7 +690,7 @@ export async function performAIProcessing(
     let videoSpeechContext = "";
     if (isVideoPost && videoUrl && !videoUrl.includes('youtube.com') && !videoUrl.includes('youtu.be')) {
         try {
-            const targetId = actualPostData?.id || actualPostData?.postId || 'temp';
+            const targetId = postId || actualPostData?.id || actualPostData?.postId || 'temp';
             videoSpeechContext = await extractVideoAudioSpeechContext(videoUrl, targetId);
         } catch (e: any) {
             console.warn(`[AI_SPEECH_SKIP] Failed to extract video speech context: ${e?.message || e}`);
@@ -866,11 +871,12 @@ NOTIFICATION & PRIORITY RULES:
 
     // 🆓 Metadata, categorization, safety scan & full news story: FREE TIER KEYS with active non-deprecated fallbacks
     const metadataModels = [
-        "gemini-3.5-flash-lite",    // 1. Primary Free Tier (High RPD, 30 RPM)
-        "gemini-flash-lite-latest", // 2. Direct latest flash-lite alias (active non-deprecated fallback)
-        "gemini-3.1-flash-lite",    // 3. High-throughput stable lite fallback
-        "gemini-3.8-flash",         // 4. Quality fallback
-        "gemini-3.6-flash"          // 5. Secondary fallback
+        "gemini-2.5-flash",         // 1. Primary High-Stability (1,500 RPD, rock solid on Free Tier)
+        "gemini-3.1-flash-lite",    // 2. High-throughput stable lite fallback
+        "gemini-3.5-flash-lite",    // 3. Flash lite tier
+        "gemini-flash-lite-latest", // 4. Direct latest flash-lite alias
+        "gemini-3.8-flash",         // 5. Quality fallback
+        "gemini-3.6-flash"          // 6. Secondary fallback
     ];
 
     return await runWithAIFallback(async (ai, modelName) => {
@@ -1207,7 +1213,7 @@ export async function processNewsPostUpdateTransition(
 export const onNewsPostUpdated = onDocumentUpdated({
     document: "news/{postId}",
     region: REGION,
-    memory: "256MiB",
+    memory: "512MiB",
     timeoutSeconds: 60,
     maxInstances: 3
 }, async (event) => {
@@ -1369,7 +1375,7 @@ async function runNewsPostPipeline(
 
             // Fetch recent news in the same mandal/district from the last 6 hours (cost-effective)
             const recentMandalNews = await fetchRecentMandalNews(latestData, postId);
-            const processedStories = await performAIProcessing(headline, content, latestData, recentMandalNews);
+            const processedStories = await performAIProcessing(headline, content, latestData, recentMandalNews, postId);
             console.log(`[AI_SPLIT] Post ${postId} processed into ${processedStories.length} distinct stories.`);
 
             const availableMediaUrls: string[] = latestData.mediaUrls && latestData.mediaUrls.length > 0
@@ -3105,7 +3111,7 @@ function createEditionUpdatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'ne
     return onDocumentUpdated({
         document: `${collectionName}/{postId}`,
         region: REGION,
-        memory: "256MiB",
+        memory: "512MiB",
         timeoutSeconds: 60,
         maxInstances: 3
     }, async (event) => {

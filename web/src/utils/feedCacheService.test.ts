@@ -25,11 +25,19 @@ test('buildCachedFeedUrl builds normalized query strings without user-specific c
   assert.ok(homeUrl.includes('limit=25'));
 
   const localUrl = buildCachedFeedUrl(
-    { type: 'local', col: 'news_hi', state: 'UP', district: 'Lucknow', limit: 20 },
+    { type: 'local', col: 'news_hi', state: 'UP', district: 'Lucknow', limit: 20, beforeMs: 1730000000000 },
     'localhost'
   );
   assert.ok(localUrl.startsWith('https://alfanews.app/api/feed?'));
   assert.ok(localUrl.includes('type=local'));
   assert.ok(localUrl.includes('col=news_hi'));
   assert.ok(localUrl.includes('district=Lucknow'));
+  assert.ok(localUrl.includes('beforeMs=1730000000000'));
+
+  const portalCatUrl = buildCachedFeedUrl(
+    { type: 'portal', col: 'news', state: 'AP', categories: ['Politics', 'AP'], stateOnly: true, limit: 20 },
+    'alfanews.app'
+  );
+  assert.ok(portalCatUrl.includes('cat=Politics%2CAP'));
+  assert.ok(portalCatUrl.includes('stateOnly=1'));
 });

@@ -3,6 +3,7 @@ import {
     clampLimit,
     extractTimestampMs,
     getDistrictQueryAliases,
+    parseOptionalCursorMs,
     resolveSafeCollection,
     serializeSlimNewsPost,
 } from "./feed_cache_api";
@@ -81,7 +82,17 @@ describe("feed_cache_api helpers", () => {
         const key1 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 25);
         const key2 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 25);
         const key3 = buildFeedCacheKey("local", "news_hi", "UP", "Lucknow", 20);
+        const key4 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 20, "m1700000000000_l1700000000000");
         expect(key1).toBe(key2);
         expect(key1).not.toBe(key3);
+        expect(key1).not.toBe(key4);
+    });
+
+    test("parseOptionalCursorMs validates positive epoch ms cursors", () => {
+        expect(parseOptionalCursorMs(undefined)).toBeNull();
+        expect(parseOptionalCursorMs("")).toBeNull();
+        expect(parseOptionalCursorMs("-100")).toBeNull();
+        expect(parseOptionalCursorMs("abc")).toBeNull();
+        expect(parseOptionalCursorMs("1730000000000")).toBe(1730000000000);
     });
 });

@@ -676,6 +676,37 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                  val activeStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(prefs.selectedState, district)
                      ?: prefs.getEffectiveStateCode()
                  val collectionName = com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(activeStateCode, currentLanguage)
+
+                 // 🌐 ZERO-EGRESS EDGE CACHE PAGINATION: Try /api/feed?type=local with beforeMs cursor first
+                 if (currentLastDoc == null && currentLastTs != null) {
+                     val edgeMore = com.alfanews.telugu.services.FeedEdgeCacheService.fetchLocalFeed(
+                         collection = collectionName,
+                         stateCode = activeStateCode.name,
+                         district = district,
+                         language = currentLanguage,
+                         limit = pageSize,
+                         beforeMs = currentLastTs
+                     )
+                     if (edgeMore != null) {
+                         val filteredEdge = withContext(Dispatchers.Default) {
+                             edgeMore.posts.filter { isNormalLocalNews(it) && isStateMatch(it, district) }
+                         }
+                         lastDocumentTs = edgeMore.lastTs
+                         _hasMore.value = edgeMore.posts.size >= 5
+                         val currentIds = _news.value.map { it.id }.toSet()
+                         val uniqueNewPosts = filteredEdge.filter { post: NewsPost -> !currentIds.contains(post.id) }
+                         if (uniqueNewPosts.isNotEmpty()) {
+                             val rankedNewPosts = withContext(Dispatchers.Default) {
+                                 rankLocalFeed(uniqueNewPosts, district, isFirstPage = false)
+                             }
+                             _news.value = _news.value + rankedNewPosts
+                         } else {
+                             _hasMore.value = false
+                         }
+                         return@launch
+                     }
+                 }
+
                  val newsRef = FirebaseService.db.collection(collectionName)
                  var snapshot: com.google.firebase.firestore.QuerySnapshot? = null
                  val districtAliases = getDistrictAliases(district)
