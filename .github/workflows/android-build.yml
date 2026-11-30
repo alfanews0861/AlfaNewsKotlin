@@ -19,15 +19,50 @@ jobs:
         cache: gradle
 
     - name: Decode Keystore
+      env:
+        KEYSTORE_B64: ${{ secrets.KEYSTORE }}
       run: |
-        echo "${{ secrets.KEYSTORE }}" | base64 -d > release.jks || echo "${{ secrets.KEYSTORE }}" | base64 --decode > release.jks
-        cp release.jks app/release.jks
+        if [ -n "$KEYSTORE_B64" ]; then
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > release.jks || printf '%s' "$KEYSTORE_B64" | base64 --decode > release.jks
+          cp release.jks app/release.jks
+        fi
 
     - name: Setup Google Services
+      env:
+        GOOGLE_SERVICES_JSON_SECRET: ${{ secrets.GOOGLE_SERVICES_JSON }}
       run: |
-        if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
-          echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 -d > app/google-services.json 2>/dev/null || echo "${{ secrets.GOOGLE_SERVICES_JSON }}" > app/google-services.json
-        fi
+        python3 - << 'EOF'
+        import base64, json, os, sys
+
+        raw = os.environ.get("GOOGLE_SERVICES_JSON_SECRET", "").strip()
+        target = "app/google-services.json"
+
+        if raw:
+            decoded = None
+            if raw.startswith("{"):
+                decoded = raw
+            else:
+                try:
+                    decoded = base64.b64decode("".join(raw.split())).decode("utf-8")
+                except Exception as e:
+                    print(f"Failed to base64-decode GOOGLE_SERVICES_JSON secret: {e}", file=sys.stderr)
+                    sys.exit(1)
+            try:
+                json.loads(decoded)
+            except Exception as e:
+                print(f"GOOGLE_SERVICES_JSON secret is not valid JSON: {e}", file=sys.stderr)
+                sys.exit(1)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(decoded)
+            print("Wrote app/google-services.json from GOOGLE_SERVICES_JSON secret.")
+
+        if not os.path.isfile(target) or os.path.getsize(target) == 0:
+            print(
+                "::error::app/google-services.json is missing. Commit app/google-services.json to the repository or set the GOOGLE_SERVICES_JSON GitHub Actions secret.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        EOF
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
