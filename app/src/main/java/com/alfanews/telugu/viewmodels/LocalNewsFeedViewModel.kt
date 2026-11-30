@@ -697,7 +697,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                          val uniqueNewPosts = filteredEdge.filter { post: NewsPost -> !currentIds.contains(post.id) }
                          if (uniqueNewPosts.isNotEmpty()) {
                              val rankedNewPosts = withContext(Dispatchers.Default) {
-                                 rankLocalFeed(uniqueNewPosts, district, isFirstPage = false)
+                                 rankLocalNews(uniqueNewPosts, district, currentUser)
                              }
                              _news.value = _news.value + rankedNewPosts
                          } else {
