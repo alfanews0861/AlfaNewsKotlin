@@ -162,6 +162,10 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
               onReporterClick={(reporterId) => {
                 navigateTo(`/reporter/${reporterId}`);
               }}
+              onApplyReporterClick={() => {
+                setActiveTab('create');
+                setCreateSubView('job_application');
+              }}
             />
           </div>
         )}
@@ -178,6 +182,10 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
               hideHeader={true}
               onReporterClick={(reporterId) => {
                 navigateTo(`/reporter/${reporterId}`);
+              }}
+              onApplyReporterClick={() => {
+                setActiveTab('create');
+                setCreateSubView('job_application');
               }}
             />
           </div>

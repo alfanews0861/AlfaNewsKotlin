@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import NewsCard from './NewsCard';
-import AdMobCard from './AdMobCard';
+import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
 import { preloadImages } from '../utils/imageHelper';
@@ -48,6 +48,7 @@ interface NewsFeedProps {
   selectedState?: StateCode | null;
   selectedDistrict?: string | null;
   refreshVersion?: number;
+  onApplyReporterClick?: () => void;
 }
 
 const NewsFeed: React.FC<NewsFeedProps> = ({
@@ -61,6 +62,7 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
   selectedState,
   selectedDistrict,
   refreshVersion = 0,
+  onApplyReporterClick,
 }) => {
   const hasMoreRef = useRef(true);
   
@@ -531,11 +533,11 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                 </div>
             ];
             
-            // 🎯 Every 5 news articles: Render full-screen Ad Card matching Android App
+            // 🎯 Every 5 news articles: Render Reporter Recruitment Ad Card
             if ((index + 1) % 5 === 0) {
                 elements.push(
-                    <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-black">
-                        <AdMobCard />
+                    <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
+                        <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
                     </div>
                 );
             }

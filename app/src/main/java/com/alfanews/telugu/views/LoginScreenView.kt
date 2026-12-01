@@ -52,6 +52,12 @@ fun LoginScreenView(
     val loginUiState by loginViewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    DisposableEffect(Unit) {
+        onDispose {
+            loginViewModel.resetState()
+        }
+    }
+
     LaunchedEffect(loginUiState.isLoginSuccessful) {
         if (loginUiState.isLoginSuccessful) {
             onLoginSuccess(loginUiState.isNewUser)
@@ -71,21 +77,33 @@ fun LoginScreenView(
                 if (idToken != null) {
                     val credential = GoogleAuthProvider.getCredential(idToken, null)
                     loginViewModel.signInWithCredential(credential, context)
+                } else {
+                    loginViewModel.setError(context.getString(R.string.google_id_token_missing))
                 }
             } catch (e: ApiException) {
-                // Handled in ViewModel
+                if (e.statusCode != 12501 && e.statusCode != com.google.android.gms.common.api.CommonStatusCodes.CANCELED) {
+                    loginViewModel.setError(
+                        context.getString(
+                            R.string.google_login_failed,
+                            e.localizedMessage ?: context.getString(R.string.google_login_status_code, e.statusCode.toString())
+                        )
+                    )
+                }
             } catch (e: Exception) {
-                // Handled in ViewModel
+                loginViewModel.setError(
+                    context.getString(R.string.google_login_failed, e.localizedMessage ?: context.getString(R.string.unknown_error))
+                )
             }
-        } else {
-            if (result.resultCode != Activity.RESULT_CANCELED) {
-                // Handled in ViewModel
-            }
+        } else if (result.resultCode != Activity.RESULT_CANCELED) {
+            loginViewModel.setError(context.getString(R.string.google_sign_in_failed, result.resultCode))
         }
     }
 
     Dialog(
-        onDismissRequest = onClose,
+        onDismissRequest = {
+            loginViewModel.resetState()
+            onClose()
+        },
         properties = DialogProperties(
             usePlatformDefaultWidth = false
         )
@@ -128,7 +146,10 @@ fun LoginScreenView(
                             color = MaterialTheme.colorScheme.primary
                         )
                         IconButton(
-                            onClick = onClose,
+                            onClick = {
+                                loginViewModel.resetState()
+                                onClose()
+                            },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
@@ -182,7 +203,9 @@ fun LoginScreenView(
                                 val googleSignInClient = GoogleSignIn.getClient(context, gso)
                                 googleSignInLauncher.launch(googleSignInClient.signInIntent)
                             } catch (e: Exception) {
-                                // Handled in ViewModel
+                                loginViewModel.setError(
+                                    context.getString(R.string.google_login_failed, e.localizedMessage ?: context.getString(R.string.technical_error))
+                                )
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -268,7 +291,7 @@ private fun PhoneAuthSection(
                             }
                         )
                     } else {
-                        // Handled in ViewModel
+                        loginViewModel.setError(context.getString(R.string.technical_error))
                     }
                 },
                 enabled = phoneNumber.length == 10 && !loginUiState.isLoading,

@@ -471,7 +471,10 @@ class LoginViewModel : ViewModel() {
                     signInWithCredential(credential, context)
                 }
                 override fun onVerificationFailed(e: FirebaseException) {
-                    _uiState.value = LoginUiState(errorMessage = e.localizedMessage)
+                    android.util.Log.e("LoginViewModel", "Phone verification failed: ${e.message}", e)
+                    _uiState.value = LoginUiState(
+                        errorMessage = e.localizedMessage ?: context.getString(R.string.otp_send_failed)
+                    )
                 }
                 override fun onCodeSent(
                     verificationId: String,
@@ -483,6 +486,10 @@ class LoginViewModel : ViewModel() {
             })
             .build()
         PhoneAuthProvider.verifyPhoneNumber(options)
+    }
+
+    fun setError(message: String) {
+        _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = message)
     }
 
     fun resetState() {

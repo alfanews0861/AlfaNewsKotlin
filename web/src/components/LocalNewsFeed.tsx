@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import NewsCard from './NewsCard';
-import AdMobCard from './AdMobCard';
+import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
 import { preloadImages } from '../utils/imageHelper';
@@ -34,6 +34,7 @@ interface LocalNewsFeedProps {
   selectedState?: StateCode | null;
   selectedDistrict?: string | null;
   hideHeader?: boolean;
+  onApplyReporterClick?: () => void;
 }
 
 const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
@@ -45,6 +46,7 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
   selectedState,
   selectedDistrict,
   hideHeader = false,
+  onApplyReporterClick,
 }) => {
   const [news, setNews] = useState<NewsPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -383,11 +385,11 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                                 <NewsCard post={post} language={language} onProfileClick={onProfileClick} currentUser={currentUser} onCategoryClick={() => {}} onReporterClick={onReporterClick} />
                             </div>
                         ];
-                        // 🎯 Every 5 news articles: Render AdMob Card
+                        // 🎯 Every 5 news articles: Render Reporter Recruitment Ad Card
                         if ((index + 1) % 5 === 0) {
                             elements.push(
-                                <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-black">
-                                    <AdMobCard />
+                                <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
+                                    <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
                                 </div>
                             );
                         }
