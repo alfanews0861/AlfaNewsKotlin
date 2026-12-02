@@ -1039,6 +1039,8 @@ export interface ReporterApplicationLocale {
  * Resolves localized sub-district unit name and human editorial messages for all 9 states × 5 languages.
  * AP & TS default to Telugu (exact legacy strings preserved). Expansion states use their state-bound language.
  */
+const WHATSAPP_REPORTERS_GROUP_URL = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi";
+
 export function getReporterApplicationLocale(
     rawState?: string | null,
     rawLanguage?: string | null,
@@ -1080,7 +1082,7 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'कृपया वर्तमान संस्था या व्यवसाय दर्ज करें।',
             incompleteReason: `आवश्यक विवरण (पूरा नाम, मान्य 10 अंकों का फोन नंबर, जिला, ${unit}) अधूरे हैं।`,
             welcomeDeskMsg: (name, area) =>
-                `नमस्कार ${name || 'मित्र'}, अल्फा न्यूज़ रिपोर्टर टीम में आपका हार्दिक स्वागत है! 🎉\n\nआपको ${area} ${unit} का रिपोर्टर नियुक्त किया गया है। कृपया प्रतिदिन अपने क्षेत्र की कम से कम एक ताज़ा खबर ऐप पर भेजें। किसी भी सहायता के लिए आप सीधे यहाँ एडिटोरियल डेस्क को संदेश भेज सकते हैं। शुभकामनाएं!`,
+                `नमस्कार ${name || 'मित्र'}, अल्फा न्यूज़ रिपोर्टर टीम में आपका हार्दिक स्वागत है! 🎉\n\nआपको ${area} ${unit} का रिपोर्टर नियुक्त किया गया है। कृपया प्रतिदिन अपने क्षेत्र की कम से कम एक ताज़ा खबर ऐप पर भेजें। किसी भी सहायता के लिए आप सीधे यहाँ एडिटोरियल डेस्क को संदेश भेज सकते हैं।\n\nहमारे आधिकारिक रिपोर्टर WhatsApp ग्रुप में जुड़ें:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nशुभकामनाएं!`,
             welcomePushTitle: 'अल्फा न्यूज़ रिपोर्टर टीम में स्वागत है! 🎉',
             welcomePushBody: (area) => `आपको ${area} ${unit} का रिपोर्टर स्वीकृत किया गया है। आज से ही खबरें पोस्ट करना शुरू करें!`,
             conflictDeskMsg: (name, area, existingRepName) =>
@@ -1108,7 +1110,7 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'ਕਿਰਪਾ ਕਰਕੇ ਮੌਜੂਦਾ ਸੰਸਥਾ ਜਾਂ ਕਿੱਤਾ ਦਰਜ ਕਰੋ।',
             incompleteReason: `ਜ਼ਰੂਰੀ ਵੇਰਵੇ (ਪੂਰਾ ਨਾਮ, ਸਹੀ 10 ਅੰਕਾਂ ਦਾ ਫ਼ੋਨ, ਜ਼ਿਲ੍ਹਾ, ${unit}) ਅਧੂਰੇ ਹਨ।`,
             welcomeDeskMsg: (name, area) =>
-                `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${name || 'ਦੋਸਤ'}, ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਤੁਹਾਡਾ ਨਿੱਘਾ ਸਵਾਗਤ ਹੈ! 🎉\n\nਤੁਹਾਨੂੰ ${area} ${unit} ਦਾ ਰਿਪੋਰਟਰ ਨਿਯੁਕਤ ਕੀਤਾ ਗਿਆ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਰੋਜ਼ਾਨਾ ਆਪਣੇ ਇਲਾਕੇ ਦੀ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਤਾਜ਼ਾ ਖ਼ਬਰ ਐਪ ਵਿੱਚ ਪੋਸਟ ਕਰੋ। ਕਿਸੇ ਵੀ ਮਦਦ ਲਈ ਤੁਸੀਂ ਸਿੱਧਾ ਇੱਥੇ ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜ ਸਕਦੇ ਹੋ। ਸ਼ੁਭਕਾਮਨਾਵਾਂ!`,
+                `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${name || 'ਦੋਸਤ'}, ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਤੁਹਾਡਾ ਨਿੱਘਾ ਸਵਾਗਤ ਹੈ! 🎉\n\nਤੁਹਾਨੂੰ ${area} ${unit} ਦਾ ਰਿਪੋਰਟਰ ਨਿਯੁਕਤ ਕੀਤਾ ਗਿਆ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਰੋਜ਼ਾਨਾ ਆਪਣੇ ਇਲਾਕੇ ਦੀ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਤਾਜ਼ਾ ਖ਼ਬਰ ਐਪ ਵਿੱਚ ਪੋਸਟ ਕਰੋ। ਕਿਸੇ ਵੀ ਮਦਦ ਲਈ ਤੁਸੀਂ ਸਿੱਧਾ ਇੱਥੇ ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜ ਸਕਦੇ ਹੋ।\n\nਸਾਡੇ ਅਧਿਕਾਰਤ ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nਸ਼ੁਭਕਾਮਨਾਵਾਂ!`,
             welcomePushTitle: 'ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਸਵਾਗਤ ਹੈ! 🎉',
             welcomePushBody: (area) => `ਤੁਹਾਨੂੰ ${area} ${unit} ਦੇ ਰਿਪੋਰਟਰ ਵਜੋਂ ਮਨਜ਼ੂਰੀ ਮਿਲ ਗਈ ਹੈ। ਅੱਜ ਤੋਂ ਹੀ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰਨਾ ਸ਼ੁਰੂ ਕਰੋ!`,
             conflictDeskMsg: (name, area, existingRepName) =>
@@ -1136,7 +1138,7 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'કૃપા કરીને વર્તમાન સંસ્થા અથવા વ્યવસાય દાખલ કરો.',
             incompleteReason: `જરૂરી વિગતો (પૂરું નામ, માન્ય 10 અંકનો ફોન, જિલ્લો, ${unit}) અધૂરી છે.`,
             welcomeDeskMsg: (name, area) =>
-                `નમસ્કાર ${name || 'મિત્ર'}, આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં તમારું હાર્દિક સ્વાગત છે! 🎉\n\nતમને ${area} ${unit}ના રિપોર્ટર તરીકે નિયુક્ત કરવામાં આવ્યા છે. કૃપા કરીને દરરોજ તમારા વિસ્તારના ઓછામાં ઓછા એક તાજા સમાચાર એપમાં પોસ્ટ કરો. કોઈપણ મદદ માટે તમે સીધો અહીં એડિટોરિયલ ડેસ્કને સંદેશ મોકલી શકો છો. શુભેચ્છાઓ!`,
+                `નમસ્કાર ${name || 'મિત્ર'}, આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં તમારું હાર્દિક સ્વાગત છે! 🎉\n\nતમને ${area} ${unit}ના રિપોર્ટર તરીકે નિયુક્ત કરવામાં આવ્યા છે. કૃપા કરીને દરરોજ તમારા વિસ્તારના ઓછામાં ઓછા એક તાજા સમાચાર એપમાં પોસ્ટ કરો. કોઈપણ મદદ માટે તમે સીધો અહીં એડિટોરિયલ ડેસ્કને સંદેશ મોકલી શકો છો.\n\nઅમારા સત્તાવાર રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nશુભેચ્છાઓ!`,
             welcomePushTitle: 'આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં સ્વાગત છે! 🎉',
             welcomePushBody: (area) => `તમને ${area} ${unit}ના રિપોર્ટર તરીકે મંજૂરી મળી છે. આજથી જ સમાચાર પોસ્ટ કરવાનું શરૂ કરો!`,
             conflictDeskMsg: (name, area, existingRepName) =>
@@ -1164,7 +1166,7 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'Please enter your current organization or profession.',
             incompleteReason: `Mandatory details (full name, valid 10-digit phone, district, ${unit}) are missing.`,
             welcomeDeskMsg: (name, area) =>
-                `Hello ${name || 'Friend'}, welcome to the Alfa News Reporter Team! 🎉\n\nYou have been appointed as the reporter for ${area} ${unit}. Please post at least one fresh local news story from your area every day. If you need any assistance, you can message the Editorial Desk directly here. Best wishes!`,
+                `Hello ${name || 'Friend'}, welcome to the Alfa News Reporter Team! 🎉\n\nYou have been appointed as the reporter for ${area} ${unit}. Please post at least one fresh local news story from your area every day. If you need any assistance, you can message the Editorial Desk directly here.\n\nJoin our official Reporters WhatsApp Group:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nBest wishes!`,
             welcomePushTitle: 'Welcome to Alfa News Reporter Team! 🎉',
             welcomePushBody: (area) => `You are approved as the reporter for ${area} ${unit}. Start posting local news today!`,
             conflictDeskMsg: (name, area, existingRepName) =>
@@ -1192,7 +1194,7 @@ export function getReporterApplicationLocale(
         invalidOrgErr: 'ప్రస్తుత సంస్థ లేదా వృత్తి తప్పనిసరి.',
         incompleteReason: 'తప్పనిసరి వివరాలు (కనీసం 3 అక్షరాల పేరు, చెల్లుబాటు అయ్యే 10 అంకెల ఫోన్, జిల్లా, మండలం) లేవు.',
         welcomeDeskMsg: (name, area) =>
-            `నమస్కారం ${name || 'మిత్రమా'}, ఆల్ఫా న్యూస్ విలేకరి బృందానికి మీకు హృదయపూర్వక స్వాగతం! 🎉\n\nమీరు ${area} మండల విలేకరిగా నియమించబడ్డారు. మీ మండల తాజా వార్తలను ప్రతిరోజూ కనీసం ఒకటైనా యాప్‌లో పోస్ట్ చేయండి. ఏదైనా సహాయం లేదా సందేహాలు ఉంటే ఇక్కడ నేరుగా మాకు మెసేజ్ చేయవచ్చు. శుభాకాంక్షలు!`,
+            `నమస్కారం ${name || 'మిత్రమా'}, ఆల్ఫా న్యూస్ విలేకరి బృందానికి మీకు హృదయపూర్వక స్వాగతం! 🎉\n\nమీరు ${area} మండల విలేకరిగా నియమించబడ్డారు. మీ మండల తాజా వార్తలను ప్రతిరోజూ కనీసం ఒకటైనా యాప్‌లో పోస్ట్ చేయండి. ఏదైనా సహాయం లేదా సందేహాలు ఉంటే ఇక్కడ నేరుగా మాకు మెసేజ్ చేయవచ్చు.\n\nమా అధికారిక విలేకరుల WhatsApp గ్రూప్‌లో చేరండి:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nశుభాకాంక్షలు!`,
         welcomePushTitle: 'ఆల్ఫా న్యూస్ విలేకరి బృందానికి స్వాగతం! 🎉',
         welcomePushBody: (area) => `మీరు ${area} మండల విలేకరిగా ఆమోదించబడ్డారు. నేటి నుంచే వార్తలను పోస్ట్ చేయడం ప్రారంభించండి!`,
         conflictDeskMsg: (name, area, existingRepName) =>

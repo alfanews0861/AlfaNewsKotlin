@@ -30,8 +30,56 @@ interface CacheEntry {
 }
 
 const INSTANCE_CACHE_TTL_MS = 60 * 1000; // 60 seconds warm instance RAM shield
+const VERIFIED_REPORTERS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes RAM shield for verified reporters list
 const INSTANCE_CACHE_MAX_KEYS = 60;
 const instanceCache = new Map<string, CacheEntry>();
+
+const VERIFIED_REPORTER_ROLES = [
+    "REPORTER",
+    "reporter",
+    "STAFF_REPORTER",
+    "staff_reporter",
+    "REGIONAL_INCHARGE",
+    "regional_incharge",
+    2,
+    "2",
+    3,
+    "3",
+];
+
+const EXCLUDED_AUTHOR_TOKENS = [
+    "alfa news desk",
+    "admin",
+    "సిటిజెన్",
+    "citizen",
+    "అజ్ఞాత",
+];
+
+export function extractVerifiedReporterEntry(
+    id: string,
+    data: Record<string, any>
+): { id: string; nameLower: string | null } | null {
+    if (!id || !data) return null;
+    if (data.suspended === true || data.previouslyDowngraded === true) return null;
+    const roleStr = String(data.role || "").trim().toUpperCase();
+    if (roleStr === "SUBSCRIBER" || roleStr === "GUEST" || roleStr === "1" || roleStr === "0") {
+        return null;
+    }
+    const mandal = String(
+        data.assignedMandal || data.mandal || data.mandalam || data.selectedMandal || ""
+    ).trim();
+    if (!mandal) return null;
+
+    const rawName = String(data.name || "").trim();
+    const lowerName = rawName.toLowerCase();
+    const isExcludedName =
+        !lowerName || EXCLUDED_AUTHOR_TOKENS.some((tok) => lowerName.includes(tok));
+
+    return {
+        id: id.trim(),
+        nameLower: isExcludedName ? null : lowerName,
+    };
+}
 
 export function clearFeedInstanceCache(): void {
     instanceCache.clear();
@@ -189,13 +237,17 @@ function getFromInstanceCache(key: string): Record<string, any> | null {
     return entry.payload;
 }
 
-function setInInstanceCache(key: string, payload: Record<string, any>): void {
+function setInInstanceCache(
+    key: string,
+    payload: Record<string, any>,
+    ttlMs: number = INSTANCE_CACHE_TTL_MS
+): void {
     if (instanceCache.size >= INSTANCE_CACHE_MAX_KEYS) {
         const oldestKey = instanceCache.keys().next().value;
         if (oldestKey) instanceCache.delete(oldestKey);
     }
     instanceCache.set(key, {
-        expiresAt: Date.now() + INSTANCE_CACHE_TTL_MS,
+        expiresAt: Date.now() + ttlMs,
         payload,
     });
 }
@@ -229,6 +281,53 @@ export const getCachedFeed = onRequest(
 
         try {
             const rawType = String(req.query.type || "home").toLowerCase().trim();
+
+            if (rawType === "verified_reporters") {
+                const vrCacheKey = "verified_reporters|v1";
+                const vrCacheControl = "public, max-age=900, s-maxage=1800, stale-while-revalidate=600";
+                const cachedVr = getFromInstanceCache(vrCacheKey);
+                if (cachedVr) {
+                    res.set("Content-Type", "application/json; charset=utf-8");
+                    res.set("Cache-Control", vrCacheControl);
+                    res.set("Vary", "Accept-Encoding");
+                    res.set("X-Alfa-Cache", "HIT");
+                    res.status(200).json(cachedVr);
+                    return;
+                }
+
+                const db = admin.firestore();
+                const snapDocs = await safeQueryDocs(
+                    db.collection("users")
+                        .where("role", "in", VERIFIED_REPORTER_ROLES.slice(0, 10))
+                        .limit(500)
+                );
+
+                const idSet = new Set<string>();
+                const nameSet = new Set<string>();
+                for (const d of snapDocs) {
+                    const entry = extractVerifiedReporterEntry(d.id, d.data() || {});
+                    if (!entry) continue;
+                    idSet.add(entry.id);
+                    if (entry.nameLower) nameSet.add(entry.nameLower);
+                }
+
+                const vrPayload = {
+                    ok: true,
+                    type: "verified_reporters",
+                    cachedAt: Date.now(),
+                    ids: Array.from(idSet),
+                    names: Array.from(nameSet),
+                };
+
+                setInInstanceCache(vrCacheKey, vrPayload, VERIFIED_REPORTERS_CACHE_TTL_MS);
+                res.set("Content-Type", "application/json; charset=utf-8");
+                res.set("Cache-Control", vrCacheControl);
+                res.set("Vary", "Accept-Encoding");
+                res.set("X-Alfa-Cache", "MISS");
+                res.status(200).json(vrPayload);
+                return;
+            }
+
             const feedType: "home" | "local" | "portal" =
                 rawType === "local" ? "local" : rawType === "portal" ? "portal" : "home";
 

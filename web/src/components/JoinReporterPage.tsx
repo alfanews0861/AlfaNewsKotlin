@@ -4,6 +4,7 @@ import { db, app } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import * as _functions from 'firebase/functions';
 import { User, Language } from '../types';
+import { openNativePlayStore } from '../utils/playStoreHelper';
 import {
     ALL_EDITIONS_LIST,
     EDITIONS,
@@ -11,14 +12,18 @@ import {
     getDistrictDisplayName,
     getHeadlineFontClass,
     getMandalsForDistrict,
+    getStoredMandal,
     getStoredStateCode,
+    isRegionSetupDone,
     resolveStateCode,
     validateLanguageForState,
     type LanguageCode,
     type StateCode,
 } from '../data/editions';
 
-const { collection, query, where, limit, getDocs, addDoc, doc, setDoc, serverTimestamp } = _firestore as any;
+const WHATSAPP_REPORTERS_GROUP_URL = 'https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi';
+
+const { collection, query, where, limit, getDocs, addDoc, onSnapshot, serverTimestamp } = _firestore as any;
 const { getFunctions, httpsCallable } = _functions as any;
 
 interface JoinReporterPageProps {
@@ -100,6 +105,9 @@ interface FormStrings {
     submittedMessage: (subLabel: string) => string;
     openChatBtn: string;
     okBtn: string;
+    playStoreSubLabel: string;
+    whatsappGroupBtn: string;
+    closeDialogBtn: string;
 }
 
 function getSubDistrictFormLabel(stateCode: StateCode, lang: LanguageCode): { local: string; en: string } {
@@ -189,7 +197,7 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submitBtnText: 'आवेदन जमा करें',
                 submitFailedError: 'आवेदन जमा करने में तकनीकी समस्या आई। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
                 approvedTitle: 'बधाई हो! 🎉',
-                approvedMessage: (mandal, sub) => `${mandal} ${sub} के लिए आपका आवेदन स्वीकृत हो गया है। अब आप अल्फा न्यूज़ के अधिकृत रिपोर्टर हैं!`,
+                approvedMessage: (mandal, sub) => `${mandal} ${sub} के लिए आपका आवेदन स्वीकृत हो गया है। आप अल्फा न्यूज़ रिपोर्टर के रूप में जुड़ गए हैं!\n\nखबरें लिखने से पहले कृपया Play Store से हमारा Android ऐप डाउनलोड करें और केवल ऐप से ही खबरें पोस्ट करें।`,
                 reapplyTitle: 'समीक्षा में है ⏳',
                 reapplyMessage: 'आपका पुनः आवेदन सफलतापूर्वक जमा हो गया है। हमारी संपादकीय टीम शीघ्र ही इसकी समीक्षा करेगी।',
                 conflictTitle: 'समीक्षा में है ⏳',
@@ -200,6 +208,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submittedMessage: (sub) => `आपका आवेदन सफलतापूर्वक प्राप्त हो गया है। हमारी टीम आपके ${sub} विवरण की जांच कर शीघ्र संपर्क करेगी।`,
                 openChatBtn: 'एडिटोरियल डेस्क चैट (Open Chat)',
                 okBtn: 'ठीक है (OK)',
+                playStoreSubLabel: 'GET IT ON',
+                whatsappGroupBtn: 'WhatsApp ग्रुप में जुड़ें',
+                closeDialogBtn: 'ठीक है / बंद करें (Close)',
             };
         case 'pa':
             return {
@@ -262,7 +273,7 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submitBtnText: 'ਅਰਜ਼ੀ ਜਮ੍ਹਾਂ ਕਰੋ',
                 submitFailedError: 'ਅਰਜ਼ੀ ਜਮ੍ਹਾਂ ਕਰਨ ਵਿੱਚ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਆਈ। ਕਿਰਪਾ ਕਰਕੇ ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
                 approvedTitle: 'ਵਧਾਈਆਂ! 🎉',
-                approvedMessage: (mandal, sub) => `${mandal} ${sub} ਲਈ ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਮਨਜ਼ੂਰ ਹੋ ਗਈ ਹੈ। ਤੁਸੀਂ ਹੁਣ ਅਲਫ਼ਾ ਨਿਊਜ਼ ਦੇ ਰਿਪੋਰਟਰ ਵਜੋਂ ਨਿਯੁਕਤ ਹੋ ਗਏ ਹੋ!`,
+                approvedMessage: (mandal, sub) => `${mandal} ${sub} ਲਈ ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਮਨਜ਼ੂਰ ਹੋ ਗਈ ਹੈ। ਤੁਸੀਂ ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਵਜੋਂ ਸ਼ਾਮਲ ਹੋ ਗਏ ਹੋ!\n\nਖ਼ਬਰਾਂ ਲਿਖਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ Play Store ਤੋਂ ਸਾਡਾ Android ਐਪ ਡਾਊਨਲੋਡ ਕਰੋ ਅਤੇ ਸਿਰਫ਼ ਐਪ ਰਾਹੀਂ ਹੀ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰੋ।`,
                 reapplyTitle: 'ਸਮੀਖਿਆ ਅਧੀਨ ਹੈ ⏳',
                 reapplyMessage: 'ਤੁਹਾਡੀ ਮੁੜ-ਅਰਜ਼ੀ ਸਫਲਤਾਪੂਰਵਕ ਜਮ੍ਹਾਂ ਹੋ ਗਈ ਹੈ। ਸਾਡੀ ਸੰਪਾਦਕੀ ਟੀਮ ਜਲਦੀ ਹੀ ਸਮੀਖਿਆ ਕਰੇਗੀ।',
                 conflictTitle: 'ਸਮੀਖਿਆ ਅਧੀਨ ਹੈ ⏳',
@@ -273,6 +284,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submittedMessage: (sub) => `ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਸਫਲਤਾਪੂਰਵਕ ਪ੍ਰਾਪਤ ਹੋ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਤੁਹਾਡੇ ${sub} ਵੇਰਵਿਆਂ ਦੀ ਜਾਂਚ ਕਰਕੇ ਜਲਦੀ ਸੰਪਰਕ ਕਰੇਗੀ।`,
                 openChatBtn: 'ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਚੈਟ (Open Chat)',
                 okBtn: 'ਠੀਕ ਹੈ (OK)',
+                playStoreSubLabel: 'GET IT ON',
+                whatsappGroupBtn: 'WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ',
+                closeDialogBtn: 'ਠੀਕ ਹੈ / ਬੰਦ ਕਰੋ (Close)',
             };
         case 'gu':
             return {
@@ -335,7 +349,7 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submitBtnText: 'અરજી સબમિટ કરો',
                 submitFailedError: 'અરજી સબમિટ કરવામાં તકનીકી સમસ્યા આવી. કૃપા કરીને થોડીવાર પછી ફરી પ્રયાસ કરો.',
                 approvedTitle: 'અભિનંદન! 🎉',
-                approvedMessage: (mandal, sub) => `${mandal} ${sub} માટે તમારી અરજી મંજૂર થઈ ગઈ છે. હવે તમે આલ્ફા ન્યૂઝના અધિકૃત રિપોર્ટર છો!`,
+                approvedMessage: (mandal, sub) => `${mandal} ${sub} માટે તમારી અરજી મંજૂર થઈ ગઈ છે. તમે આલ્ફા ન્યૂઝ રિપોર્ટર તરીકે જોડાઈ ગયા છો!\n\nસમાચાર લખતા પહેલા કૃપા કરીને Play Store પરથી અમારી Android એપ ડાઉનલોડ કરો અને ફક્ત એપ દ્વારા જ સમાચાર પોસ્ટ કરો.`,
                 reapplyTitle: 'સમીક્ષા હેઠળ છે ⏳',
                 reapplyMessage: 'તમારી પુનઃ અરજી સફળતાપૂર્વક સબમિટ થઈ ગઈ છે. અમારી સંપાદકીય ટીમ ટૂંક સમયમાં સમીક્ષા કરશે.',
                 conflictTitle: 'સમીક્ષા હેઠળ છે ⏳',
@@ -346,6 +360,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submittedMessage: (sub) => `તમારી અરજી સફળતાપૂર્વક મળી ગઈ છે. અમારી ટીમ તમારા ${sub} ની વિગતો તપાસીને ટૂંક સમયમાં સંપર્ક કરશે.`,
                 openChatBtn: 'એડિટોરિયલ ડેસ્ક ચેટ (Open Chat)',
                 okBtn: 'બરાબર (OK)',
+                playStoreSubLabel: 'GET IT ON',
+                whatsappGroupBtn: 'WhatsApp ગ્રુપમાં જોડાઓ',
+                closeDialogBtn: 'બરાબર / બંધ કરો (Close)',
             };
         case 'en':
             return {
@@ -408,7 +425,7 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submitBtnText: 'Submit Application',
                 submitFailedError: 'Could not submit your application right now. Please try again in a moment.',
                 approvedTitle: 'Congratulations! 🎉',
-                approvedMessage: (mandal, sub) => `Your application for ${mandal} ${sub} has been approved. You are now an authorized Alfa News Reporter!`,
+                approvedMessage: (mandal, sub) => `Your application for ${mandal} ${sub} has been approved. You have joined as an Alfa News Reporter!\n\nBefore writing news, please download our Android app from the Google Play Store and post news only through the app.`,
                 reapplyTitle: 'Under Review ⏳',
                 reapplyMessage: 'Your re-application has been submitted successfully. Our editorial team will review it shortly.',
                 conflictTitle: 'Under Review ⏳',
@@ -419,6 +436,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submittedMessage: (sub) => `Your application has been received. Our editorial team will review your ${sub} details and contact you soon.`,
                 openChatBtn: 'Editorial Desk Chat',
                 okBtn: 'OK',
+                playStoreSubLabel: 'GET IT ON',
+                whatsappGroupBtn: 'Join WhatsApp Group',
+                closeDialogBtn: 'OK / Close',
             };
         case 'te':
         default:
@@ -482,7 +502,7 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submitBtnText: 'దరఖాస్తును సమర్పించండి',
                 submitFailedError: 'దరఖాస్తు సమర్పించడంలో సాంకేతిక లోపం ఏర్పడింది. దయచేసి కాసేపటి తర్వాత ప్రయత్నించండి.',
                 approvedTitle: 'అభినందనలు! 🎉',
-                approvedMessage: (mandal, sub) => `${mandal} ${sub}కు మీ దరఖాస్తు ఆమోదించబడింది. మీరు ఇప్పుడు ఆల్ఫా న్యూస్ రిపోర్టర్‌గా నియమించబడ్డారు!`,
+                approvedMessage: (mandal, sub) => `${mandal} ${sub}కు మీ దరఖాస్తు ఆమోదించబడింది. మీరు రిపోర్టర్‌గా చేరినారు!\n\nవార్తలు రాయుటకు ముందుగా మన Android యాప్ Play Store నుండి డౌన్‌లోడ్ చేసుకుని, దానిలో నుండి మాత్రమే వార్తలు వేయండి.`,
                 reapplyTitle: 'పరిశీలనలో ఉంది ⏳',
                 reapplyMessage: 'మీ రీ-అప్లికేషన్ విజయవంతంగా సమర్పించబడింది. మా అడ్మిన్ ప్రతినిధులు త్వరలోనే పరిశీలిస్తారు.',
                 conflictTitle: 'పరిశీలనలో ఉంది ⏳',
@@ -493,6 +513,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 submittedMessage: (sub) => `మీ దరఖాస్తు విజయవంతంగా మాకు అందింది. మీ ${sub}కు సంబంధించిన వివరాలను మా బృందం పరిశీలించి త్వరలో సంప్రదిస్తుంది.`,
                 openChatBtn: 'అడ్మిన్ డెస్క్ చాట్ (Open Chat)',
                 okBtn: 'సరే (OK)',
+                playStoreSubLabel: 'GET IT ON',
+                whatsappGroupBtn: 'WhatsApp గ్రూప్‌లో చేరండి',
+                closeDialogBtn: 'సరే / మూసివేయి (Close)',
             };
     }
 }
@@ -506,17 +529,23 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
 }) => {
     const isUserLoggedIn = Boolean(user && user.id && user.id !== 'guest' && user.id !== 'guest-user');
 
+    const isStateLocked = user?.role !== 'ADMIN' && isRegionSetupDone();
+
     const initialState: StateCode = useMemo(() => {
+        if (isStateLocked) {
+            return getStoredStateCode();
+        }
         return (
             resolveStateCode(user?.stateCode) ||
             resolveStateCode(user?.state) ||
             resolveStateCode(user?.district) ||
             getStoredStateCode()
         );
-    }, [user?.stateCode, user?.state, user?.district]);
+    }, [isStateLocked, user?.stateCode, user?.state, user?.district]);
 
     const initialDistrict = useMemo(() => {
-        const candidate = user?.district || '';
+        const storedDist = typeof localStorage !== 'undefined' ? localStorage.getItem('user_local_district') || '' : '';
+        const candidate = storedDist || user?.district || '';
         const list = EDITIONS[initialState]?.districts || [];
         return list.includes(candidate) ? candidate : '';
     }, [initialState, user?.district]);
@@ -529,7 +558,7 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
 
     const [selectedState, setSelectedState] = useState<StateCode>(initialState);
     const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
-    const [selectedMandal, setSelectedMandal] = useState('');
+    const [selectedMandal, setSelectedMandal] = useState(() => getStoredMandal() || '');
 
     const [interestedArea, setInterestedArea] = useState('');
     const [education, setEducation] = useState('');
@@ -539,7 +568,7 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
     const [rulesCheckboxChecked, setRulesCheckboxChecked] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
-    const [resultDialog, setResultDialog] = useState<{ title: string; message: string; isSuccess: boolean; isConflict?: boolean } | null>(null);
+    const [resultDialog, setResultDialog] = useState<{ title: string; message: string; isSuccess: boolean; isConflict?: boolean; isApproved?: boolean } | null>(null);
     const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
     const effectiveLang: LanguageCode = validateLanguageForState(
@@ -677,7 +706,7 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
             // 2. Direct Firestore fallback if Cloud Function didn't confirm
             if (!submittedSuccessfully && user?.id) {
                 try {
-                    const finalStatus = "PENDING"; // Safe fallback — backend onReporterApplicationCreated trigger also evaluates vacancy
+                    const finalStatus = "PENDING"; // Backend onReporterApplicationCreated evaluates vacancy
                     const appData = {
                         fullName: finalFullName,
                         fatherName: finalFatherName,
@@ -695,55 +724,58 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
                         message: finalMessage,
                         status: finalStatus,
                         autoApproved: false,
-                        isConflict: true,
+                        isConflict: false,
                         agreedToRules: true,
                         userId: user.id,
                         timestamp: serverTimestamp()
                     };
 
-                    await addDoc(collection(db, 'reporter_applications'), appData);
+                    const appDocRef = await addDoc(collection(db, 'reporter_applications'), appData);
 
-                    const conflictText = t.conflictChatText(finalFullName, selectedMandal, subDistLabel.local);
-                    const msgTimestamp = serverTimestamp();
-
-                    await addDoc(collection(db, 'reporter_conversations', user.id, 'messages'), {
-                        senderId: "SYSTEM_ADMIN",
-                        senderName: "AlfaNews Editorial Desk",
-                        senderRole: "ADMIN",
-                        text: conflictText,
-                        type: "NOTICE",
-                        read: false,
-                        timestamp: msgTimestamp
-                    });
-
-                    await setDoc(doc(db, 'reporter_conversations', user.id), {
-                        reporterId: user.id,
-                        reporterName: finalFullName || "Applicant",
-                        reporterState: selectedState,
-                        reporterDistrict: selectedDistrict.trim(),
-                        reporterMandal: selectedMandal.trim(),
-                        lastMessage: conflictText,
-                        lastMessageTime: msgTimestamp,
-                        lastSenderRole: "ADMIN",
-                        lastSenderId: "SYSTEM_ADMIN",
-                        unreadCountForReporter: 1,
-                        updatedAt: msgTimestamp
-                    }, { merge: true });
-
-                    await addDoc(collection(db, 'users', user.id, 'messages'), {
-                        title: t.conflictNotifTitle,
-                        body: conflictText,
-                        senderName: "AlfaNews Editorial Desk",
-                        senderRole: "ADMIN",
-                        read: false,
-                        importance: "HIGH",
-                        type: "REPORTER_APP_PENDING",
-                        timestamp: msgTimestamp
+                    // Wait briefly (up to 4s) for onReporterApplicationCreated to resolve auto-approval vs conflict
+                    await new Promise<void>((resolve) => {
+                        let settled = false;
+                        let unsub: (() => void) | null = null;
+                        const finish = () => {
+                            if (settled) return;
+                            settled = true;
+                            if (unsub) {
+                                try { unsub(); } catch {}
+                            }
+                            resolve();
+                        };
+                        const timer = setTimeout(finish, 4000);
+                        unsub = onSnapshot(
+                            appDocRef,
+                            (snap: any) => {
+                                const d = snap?.data?.();
+                                if (!d) return;
+                                const st = String(d.status || '').toUpperCase();
+                                if (d.autoApproved === true || st === 'JOINED') {
+                                    wasAutoApproved = true;
+                                    isConflict = false;
+                                    clearTimeout(timer);
+                                    finish();
+                                } else if (d.isConflict === true) {
+                                    wasAutoApproved = false;
+                                    isConflict = true;
+                                    existingRepName = d.existingReporterName || '';
+                                    clearTimeout(timer);
+                                    finish();
+                                } else if (d.isReapplication === true || d.previouslyDowngraded === true) {
+                                    isReapplication = true;
+                                    clearTimeout(timer);
+                                    finish();
+                                }
+                            },
+                            () => {
+                                clearTimeout(timer);
+                                finish();
+                            }
+                        );
                     });
 
                     submittedSuccessfully = true;
-                    wasAutoApproved = false;
-                    isConflict = true;
                 } catch (dbErr) {
                     console.error("Direct firestore application failed:", dbErr);
                 }
@@ -755,7 +787,8 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
                         title: t.approvedTitle,
                         message: t.approvedMessage(selectedMandal, subDistLabel.local),
                         isSuccess: true,
-                        isConflict: false
+                        isConflict: false,
+                        isApproved: true
                     });
                 } else if (isReapplication) {
                     setResultDialog({
@@ -982,13 +1015,16 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
                                 </h3>
 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    {/* State Dropdown */}
+                                    {/* State Dropdown (Locked once region setup is done for non-admin users) */}
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-1">{t.stateLabel}</label>
                                         <select
                                             value={selectedState}
+                                            disabled={isStateLocked}
                                             onChange={(e) => handleStateChange(e.target.value as StateCode)}
-                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-gray-50 font-bold"
+                                            className={`w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 font-bold ${
+                                                isStateLocked ? 'bg-gray-100 text-gray-700 cursor-not-allowed' : 'bg-gray-50'
+                                            }`}
                                         >
                                             {ALL_EDITIONS_LIST.map((ed) => (
                                                 <option key={ed.code} value={ed.code}>
@@ -1191,7 +1227,56 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
                             <h3 className={`text-2xl font-bold ${headlineFont} text-gray-900`}>{resultDialog.title}</h3>
                             <p className={`text-gray-600 text-base leading-relaxed whitespace-pre-line ${bodyFont}`}>{resultDialog.message}</p>
                         </div>
-                        {resultDialog.isConflict ? (
+                        {resultDialog.isApproved ? (
+                            <div className="flex flex-col gap-3 w-full">
+                                {/* Official Google Play Store Button (Does NOT close popup) */}
+                                <button
+                                    type="button"
+                                    onClick={() => openNativePlayStore(null, user?.id || null)}
+                                    className="w-full bg-black hover:bg-neutral-900 active:scale-[0.99] text-white border border-gray-800 rounded-xl py-2.5 px-5 flex items-center justify-center gap-3 shadow-md transition cursor-pointer"
+                                >
+                                    <svg viewBox="0 0 24 24" className="w-7 h-7 shrink-0" aria-hidden="true">
+                                        <path fill="#00D2FF" d="M3.609 1.814L13.792 12 3.61 22.186a2.372 2.372 0 0 1-.497-1.47V3.284c0-.55.182-1.067.496-1.47z" />
+                                        <path fill="#00F076" d="M17.246 8.545L13.792 12l-10.18-10.186c.42-.317.98-.415 1.564-.094l12.07 6.825z" />
+                                        <path fill="#FFC900" d="M20.625 10.455c1.167.66 1.167 2.43 0 3.09l-3.379 1.91L13.792 12l3.454-3.455 3.379 1.91z" />
+                                        <path fill="#FF3A44" d="M17.246 15.455L5.176 22.28c-.583.32-1.144.222-1.564-.094L13.792 12l3.454 3.455z" />
+                                    </svg>
+                                    <div className="text-left leading-tight">
+                                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-gray-300">
+                                            {t.playStoreSubLabel}
+                                        </span>
+                                        <span className="block text-lg font-bold tracking-tight text-white">
+                                            Google Play
+                                        </span>
+                                    </div>
+                                </button>
+
+                                {/* Official WhatsApp Group Join Button (Does NOT close popup) */}
+                                <a
+                                    href={WHATSAPP_REPORTERS_GROUP_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={`w-full bg-[#25D366] hover:bg-[#1ebe5d] active:scale-[0.99] text-white font-bold py-3.5 px-5 rounded-xl flex items-center justify-center gap-2.5 shadow-md transition ${headlineFont} text-base`}
+                                >
+                                    <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 shrink-0" aria-hidden="true">
+                                        <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.531.078-1.203.109-1.938-.125-.453-.141-1.031-.328-1.766-.641-3.094-1.328-5.109-4.469-5.266-4.672-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.625-.391.828-.391.203 0 .422.016.609.016.188 0 .453-.078.703.531.266.641.891 2.188.969 2.344.078.156.125.344.031.547-.094.203-.141.328-.297.5-.156.172-.313.391-.453.516-.156.156-.313.328-.141.625.172.297.766 1.266 1.656 2.047 1.141 1.016 2.094 1.328 2.391 1.484.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.719.813 2.016.953.297.156.484.234.563.359.078.125.078.734-.172 1.438z" />
+                                    </svg>
+                                    <span>{t.whatsappGroupBtn}</span>
+                                </a>
+
+                                {/* Close Button (Only this button closes the popup) */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setResultDialog(null);
+                                        onClose();
+                                    }}
+                                    className={`w-full bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-3 px-6 rounded-xl transition cursor-pointer ${headlineFont}`}
+                                >
+                                    {t.closeDialogBtn}
+                                </button>
+                            </div>
+                        ) : resultDialog.isConflict ? (
                             <div className="flex flex-col gap-3 w-full">
                                 <button
                                     onClick={() => {

@@ -43,13 +43,23 @@ export interface CachedPortalFeedResponse {
   };
 }
 
+export interface VerifiedReportersResponse {
+  ok: boolean;
+  type: 'verified_reporters';
+  cachedAt: number;
+  ids: string[];
+  names: string[];
+}
+
 export interface CachedFeedParams {
-  type: 'home' | 'local' | 'portal';
-  col: string;
+  type: 'home' | 'local' | 'portal' | 'verified_reporters';
+  col?: string;
   state?: string | null;
   district?: string | null;
   limit?: number;
   beforeMs?: number | null;
+  mainBeforeMs?: number | null;
+  localBeforeMs?: number | null;
   categories?: string[] | null;
   stateOnly?: boolean;
 }
@@ -78,6 +88,9 @@ export function buildCachedFeedUrl(params: CachedFeedParams, hostname?: string):
   const base = resolveFeedApiBaseUrl(hostname);
   const qs = new URLSearchParams();
   qs.set('type', params.type);
+  if (params.type === 'verified_reporters') {
+    return `${base}?${qs.toString()}`;
+  }
   qs.set('col', params.col || 'news');
   if (params.state && params.state.trim()) {
     qs.set('state', params.state.trim());
@@ -90,6 +103,12 @@ export function buildCachedFeedUrl(params: CachedFeedParams, hostname?: string):
   }
   if (params.beforeMs && Number.isFinite(params.beforeMs) && params.beforeMs > 0) {
     qs.set('beforeMs', String(Math.floor(params.beforeMs)));
+  }
+  if (params.mainBeforeMs && Number.isFinite(params.mainBeforeMs) && params.mainBeforeMs > 0) {
+    qs.set('mainBeforeMs', String(Math.floor(params.mainBeforeMs)));
+  }
+  if (params.localBeforeMs && Number.isFinite(params.localBeforeMs) && params.localBeforeMs > 0) {
+    qs.set('localBeforeMs', String(Math.floor(params.localBeforeMs)));
   }
   if (params.categories && params.categories.length > 0) {
     const cleanCats = params.categories.map((c) => c.trim()).filter(Boolean).slice(0, 10);
@@ -133,6 +152,8 @@ export async function fetchCachedHomeFeed(params: {
   state?: string | null;
   district?: string | null;
   limit?: number;
+  mainBeforeMs?: number | null;
+  localBeforeMs?: number | null;
 }): Promise<CachedHomeFeedResponse | null> {
   const url = buildCachedFeedUrl({
     type: 'home',
@@ -140,6 +161,8 @@ export async function fetchCachedHomeFeed(params: {
     state: params.state,
     district: params.district,
     limit: params.limit ?? 25,
+    mainBeforeMs: params.mainBeforeMs ?? null,
+    localBeforeMs: params.localBeforeMs ?? null,
   });
   const data = await fetchJsonWithTimeout<CachedHomeFeedResponse>(url);
   if (!data) return null;
@@ -150,6 +173,13 @@ export async function fetchCachedHomeFeed(params: {
   ) {
     return null;
   }
+  return data;
+}
+
+export async function fetchVerifiedReporters(): Promise<VerifiedReportersResponse | null> {
+  const url = buildCachedFeedUrl({ type: 'verified_reporters' });
+  const data = await fetchJsonWithTimeout<VerifiedReportersResponse>(url, 3500);
+  if (!data || !Array.isArray(data.ids)) return null;
   return data;
 }
 

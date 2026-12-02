@@ -78,6 +78,8 @@ class PreferenceManager(context: Context) {
         private const val KEY_STREAK_TOTAL_DAYS = "key_streak_total_days"
         private const val KEY_OPINION_VOTE_PREFIX = "key_opinion_vote_"
         private const val KEY_DETECTED_MANDAL = "key_detected_mandal"
+        private const val KEY_SELECTED_MANDAL = "key_selected_mandal"
+        private const val KEY_REGION_SETUP_DONE = "key_region_setup_done"
         private const val KEY_MANDAL_SCORES_PREFIX = "key_mandal_scores_"
         private const val KEY_LAST_LOCATION_DETECTION_TIME = "key_last_location_detection_time"
         private const val KEY_VC_WRITE_COUNTER = "key_vc_write_counter"
@@ -130,13 +132,42 @@ class PreferenceManager(context: Context) {
         return StateCode.AP
     }
 
-    fun setEdition(stateCode: StateCode, district: String?, requestedLanguage: Language? = null): Language {
+    var selectedMandal: String?
+        get() = prefs.getString(KEY_SELECTED_MANDAL, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            val clean = value?.trim()?.takeIf { it.isNotEmpty() }
+            prefs.edit().putString(KEY_SELECTED_MANDAL, clean).apply()
+        }
+
+    var isRegionSetupDone: Boolean
+        get() = prefs.getBoolean(KEY_REGION_SETUP_DONE, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_REGION_SETUP_DONE, value).apply()
+        }
+
+    fun setEdition(
+        stateCode: StateCode,
+        district: String?,
+        requestedLanguage: Language? = null,
+        mandal: String? = null,
+        markSetupDone: Boolean = true
+    ): Language {
         val validLang = EditionRegistry.validateLanguageForState(stateCode, requestedLanguage)
+        val previousDistrict = selectedDistrict
         val editor = prefs.edit()
             .putString(KEY_SELECTED_STATE, stateCode.code)
             .putString(KEY_LANGUAGE, validLang.name)
         if (!district.isNullOrBlank() && Constants.isSpecificDistrict(district)) {
             editor.putString(KEY_SELECTED_DISTRICT, district)
+        }
+        val cleanMandal = mandal?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanMandal != null) {
+            editor.putString(KEY_SELECTED_MANDAL, cleanMandal)
+        } else if (!district.isNullOrBlank() && !district.equals(previousDistrict, ignoreCase = true)) {
+            editor.remove(KEY_SELECTED_MANDAL)
+        }
+        if (markSetupDone) {
+            editor.putBoolean(KEY_REGION_SETUP_DONE, true)
         }
         editor.apply()
         _districtChanges.tryEmit(getEffectiveDistrict())
@@ -158,8 +189,13 @@ class PreferenceManager(context: Context) {
     var selectedDistrict: String?
         get() = prefs.getString(KEY_SELECTED_DISTRICT, null)?.takeIf { Constants.isSpecificDistrict(it) }
         set(value) {
+            val prev = selectedDistrict
             val valid = value?.takeIf { Constants.isSpecificDistrict(it) }
-            prefs.edit().putString(KEY_SELECTED_DISTRICT, valid).apply()
+            val editor = prefs.edit().putString(KEY_SELECTED_DISTRICT, valid)
+            if (!valid.equals(prev, ignoreCase = true)) {
+                editor.remove(KEY_SELECTED_MANDAL)
+            }
+            editor.apply()
             _districtChanges.tryEmit(getEffectiveDistrict())
         }
 
@@ -857,22 +893,33 @@ class PreferenceManager(context: Context) {
 
     /**
      * యూజర్ యొక్క ప్రాథమిక మండలాన్ని అందిస్తుంది:
-     * 1. ఎక్కువగా చదివిన మండలం (Top Read Mandal)
-     * 2. GPS గుర్తించిన మండలం (Detected Mandal)
-     * 3. ప్రొఫైల్ లో కేటాయించిన మండలం (Assigned Mandal)
+     * 1. యూజర్ స్పష్టంగా ఎంచుకున్న మండలం (Selected Mandal)
+     * 2. ఎక్కువగా చదివిన మండలం (Top Read Mandal)
+     * 3. GPS గుర్తించిన మండలం (Detected Mandal)
+     * 4. ప్రొఫైల్ లో కేటాయించిన మండలం (Assigned Mandal)
      */
     fun getEffectiveUserMandal(district: String?, currentUser: com.alfanews.telugu.models.User? = null): String? {
         if (district.isNullOrBlank()) return null
+
+        // 1. యూజర్ సెట్టింగ్స్/ఆన్‌బోర్డింగ్ లో ఎంచుకున్న మండలం
+        val explicitMandal = selectedMandal
+        if (!explicitMandal.isNullOrBlank()) {
+            val districtMandals = Constants.MANDAL_DATA[district.trim()]
+                ?: EditionRegistry.getSubDistrictsForDistrict(district.trim())
+            if (districtMandals.isEmpty() || districtMandals.any { it.equals(explicitMandal, ignoreCase = true) }) {
+                return explicitMandal
+            }
+        }
         
-        // 1. యూజర్ ఎక్కువగా చదివిన మండలం (Top read mandal in this district)
+        // 2. యూజర్ ఎక్కువగా చదివిన మండలం (Top read mandal in this district)
         val topRead = getTopMandal(district)
         if (!topRead.isNullOrBlank()) return topRead
 
-        // 2. GPS ద్వారా గుర్తించిన మండలం (Detected from Geocoder)
+        // 3. GPS ద్వారా గుర్తించిన మండలం (Detected from Geocoder)
         val detected = detectedMandal
         if (!detected.isNullOrBlank()) return detected
 
-        // 3. యూజర్ లేదా రిపోర్టర్ కి అసైన్ చేసిన మండలం
+        // 4. యూజర్ లేదా రిపోర్టర్ కి అసైన్ చేసిన మండలం
         val assigned = currentUser?.assignedMandal
         if (!assigned.isNullOrBlank()) return assigned
 
@@ -886,6 +933,26 @@ class PreferenceManager(context: Context) {
     var cachedMinVersionCode: Int
         get() = prefs.getInt("cached_min_version_code", 0)
         set(value) = prefs.edit().putInt("cached_min_version_code", value).apply()
+
+    var lastAppOpenRecordedMs: Long
+        get() = prefs.getLong("key_last_app_open_recorded_ms", 0L)
+        set(value) = prefs.edit().putLong("key_last_app_open_recorded_ms", value).apply()
+
+    var lastAppOpenDateStr: String?
+        get() = prefs.getString("key_last_app_open_date_str", null)
+        set(value) = prefs.edit().putString("key_last_app_open_date_str", value).apply()
+
+    var lastFcmSyncedToken: String?
+        get() = prefs.getString("key_last_fcm_synced_token", null)
+        set(value) = prefs.edit().putString("key_last_fcm_synced_token", value).apply()
+
+    var lastFcmSyncedUserId: String?
+        get() = prefs.getString("key_last_fcm_synced_uid", null)
+        set(value) = prefs.edit().putString("key_last_fcm_synced_uid", value).apply()
+
+    var lastFcmSyncedTimeMs: Long
+        get() = prefs.getLong("key_last_fcm_synced_time_ms", 0L)
+        set(value) = prefs.edit().putLong("key_last_fcm_synced_time_ms", value).apply()
 
     private fun saveMandalScores(district: String, scores: Map<String, Int>) {
         val obj = org.json.JSONObject()

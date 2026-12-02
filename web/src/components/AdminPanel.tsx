@@ -27,6 +27,7 @@ interface AdminPanelProps {
   onClose: () => void;
   language: Language;
   setLanguage: (lang: Language) => void;
+  onOpenRegionSetup?: () => void;
   onLogout: () => void;
   onLoginRequest?: () => void;
   unreadMessagesCount?: number;
@@ -51,6 +52,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   onClose,
   language,
   setLanguage,
+  onOpenRegionSetup,
   onLogout,
   onLoginRequest,
   unreadMessagesCount = 0,
@@ -162,6 +164,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             user={user}
             language={language}
             setLanguage={setLanguage}
+            onOpenRegionSetup={onOpenRegionSetup}
             onNavigate={handleMenuClick}
             onLoginRequest={onLoginRequest}
             unreadMessagesCount={unreadMessagesCount}

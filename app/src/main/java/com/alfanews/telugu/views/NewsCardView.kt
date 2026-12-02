@@ -226,10 +226,11 @@ fun NewsCardView(
     LaunchedEffect(isActive) {
         if (isActive) {
             startTime = System.currentTimeMillis()
-            // 🚀 Pre-warm news card image on Google Edge CDN while user reads the card
+            // 🚀 Pre-warm news card image on Google Edge CDN only if user lingers >= 1.8s (cancelled on fast swipe)
             val prewarmCol = EditionRegistry.getCollectionForPost(post)
             val prewarmSuffix = if (prewarmCol != "news") "?col=$prewarmCol" else ""
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(1800L)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
                     val conn = (java.net.URL("https://alfanews.app/news-card/${post.id}.jpg$prewarmSuffix").openConnection() as java.net.HttpURLConnection).apply {
                         requestMethod = "GET"
@@ -473,21 +474,35 @@ fun NewsCardView(
                                 }
                             }
                             
+                            val citizenLabel = when (language) {
+                                Language.TELUGU -> "సిటిజెన్ పోస్ట్"
+                                Language.HINDI -> "नागरिक पोस्ट"
+                                Language.PUNJABI -> "ਸਿਟੀਜ਼ਨ ਪੋਸਟ"
+                                Language.GUJARATI -> "સિટિઝન પોસ્ટ"
+                                Language.ENGLISH -> "Citizen Post"
+                            }
+                            val cardFont = com.alfanews.telugu.ui.theme.getBodyFontFamily(language)
                             if (post.isCitizen || post.reporter.name == "సిటిజెన్ పోస్ట్") {
                                 Text(
-                                    text = if (language == Language.TELUGU) "సిటిజెన్ పోస్ట్" else "Citizen Post",
+                                    text = citizenLabel,
                                     color = Color.White,
                                     fontSize = 11.sp,
-                                    fontFamily = Mallanna,
+                                    fontFamily = cardFont,
                                     modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
                                 )
                             } else if (post.reporter.name.isNotEmpty()) {
-                                val sourceText = if (language == Language.TELUGU) "మూలం: " else "Source: "
+                                val sourceText = when (language) {
+                                    Language.TELUGU -> "మూలం: "
+                                    Language.HINDI -> "स्रोत: "
+                                    Language.PUNJABI -> "ਸਰੋਤ: "
+                                    Language.GUJARATI -> "સ્રોત: "
+                                    Language.ENGLISH -> "Source: "
+                                }
                                 Text(
                                     text = "$sourceText${post.reporter.name}",
                                     color = Color.White,
                                     fontSize = 11.sp,
-                                    fontFamily = Mallanna,
+                                    fontFamily = cardFont,
                                     modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).clickable {
                                         val url = post.originalUrl
                                         val reporterTarget = post.reporter.id.ifEmpty { post.reporter.name }
@@ -523,11 +538,18 @@ fun NewsCardView(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (post.isCitizen || post.reporter.name == "సిటిజెన్ పోస్ట్") {
+                                    val rowCitizenLabel = when (language) {
+                                        Language.TELUGU -> "సిటిజెన్ పోస్ట్"
+                                        Language.HINDI -> "नागरिक पोस्ट"
+                                        Language.PUNJABI -> "ਸਿਟੀਜ਼ਨ ਪੋਸਟ"
+                                        Language.GUJARATI -> "સિટિઝન પોસ્ટ"
+                                        Language.ENGLISH -> "Citizen Post"
+                                    }
                                     Text(
-                                        text = if (language == Language.TELUGU) "సిటిజెన్ పోస్ట్" else "Citizen Post",
+                                        text = rowCitizenLabel,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = Mallanna,
+                                        fontFamily = com.alfanews.telugu.ui.theme.getBodyFontFamily(language),
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -630,12 +652,19 @@ fun NewsCardView(
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(15.dp)
                                         )
+                                        val fullStoryBtnLabel = when (language) {
+                                            Language.TELUGU -> "పూర్తి వార్త చదవండి"
+                                            Language.HINDI -> "पूरी खबर पढ़ें"
+                                            Language.PUNJABI -> "ਪੂਰੀ ਖ਼ਬਰ ਪੜ੍ਹੋ"
+                                            Language.GUJARATI -> "પૂરો અહેવાલ વાંચો"
+                                            Language.ENGLISH -> "Read Full Story"
+                                        }
                                         Text(
-                                            text = if (language == Language.TELUGU) "పూర్తి వార్త చదవండి" else "Read Full Story",
+                                            text = fullStoryBtnLabel,
                                             style = TextStyle(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                fontFamily = if (language == Language.TELUGU) Mallanna else Poppins,
+                                                fontFamily = com.alfanews.telugu.ui.theme.getBodyFontFamily(language),
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                         )
@@ -815,6 +844,8 @@ object SmartFaceCropper {
     // Cache of url -> normalized focal Y (0.0f to 1.0f)
     private val focalYCache = android.util.LruCache<String, Float>(200)
 
+    fun hasCachedFocalY(url: String): Boolean = focalYCache.get(url) != null
+
     fun getFocalY(url: String): Float = focalYCache.get(url) ?: 0.28f
 
     fun detectFocalY(bitmap: Bitmap, url: String): Float {
@@ -950,8 +981,8 @@ fun SmartNewsImage(
             alignment = remember(focalY) { SmartCropAlignment(focalY) },
             onSuccess = { successState ->
                 val image = successState.result.image
-                if (image.height > image.width * 1.05f) {
-                    CoroutineScope(Dispatchers.Default).launch {
+                if (image.height > image.width * 1.05f && !SmartFaceCropper.hasCachedFocalY(imageUrl)) {
+                    scope.launch(Dispatchers.Default) {
                         try {
                             val bitmap = image.toBitmap()
                             val detectedFocalY = SmartFaceCropper.detectFocalY(bitmap, imageUrl)

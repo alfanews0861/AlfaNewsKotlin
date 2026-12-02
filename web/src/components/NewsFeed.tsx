@@ -111,11 +111,13 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
     hasMoreRef.current = hasMore;
   }, [hasMore]);
   
-  // DocumentSnapshot cursors for clean, zero-gap Firestore pagination
+  // DocumentSnapshot & edge-cache epoch-ms cursors for clean, zero-egress pagination
   const prefCursor = useRef<any>(null);
   const localCursor = useRef<any>(null);
   const stateCursor = useRef<any>(null);
   const mainCursor = useRef<any>(null);
+  const mainCursorTs = useRef<number | null>(null);
+  const localCursorTs = useRef<number | null>(null);
   
   const feedRef = useRef<HTMLDivElement>(null);
   const fetchingRef = useRef(false);
@@ -214,31 +216,39 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
     const expandedPrefCats = expandCategoriesForFirestoreQuery(rawPreferredForQuery, 10);
 
     try {
-        // 🌐 PHASE 2: Server-Side Edge Cache (/api/feed) on Page 1 — Zero Firestore Internet Egress & 0 device disk cache!
-        if (isInitial) {
-            const cachedFeed = await fetchCachedHomeFeed({
-                col: targetCollection,
-                state: effectiveState,
-                district: effectiveDistrict,
-                limit: 25,
-            });
-            if (seq !== loadSeqRef.current) return;
+        // 🌐 PHASE 2: Server-Side Edge Cache (/api/feed) on Page 1 AND Pagination — Zero Firestore Internet Egress!
+        if (isInitial || mainCursorTs.current !== null || localCursorTs.current !== null) {
+            const maxAttempts = isInitial ? 1 : 3;
+            let gotCachedFeedResponse = false;
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                const prevMainTs = mainCursorTs.current;
+                const prevLocalTs = localCursorTs.current;
+                const cachedFeed = await fetchCachedHomeFeed({
+                    col: targetCollection,
+                    state: effectiveState,
+                    district: effectiveDistrict,
+                    limit: isInitial ? 25 : 20,
+                    mainBeforeMs: isInitial ? null : prevMainTs,
+                    localBeforeMs: isInitial ? null : prevLocalTs,
+                });
+                if (seq !== loadSeqRef.current) return;
+                if (!cachedFeed) break;
+                gotCachedFeedResponse = true;
 
-            if (cachedFeed) {
                 const cachedMain = Array.isArray(cachedFeed.main) ? cachedFeed.main : [];
                 const cachedState = Array.isArray(cachedFeed.statePosts) ? cachedFeed.statePosts : [];
                 const cachedLocal = Array.isArray(cachedFeed.local) ? cachedFeed.local : [];
-                const cachedGreeting = cachedFeed.greeting && !initialPostId ? [cachedFeed.greeting] : [];
+                const cachedGreeting = isInitial && cachedFeed.greeting && !initialPostId ? [cachedFeed.greeting] : [];
 
-                mainCursor.current = cachedFeed.cursors?.mainLastTs
-                    ? Timestamp.fromMillis(cachedFeed.cursors.mainLastTs)
-                    : null;
+                const nextMainTs = cachedFeed.cursors?.mainLastTs ?? null;
+                const nextLocalTs = cachedFeed.cursors?.localLastTs ?? null;
+                mainCursorTs.current = nextMainTs;
+                localCursorTs.current = nextLocalTs;
+                mainCursor.current = nextMainTs ? Timestamp.fromMillis(nextMainTs) : null;
                 stateCursor.current = cachedFeed.cursors?.stateLastTs
                     ? Timestamp.fromMillis(cachedFeed.cursors.stateLastTs)
                     : null;
-                localCursor.current = cachedFeed.cursors?.localLastTs
-                    ? Timestamp.fromMillis(cachedFeed.cursors.localLastTs)
-                    : null;
+                localCursor.current = nextLocalTs ? Timestamp.fromMillis(nextLocalTs) : null;
                 prefCursor.current = mainCursor.current;
 
                 const combinedCached = [
@@ -251,7 +261,7 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                     isPostAllowedForHomeFeed(p, effectiveDistrict, effectiveState)
                 );
 
-                if (filteredCached.length > 0) {
+                if (isInitial && filteredCached.length > 0) {
                     const effectiveAnchors = pickFastPathTop3(
                         filteredCached
                             .filter(p => p.type !== 'greeting' && p.type !== 'survey')
@@ -281,6 +291,39 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                     if (onLoadComplete) onLoadComplete();
                     return;
                 }
+
+                if (!isInitial) {
+                    const existingPosts = newsRefState.current;
+                    const seenIds = new Set(existingPosts.map(p => p.id));
+                    const unseenNew = filteredCached.filter(p => !seenIds.has(p.id));
+                    if (unseenNew.length > 0) {
+                        const blendedNext = blendHomeFeed({
+                            posts: unseenNew,
+                            fastPathAnchors: [],
+                            tailPrefix: existingPosts.slice(-6),
+                            userDistrict: effectiveDistrict,
+                            userStateCode: effectiveState,
+                            profile: interestProfile,
+                        });
+                        setNews(prev => {
+                            const prevIds = new Set(prev.map(p => p.id));
+                            const uniqueAppend = blendedNext.filter(p => !prevIds.has(p.id));
+                            return uniqueAppend.length > 0 ? [...prev, ...uniqueAppend] : prev;
+                        });
+                        return;
+                    }
+                    const cursorAdvanced =
+                        (nextMainTs !== null && nextMainTs !== prevMainTs) ||
+                        (nextLocalTs !== null && nextLocalTs !== prevLocalTs);
+                    if ((cachedMain.length === 0 && cachedLocal.length === 0) || !cursorAdvanced) {
+                        setHasMore(false);
+                        return;
+                    }
+                    // Otherwise continue loop (up to 3 pages) so filtered-out pages don't stall IntersectionObserver
+                }
+            }
+            if (!isInitial && gotCachedFeedResponse) {
+                return;
             }
         }
 
@@ -449,20 +492,25 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
         localCursor.current = null;
         stateCursor.current = null;
         mainCursor.current = null;
+        mainCursorTs.current = null;
+        localCursorTs.current = null;
         fetchingRef.current = false;
         setHasMore(true);
 
-        // ⚡ Fast-path for shared link: check target collection (and fallback to `news`)
+        // ⚡ Fast-path for shared link: check target collection and fall back across all 5 language collections + localAds
         if (initialPostId) {
             try {
-                let docSnap = await getDoc(doc(db, targetCollection, initialPostId));
-                if (!docSnap.exists() && targetCollection !== 'news') {
-                    docSnap = await getDoc(doc(db, 'news', initialPostId));
-                }
-                if (!isCancelled && docSnap.exists()) {
-                    const deepPost = { id: docSnap.id, ...docSnap.data(), timestamp: getTs(docSnap.data()) } as NewsPost;
-                    setNews([deepPost]);
-                    setLoading(false);
+                const lookupCols = Array.from(new Set([targetCollection, 'news', 'news_hi', 'news_pa', 'news_gu', 'news_en', 'localAds']));
+                for (const colName of lookupCols) {
+                    const docSnap = await getDoc(doc(db, colName, initialPostId));
+                    if (docSnap.exists()) {
+                        if (!isCancelled) {
+                            const deepPost = { id: docSnap.id, ...docSnap.data(), timestamp: getTs(docSnap.data()) } as NewsPost;
+                            setNews([deepPost]);
+                            setLoading(false);
+                        }
+                        break;
+                    }
                 }
             } catch (e) {
                 console.warn("Shared link fast-load error:", e);
@@ -579,7 +627,10 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                   setNews([]);
                   prefCursor.current = null;
                   localCursor.current = null;
+                  stateCursor.current = null;
                   mainCursor.current = null;
+                  mainCursorTs.current = null;
+                  localCursorTs.current = null;
                   fetchingRef.current = false;
                   setHasMore(true);
                   loadMixedFeed(true);

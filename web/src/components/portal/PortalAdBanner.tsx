@@ -48,7 +48,7 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   if (variant === 'header') {
     return (
       <div
-        className={`hidden md:flex flex-1 max-w-[640px] lg:max-w-[728px] min-h-[76px] lg:min-h-[90px] bg-white border border-gray-200/90 rounded-xl p-1.5 shadow-xs flex-col items-center justify-center overflow-hidden transition-all ${className}`}
+        className={`relative z-0 isolate hidden md:flex flex-1 max-w-[640px] lg:max-w-[728px] min-h-[76px] lg:min-h-[90px] bg-white border border-gray-200/90 rounded-xl p-1.5 shadow-xs flex-col items-center justify-center overflow-hidden transition-all ${className}`}
       >
         <div className="w-full flex items-center justify-between text-[9px] text-gray-400 font-poppins uppercase tracking-wider mb-0.5 px-1">
           <span className="font-mallanna text-[10px]">ప్రకటన</span>
@@ -72,7 +72,7 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   if (variant === 'under-slider') {
     return (
       <div
-        className={`w-full bg-white border border-gray-200/90 rounded-2xl p-2 sm:p-2.5 shadow-sm overflow-hidden flex flex-col items-center justify-center transition-all ${className}`}
+        className={`relative z-0 isolate w-full bg-white border border-gray-200/90 rounded-2xl p-2 sm:p-2.5 shadow-sm overflow-hidden flex flex-col items-center justify-center transition-all ${className}`}
       >
         <div className="w-full flex items-center justify-between text-[10px] text-gray-400 font-poppins uppercase tracking-wider mb-1 px-1">
           <span className="font-mallanna text-[11px] text-gray-400">ప్రకటన</span>
@@ -96,7 +96,7 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   if (variant === 'sidebar') {
     return (
       <div
-        className={`w-full bg-white border border-gray-200 rounded-2xl p-3 shadow-sm flex flex-col items-center justify-center text-center overflow-hidden ${className}`}
+        className={`relative z-0 isolate w-full bg-white border border-gray-200 rounded-2xl p-3 shadow-sm flex flex-col items-center justify-center text-center overflow-hidden ${className}`}
       >
         <div className="w-full flex items-center justify-between text-[10px] text-gray-400 font-poppins uppercase tracking-wider mb-2 px-1">
           <span className="font-mallanna text-[11px]">ప్రకటన</span>
@@ -123,7 +123,7 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   if (variant === 'in-article') {
     return (
       <div
-        className={`my-6 w-full bg-slate-50/80 border border-gray-200/80 rounded-2xl p-2.5 sm:p-3 shadow-sm flex flex-col items-center justify-center overflow-hidden ${className}`}
+        className={`relative z-0 isolate my-6 w-full bg-slate-50/80 border border-gray-200/80 rounded-2xl p-2.5 sm:p-3 shadow-sm flex flex-col items-center justify-center overflow-hidden ${className}`}
       >
         <div className="w-full flex items-center justify-between text-[10px] text-gray-400 font-poppins uppercase tracking-wider mb-1 px-1">
           <span className="font-mallanna text-[11px]">ప్రకటన</span>
@@ -147,7 +147,7 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   // in-feed / generic banner
   return (
     <div
-      className={`w-full bg-white border border-gray-200/90 rounded-2xl p-2 sm:p-3 shadow-sm overflow-hidden flex flex-col items-center justify-center my-6 ${className}`}
+      className={`relative z-0 isolate w-full bg-white border border-gray-200/90 rounded-2xl p-2 sm:p-3 shadow-sm overflow-hidden flex flex-col items-center justify-center my-6 ${className}`}
     >
       <div className="w-full flex items-center justify-between text-[10px] text-gray-400 font-poppins uppercase tracking-wider mb-1 px-1">
         <span className="font-mallanna text-[11px] text-gray-400">ప్రకటన</span>

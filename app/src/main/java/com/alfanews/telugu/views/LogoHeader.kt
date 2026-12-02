@@ -14,9 +14,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
+import com.alfanews.telugu.models.Language
 import com.alfanews.telugu.ui.theme.AlfaNewsTheme
 import com.alfanews.telugu.ui.theme.BrandDarkBlue
 import com.alfanews.telugu.ui.theme.Poppins
+import com.alfanews.telugu.ui.theme.getBodyFontFamily
 import com.alfanews.telugu.utils.Constants
 
 @Preview(showBackground = true)
@@ -36,6 +38,7 @@ fun LogoHeaderPreview() {
 fun LogoHeader(
     modifier: Modifier = Modifier,
     district: String? = null,
+    language: Language = Language.TELUGU,
     onDistrictClick: (() -> Unit)? = null,
     showDistrictSelector: Boolean = false,
     onMenuClick: (() -> Unit)? = null
@@ -110,10 +113,17 @@ fun LogoHeader(
                         tint = Color.White
                     )
                     Spacer(Modifier.width(4.dp))
+                    val selectDistrictFallback = when (language) {
+                        Language.TELUGU -> "జిల్లాను ఎంచుకోండి"
+                        Language.HINDI -> "जिला चुनें"
+                        Language.PUNJABI -> "ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ"
+                        Language.GUJARATI -> "જિલ્લો પસંદ કરો"
+                        Language.ENGLISH -> "Select District"
+                    }
                     Text(
-                        text = displayDistrict ?: "జిల్లాను ఎంచుకోండి",
+                        text = displayDistrict ?: selectDistrictFallback,
                         fontSize = 13.sp,
-                        fontFamily = Poppins,
+                        fontFamily = getBodyFontFamily(language),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,

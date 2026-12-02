@@ -190,13 +190,18 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                             "fcmTokens", com.google.firebase.firestore.FieldValue.arrayUnion(token)
                         ).await()
                 } catch (e: Exception) {
-                    val data = mapOf(
-                        "fcmToken" to token,
-                        "fcmTokens" to listOf(token),
-                        "notificationsEnabled" to true,
-                        "pushEnabled" to true
-                    )
-                    db.collection("users").document(uid).set(data, com.google.firebase.firestore.SetOptions.merge()).await()
+                    if (e is com.google.firebase.firestore.FirebaseFirestoreException &&
+                        e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND
+                    ) {
+                        val data = mapOf(
+                            "role" to "SUBSCRIBER",
+                            "fcmToken" to token,
+                            "fcmTokens" to listOf(token),
+                            "notificationsEnabled" to true,
+                            "pushEnabled" to true
+                        )
+                        db.collection("users").document(uid).set(data, com.google.firebase.firestore.SetOptions.merge()).await()
+                    }
                 }
             }
         } else {

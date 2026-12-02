@@ -31,6 +31,21 @@ const NON_TOPICAL_CATEGORIES = new Set([
 ]);
 
 const MAX_SCORE_THRESHOLD = 60;
+const LOCAL_SCORE_CAPS: Record<string, number> = {
+    [PREF_SCORES_KEY]: 30,
+    [PREF_KEYWORDS_KEY]: 50,
+    [PREF_TONES_KEY]: 20,
+    [PREF_REPORTERS_KEY]: 30,
+};
+
+const pruneScoreRecord = (scores: Record<string, number>, maxEntries: number): Record<string, number> => {
+    const entries = Object.entries(scores).filter(([k, v]) => k.trim().length > 0 && Number(v) !== 0);
+    if (entries.length <= maxEntries) {
+        return Object.fromEntries(entries);
+    }
+    entries.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    return Object.fromEntries(entries.slice(0, maxEntries));
+};
 
 const isNonTopical = (cat?: string | null): boolean => {
     if (!cat || !cat.trim()) return true;
@@ -120,7 +135,9 @@ export const logAnalyticsEvent = async (
                     else scores[k] = scaled;
                 }
             }
-            localStorage.setItem(key, JSON.stringify(scores));
+            const cap = LOCAL_SCORE_CAPS[key] || 40;
+            const bounded = pruneScoreRecord(scores, cap);
+            localStorage.setItem(key, JSON.stringify(bounded));
         };
 
         let points = 0;
@@ -157,21 +174,23 @@ export const logAnalyticsEvent = async (
         console.error("Local pref update failed", e);
     }
 
-    // --- 2. Log to Firestore ---
-    addDoc(collection(db, 'user_analytics'), {
-      userId: finalUserId,
-      guestId,
-      postId: postData.id,
-      categories: postData.categories || [],
-      keywords: postData.keywords || [],
-      tone: postData.tone || '',
-      reporterId: postData.reporter?.id || '',
-      district: postData.district || 'General',
-      eventType,
-      timeSpent: timeSpent || 0,
-      metadata: metadata || {},
-      timestamp: serverTimestamp(),
-    }).catch(console.warn);
+    // --- 2. Log high-value conversion events only (skip noisy VIEW/SCROLL/SKIP writes to Firestore) ---
+    if (
+      eventType === AnalyticsEventType.LIKE ||
+      eventType === AnalyticsEventType.SHARE
+    ) {
+      addDoc(collection(db, 'user_analytics'), {
+        userId: finalUserId,
+        guestId,
+        postId: postData.id,
+        categories: (postData.categories || []).slice(0, 5),
+        reporterId: postData.reporter?.id || '',
+        district: postData.district || 'General',
+        eventType,
+        timeSpent: timeSpent || 0,
+        timestamp: serverTimestamp(),
+      }).catch(console.warn);
+    }
 
   } catch (error) {
     console.error("Error logging analytics:", error);

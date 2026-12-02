@@ -45,8 +45,8 @@ object FeedEdgeCacheService {
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(2500L, TimeUnit.MILLISECONDS)
-            .readTimeout(3000L, TimeUnit.MILLISECONDS)
+            .connectTimeout(2000L, TimeUnit.MILLISECONDS)
+            .readTimeout(2500L, TimeUnit.MILLISECONDS)
             .writeTimeout(2000L, TimeUnit.MILLISECONDS)
             .cache(null) // Strictly NO local disk cache on phone
             .build()

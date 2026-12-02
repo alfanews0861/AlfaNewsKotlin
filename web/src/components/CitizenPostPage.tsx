@@ -4,12 +4,15 @@ import { db, storage, app } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import * as _storage from 'firebase/storage';
 import * as _functions from 'firebase/functions';
-import { User } from '../types';
+import { User, UserRole } from '../types';
 import {
     ALL_STATE_CODES,
     EDITIONS,
     StateCode,
     getCollectionForEdition,
+    getStoredMandal,
+    getStoredStateCode,
+    isRegionSetupDone,
     resolveStateCode,
     getMandalsForDistrict
 } from '../data/editions';
@@ -26,13 +29,20 @@ interface CitizenPostPageProps {
 import { MANDAL_DATA } from '../data/mandalData';
 
 const CitizenPostPage: React.FC<CitizenPostPageProps> = ({ user, onClose }) => {
-    const initialState: StateCode = resolveStateCode((user as any)?.stateCode || (user as any)?.state, (user as any)?.district) || 'TS';
+    const isStateLocked = user?.role !== UserRole.ADMIN && isRegionSetupDone();
+    const initialState: StateCode = isStateLocked
+        ? getStoredStateCode()
+        : resolveStateCode((user as any)?.stateCode || (user as any)?.state, (user as any)?.district) || getStoredStateCode();
     const [content, setContent] = useState('');
     const [mediaFile, setMediaFile] = useState<File | null>(null);
     const [mediaPreview, setMediaPreview] = useState<string | null>(null);
     const [selectedState, setSelectedState] = useState<StateCode>(initialState);
-    const [selectedDistrict, setSelectedDistrict] = useState('');
-    const [selectedMandal, setSelectedMandal] = useState('');
+    const [selectedDistrict, setSelectedDistrict] = useState(() => {
+        const storedDist = typeof localStorage !== 'undefined' ? localStorage.getItem('user_local_district') || '' : '';
+        const list = EDITIONS[initialState]?.districts || [];
+        return storedDist && list.includes(storedDist) ? storedDist : '';
+    });
+    const [selectedMandal, setSelectedMandal] = useState(() => getStoredMandal() || '');
     const [isAnonymous, setIsAnonymous] = useState(false);
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -186,7 +196,12 @@ const CitizenPostPage: React.FC<CitizenPostPageProps> = ({ user, onClose }) => {
                     <div className="space-y-2">
                         <label className={labelClass}>రాష్ట్రం (State)</label>
                         <div className="relative">
-                            <select className={selectClass} value={selectedState} onChange={e => { setSelectedState(e.target.value as StateCode); setSelectedDistrict(''); setSelectedMandal(''); }}>
+                            <select
+                                disabled={isStateLocked}
+                                className={`${selectClass} ${isStateLocked ? '!bg-gray-100 !text-gray-700 cursor-not-allowed' : ''}`}
+                                value={selectedState}
+                                onChange={e => { setSelectedState(e.target.value as StateCode); setSelectedDistrict(''); setSelectedMandal(''); }}
+                            >
                                 {ALL_STATE_CODES.map(code => (
                                     <option key={code} value={code} className="text-black bg-white">
                                         {EDITIONS[code].nameNative} ({EDITIONS[code].nameEn})

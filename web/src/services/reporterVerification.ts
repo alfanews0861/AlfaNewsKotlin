@@ -1,5 +1,7 @@
-import { collection, query, where, limit, getDocs } from 'firebase/firestore';
-import { db } from './firebase';
+import { fetchVerifiedReporters } from './feedCacheService';
+
+const CACHE_KEY = 'alfa_verified_reporters_v1';
+const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes session cache on top of CDN edge cache
 
 let verifiedReporterIds = new Set<string>();
 let verifiedReporterNames = new Set<string>();
@@ -22,40 +24,54 @@ export const initReporterVerification = () => {
   isInitialized = true;
 
   try {
-    const roles = ['REPORTER', 'reporter', 'STAFF_REPORTER', 'REGIONAL_INCHARGE', 2, 2.0, '2', 3, 3.0, '3'];
-    const q = query(collection(db, 'users'), where('role', 'in', roles), limit(500));
-
-    getDocs(q).then((snapshot: any) => {
-      const validIds = new Set<string>();
-      const validNames = new Set<string>();
-
-      snapshot.docs.forEach((doc: any) => {
-        const data = doc.data();
-        if (data.suspended || data.previouslyDowngraded) return;
-        const roleStr = String(data.role || '').toUpperCase();
-        if (roleStr === 'SUBSCRIBER' || roleStr === 'GUEST' || roleStr === '1') return;
-
-        const mandal = String(
-          data.assignedMandal || data.mandal || data.mandalam || data.selectedMandal || ''
-        ).trim();
-
-        if (mandal) {
-          validIds.add(doc.id);
-          const name = String(data.name || '').trim();
-          if (name && !isExcludedAuthorName(name)) {
-            validNames.add(name.toLowerCase());
-          }
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.ts === 'number' && Date.now() - parsed.ts < CACHE_TTL_MS) {
+          if (Array.isArray(parsed.ids)) verifiedReporterIds = new Set(parsed.ids);
+          if (Array.isArray(parsed.names)) verifiedReporterNames = new Set(parsed.names);
+          return;
         }
-      });
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  fetchVerifiedReporters()
+    .then((data) => {
+      if (!data) return;
+      const validIds = new Set<string>(
+        (data.ids || []).map((id) => String(id || '').trim()).filter(Boolean)
+      );
+      const validNames = new Set<string>(
+        (data.names || [])
+          .map((n) => String(n || '').trim().toLowerCase())
+          .filter((n) => n && !isExcludedAuthorName(n))
+      );
 
       verifiedReporterIds = validIds;
       verifiedReporterNames = validNames;
-    }).catch((err: any) => {
-      console.warn('[REPORTER_VERIFY_SYNC_WARN]', err.message);
+
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({
+              ts: Date.now(),
+              ids: Array.from(validIds),
+              names: Array.from(validNames),
+            })
+          );
+        }
+      } catch {
+        // Ignore storage write errors
+      }
+    })
+    .catch((err: any) => {
+      console.warn('[REPORTER_VERIFY_SYNC_WARN]', err?.message || err);
     });
-  } catch (e) {
-    console.warn('[REPORTER_VERIFY_INIT_ERROR]', e);
-  }
 };
 
 export const isReporterVerified = (reporterId?: string, reporterName?: string): boolean => {

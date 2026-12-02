@@ -167,3 +167,14 @@ b, strong, th, button, input, optgroup, select, textarea {
   border: 1px solid rgba(220, 38, 38, 0.3);
 }
 
+/* Keep AdSense containers strictly below sticky headers/modals and collapse unfilled slots */
+ins.adsbygoogle {
+  position: relative !important;
+  z-index: 0 !important;
+  max-width: 100% !important;
+}
+
+ins.adsbygoogle[data-ad-status="unfilled"] {
+  display: none !important;
+}
+

@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { NewsPost } from '../../types';
+import { NewsPost, Language } from '../../types';
 import { Zap, ChevronRight } from 'lucide-react';
+import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
+import { t } from '../../utils/translations';
 
 interface BreakingNewsTickerProps {
   posts: NewsPost[];
+  language?: Language | LanguageCode;
   onSelectPost: (post: NewsPost) => void;
 }
 
-export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, onSelectPost }) => {
+export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, language = 'te', onSelectPost }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const displayPosts = posts.slice(0, 8);
@@ -23,15 +26,18 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, o
   if (displayPosts.length === 0) return null;
 
   const currentPost = displayPosts[currentIndex];
-  const headline = currentPost?.headline?.telugu || currentPost?.headline?.english || '';
+  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
+  const headline = getLocalizedText(currentPost?.headline, langCode);
+  const headlineFont = getHeadlineFontClass(langCode);
+  const bodyFont = getBodyFontClass(langCode);
 
   return (
     <div className="w-full bg-slate-900 border-b border-slate-800 text-white shadow-sm overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-3">
         {/* FLASH NEWS BADGE */}
-        <div className="flex items-center gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white font-ramabhadra text-xs md:text-sm px-3 py-1 rounded-md shrink-0 shadow-sm animate-pulse">
+        <div className={`flex items-center gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white ${headlineFont} text-xs md:text-sm px-3 py-1 rounded-md shrink-0 shadow-sm animate-pulse`}>
           <Zap className="w-3.5 h-3.5 fill-yellow-300 text-yellow-300" />
-          <span>తాజా ముఖ్యాంశాలు</span>
+          <span>{t(langCode, 'flash_news')}</span>
         </div>
 
         {/* HEADLINE TEXT (Fade in transition) */}
@@ -41,13 +47,13 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, o
         >
           <p 
             key={currentPost.id + currentIndex}
-            className="font-ramabhadra text-sm md:text-base text-gray-200 group-hover:text-yellow-300 truncate transition-colors animate-fade-in"
+            className={`${headlineFont} text-sm md:text-base text-gray-200 group-hover:text-yellow-300 truncate transition-colors animate-fade-in`}
           >
             {headline}
           </p>
 
-          <span className="hidden sm:inline-flex items-center text-xs text-gray-400 group-hover:text-white shrink-0 font-mallanna">
-            చదవండి <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+          <span className={`hidden sm:inline-flex items-center text-xs text-gray-400 group-hover:text-white shrink-0 ${bodyFont}`}>
+            {t(langCode, 'read_short')} <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
           </span>
         </div>
 

@@ -23,10 +23,13 @@ fun DistrictPickerDialog(
     onDismissRequest: () -> Unit,
     activeStateCode: StateCode? = null,
     activeLanguage: Language? = null,
-    onEditionSelected: ((StateCode, String, Language) -> Unit)? = null
+    onEditionSelected: ((StateCode, String, Language) -> Unit)? = null,
+    isRegionLocked: Boolean = true,
+    onOpenRegionSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getInstance(context) }
+    val showAllStates = !isRegionLocked || !prefs.isRegionSetupDone
 
     val initialState = remember(activeStateCode, activeDistrict) {
         activeStateCode
@@ -49,9 +52,13 @@ fun DistrictPickerDialog(
             else editionDistricts.firstOrNull() ?: ""
         )
     }
+    var selectedMandal by remember {
+        mutableStateOf(prefs.selectedMandal ?: "")
+    }
 
     var stateExpanded by remember { mutableStateOf(false) }
     var districtExpanded by remember { mutableStateOf(false) }
+    var mandalExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
 
     val activeEdition = EditionRegistry.EDITIONS[selectedState] ?: EditionRegistry.EDITIONS[StateCode.AP]!!
@@ -59,11 +66,11 @@ fun DistrictPickerDialog(
     val bodyFont = getBodyFontFamily(selectedLanguage)
 
     val titleText = when (selectedLanguage) {
-        Language.TELUGU -> "నివాస ప్రాంతం & భాష"
-        Language.HINDI -> "अपना राज्य, जिला और भाषा चुनें"
-        Language.PUNJABI -> "ਆਪਣਾ ਰਾਜ, ਜ਼ਿਲ੍ਹਾ ਅਤੇ ਭਾਸ਼ਾ ਚੁਣੋ"
-        Language.GUJARATI -> "તમારું રાજ્ય, જિલ્લો અને ભાષા પસંદ કરો"
-        Language.ENGLISH -> "Select State, District & Language"
+        Language.TELUGU -> if (showAllStates) "నివాస ప్రాంతం & భాష" else "మీ జిల్లా & మండలం"
+        Language.HINDI -> if (showAllStates) "अपना राज्य, जिला और भाषा चुनें" else "अपना जिला और तहसील चुनें"
+        Language.PUNJABI -> if (showAllStates) "ਆਪਣਾ ਰਾਜ, ਜ਼ਿਲ੍ਹਾ ਅਤੇ ਭਾਸ਼ਾ ਚੁਣੋ" else "ਆਪਣਾ ਜ਼ਿਲ੍ਹਾ ਅਤੇ ਤਹਿਸੀਲ ਚੁਣੋ"
+        Language.GUJARATI -> if (showAllStates) "તમારું રાજ્ય, જિલ્લો અને ભાષા પસંદ કરો" else "તમારો જિલ્લો અને તાલુકો પસંદ કરો"
+        Language.ENGLISH -> if (showAllStates) "Select State, District & Language" else "Select District & Area"
     }
     val stateLabel = when (selectedLanguage) {
         Language.TELUGU -> "రాష్ట్రం"
@@ -112,54 +119,108 @@ fun DistrictPickerDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 1. STATE SELECTION DROPDOWN (All 9 States)
-                ExposedDropdownMenuBox(
-                    expanded = stateExpanded,
-                    onExpandedChange = { stateExpanded = !stateExpanded }
-                ) {
-                    val stateDisplay = if (activeEdition.nameNative == activeEdition.nameEn) {
-                        activeEdition.nameEn
-                    } else {
-                        "${activeEdition.nameNative} (${activeEdition.nameEn})"
-                    }
-                    OutlinedTextField(
-                        value = stateDisplay,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stateLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-
-                    ExposedDropdownMenu(
+                if (showAllStates) {
+                    // 1. STATE SELECTION DROPDOWN (Admin/Editor or before region lock)
+                    ExposedDropdownMenuBox(
                         expanded = stateExpanded,
-                        onDismissRequest = { stateExpanded = false }
+                        onExpandedChange = { stateExpanded = !stateExpanded }
                     ) {
-                        EditionRegistry.ALL_EDITIONS_LIST.forEach { edition ->
-                            val itemLabel = if (edition.nameNative == edition.nameEn) {
-                                edition.nameEn
-                            } else {
-                                "${edition.nameNative} (${edition.nameEn})"
-                            }
-                            DropdownMenuItem(
-                                text = { Text(itemLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
-                                onClick = {
-                                    selectedState = edition.stateCode
-                                    // Strict State-Bound Language reset when switching states (never cross-state translate)
-                                    selectedLanguage = EditionRegistry.validateLanguageForState(
-                                        edition.stateCode,
-                                        selectedLanguage
-                                    )
-                                    selectedDistrict = edition.districts.firstOrNull() ?: ""
-                                    stateExpanded = false
+                        val stateDisplay = if (activeEdition.nameNative == activeEdition.nameEn) {
+                            activeEdition.nameEn
+                        } else {
+                            "${activeEdition.nameNative} (${activeEdition.nameEn})"
+                        }
+                        OutlinedTextField(
+                            value = stateDisplay,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stateLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = stateExpanded,
+                            onDismissRequest = { stateExpanded = false }
+                        ) {
+                            EditionRegistry.ALL_EDITIONS_LIST.forEach { edition ->
+                                val itemLabel = if (edition.nameNative == edition.nameEn) {
+                                    edition.nameEn
+                                } else {
+                                    "${edition.nameNative} (${edition.nameEn})"
                                 }
-                            )
+                                DropdownMenuItem(
+                                    text = { Text(itemLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
+                                    onClick = {
+                                        selectedState = edition.stateCode
+                                        selectedLanguage = EditionRegistry.validateLanguageForState(
+                                            edition.stateCode,
+                                            selectedLanguage
+                                        )
+                                        selectedDistrict = edition.districts.firstOrNull() ?: ""
+                                        selectedMandal = ""
+                                        stateExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Locked State Banner for standard users & reporters
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(id = getStateIconRes(selectedState)),
+                                    contentDescription = activeEdition.nameEn,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Text(
+                                    text = if (activeEdition.nameNative == activeEdition.nameEn) {
+                                        activeEdition.nameEn
+                                    } else {
+                                        "${activeEdition.nameNative} (${activeEdition.nameEn})"
+                                    },
+                                    fontFamily = bodyFont,
+                                    fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (onOpenRegionSettings != null) {
+                                val settingsActionLabel = when (selectedLanguage) {
+                                    Language.TELUGU -> "మార్చండి"
+                                    Language.HINDI -> "बदलें"
+                                    Language.PUNJABI -> "ਬਦਲੋ"
+                                    Language.GUJARATI -> "બદલો"
+                                    Language.ENGLISH -> "Change"
+                                }
+                                TextButton(
+                                    onClick = onOpenRegionSettings,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(settingsActionLabel, fontFamily = bodyFont)
+                                }
+                            }
                         }
                     }
                 }
 
-                // 2. DISTRICT SELECTION DROPDOWN (236 Districts across 9 States)
+                // 2. DISTRICT SELECTION DROPDOWN (Strictly inside active state)
                 val districts = activeEdition.districts
 
                 ExposedDropdownMenuBox(
@@ -184,7 +245,10 @@ fun DistrictPickerDialog(
                             DropdownMenuItem(
                                 text = { Text(district, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
                                 onClick = {
-                                    selectedDistrict = district
+                                    if (selectedDistrict != district) {
+                                        selectedDistrict = district
+                                        selectedMandal = ""
+                                    }
                                     districtExpanded = false
                                 }
                             )
@@ -192,39 +256,88 @@ fun DistrictPickerDialog(
                     }
                 }
 
-                // 3. STRICT STATE-BOUND LANGUAGE DROPDOWN (Only native languages of the chosen state + English)
-                ExposedDropdownMenuBox(
-                    expanded = languageExpanded,
-                    onExpandedChange = { languageExpanded = !languageExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = selectedLanguage.displayName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(languageLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = languageExpanded) },
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                    )
-
-                    ExposedDropdownMenu(
-                        expanded = languageExpanded,
-                        onDismissRequest = { languageExpanded = false }
+                // 2b. SUB-DISTRICT (Mandal / Tehsil / Taluka) DROPDOWN within selected district
+                val mandals = remember(selectedState, selectedDistrict) {
+                    val dist = selectedDistrict.ifBlank { districts.firstOrNull() ?: "" }
+                    if (dist.isBlank()) emptyList()
+                    else EditionRegistry.getSubDistrictsForDistrict(dist, selectedState)
+                }
+                if (mandals.isNotEmpty()) {
+                    val subDistLabel = EditionRegistry.getLocalizedSubDistrictLabel(selectedState, selectedLanguage)
+                    val optionalHint = when (selectedLanguage) {
+                        Language.TELUGU -> "మండలం ఎంచుకోండి (ఐచ్ఛికం)"
+                        Language.HINDI -> "तहसील चुनें (वैकल्पिक)"
+                        Language.PUNJABI -> "ਤਹਿਸੀਲ ਚੁਣੋ (ਵਿਕਲਪਿਕ)"
+                        Language.GUJARATI -> "તાલુકો પસંદ કરો (વૈકલ્પિક)"
+                        Language.ENGLISH -> "Select $subDistLabel (Optional)"
+                    }
+                    ExposedDropdownMenuBox(
+                        expanded = mandalExpanded,
+                        onExpandedChange = { mandalExpanded = !mandalExpanded }
                     ) {
-                        activeEdition.supportedLanguages.forEach { lang ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = lang.displayName,
-                                        fontFamily = getBodyFontFamily(lang),
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    selectedLanguage = lang
-                                    languageExpanded = false
-                                }
-                            )
+                        OutlinedTextField(
+                            value = selectedMandal,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(subDistLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
+                            placeholder = { Text(optionalHint, fontFamily = bodyFont) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = mandalExpanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = mandalExpanded,
+                            onDismissRequest = { mandalExpanded = false }
+                        ) {
+                            mandals.forEach { mandal ->
+                                DropdownMenuItem(
+                                    text = { Text(mandal, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
+                                    onClick = {
+                                        selectedMandal = mandal
+                                        mandalExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showAllStates) {
+                    // 3. STRICT STATE-BOUND LANGUAGE DROPDOWN (Only when unlocked/Admin)
+                    ExposedDropdownMenuBox(
+                        expanded = languageExpanded,
+                        onExpandedChange = { languageExpanded = !languageExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedLanguage.displayName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(languageLabel, fontFamily = bodyFont, fontWeight = FontWeight.Normal) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = languageExpanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = languageExpanded,
+                            onDismissRequest = { languageExpanded = false }
+                        ) {
+                            activeEdition.supportedLanguages.forEach { lang ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = lang.displayName,
+                                            fontFamily = getBodyFontFamily(lang),
+                                            fontWeight = FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedLanguage = lang
+                                        languageExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -234,7 +347,13 @@ fun DistrictPickerDialog(
             TextButton(
                 onClick = {
                     val chosenDistrict = selectedDistrict.ifBlank { activeEdition.districts.firstOrNull() ?: "" }
-                    val validLang = prefs.setEdition(selectedState, chosenDistrict, selectedLanguage)
+                    val validLang = prefs.setEdition(
+                        stateCode = selectedState,
+                        district = chosenDistrict,
+                        requestedLanguage = selectedLanguage,
+                        mandal = selectedMandal.ifBlank { null },
+                        markSetupDone = prefs.isRegionSetupDone
+                    )
                     onEditionSelected?.invoke(selectedState, chosenDistrict, validLang)
                     onDistrictSelected(chosenDistrict)
                 }

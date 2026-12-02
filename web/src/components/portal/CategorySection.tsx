@@ -1,12 +1,15 @@
 import React from 'react';
-import { NewsPost } from '../../types';
+import { NewsPost, Language } from '../../types';
 import { Clock, MapPin, ChevronRight } from 'lucide-react';
-import { formatRelativeTimeTelugu, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
+import { t } from '../../utils/translations';
 
 interface CategorySectionProps {
   title: string;
   categoryKey: string;
   posts: NewsPost[];
+  language?: Language | LanguageCode;
   onSelectPost: (post: NewsPost) => void;
   onViewMore: (categoryKey: string) => void;
 }
@@ -15,20 +18,34 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
   title,
   categoryKey,
   posts,
+  language = 'te',
   onSelectPost,
   onViewMore,
 }) => {
   if (posts.length === 0) return null;
 
+  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
+  const headlineFont = getHeadlineFontClass(langCode);
+  const bodyFont = getBodyFontClass(langCode);
+
   const leadPost = posts[0];
   const sidePosts = posts.slice(1, 5);
+  const leadHeadline = getLocalizedText(leadPost?.headline, langCode);
   const leadStoryText = (
-    leadPost?.fullStory?.telugu ||
-    leadPost?.content?.telugu ||
-    leadPost?.content?.english ||
-    ''
+    getLocalizedText(leadPost?.fullStory, langCode) ||
+    getLocalizedText(leadPost?.content, langCode)
   ).replace(/<[^>]*>/g, '').trim();
   const isShortStory = leadStoryText.length < 180;
+
+  const adText = langCode === 'te'
+    ? { badge: 'ప్రకటన', msg: 'మీ వ్యాపార ప్రకటనల కోసం ఆల్ఫా న్యూస్‌ను ఎంచుకోండి', cta: 'సంప్రదించండి →' }
+    : langCode === 'hi'
+      ? { badge: 'विज्ञापन', msg: 'अपने व्यवसाय के विज्ञापन के लिए अल्फा न्यूज़ चुनें', cta: 'संपर्क करें →' }
+      : langCode === 'pa'
+        ? { badge: 'ਇਸ਼ਤਿਹਾਰ', msg: 'ਆਪਣੇ ਵਪਾਰ ਦੇ ਇਸ਼ਤਿਹਾਰ ਲਈ ਅਲਫ਼ਾ ਨਿਊਜ਼ ਚੁਣੋ', cta: 'ਸੰਪਰਕ ਕਰੋ →' }
+        : langCode === 'gu'
+          ? { badge: 'જાહેરાત', msg: 'તમારા વ્યવસાયની જાહેરાત માટે આલ્ફા ન્યૂઝ પસંદ કરો', cta: 'સંપર્ક કરો →' }
+          : { badge: 'AD', msg: 'Promote your business with Alfa News', cta: 'Contact Us →' };
 
   return (
     <div className="w-full mb-10">
@@ -36,15 +53,15 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
       <div className="flex items-center justify-between border-b-2 border-red-600 pb-2 mb-5">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-6 bg-red-600 rounded-sm"></span>
-          <h2 className="font-ramabhadra text-xl sm:text-2xl text-gray-900">
+          <h2 className={`${headlineFont} text-xl sm:text-2xl text-gray-900`}>
             {title}
           </h2>
         </div>
         <button
           onClick={() => onViewMore(categoryKey)}
-          className="text-xs sm:text-sm font-ramabhadra text-red-600 hover:text-red-800 flex items-center gap-0.5 group"
+          className={`text-xs sm:text-sm ${headlineFont} text-red-600 hover:text-red-800 flex items-center gap-0.5 group`}
         >
-          <span>మరిన్ని చూడండి</span>
+          <span>{t(langCode, 'see_more')}</span>
           <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
         </button>
       </div>
@@ -62,20 +79,20 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-gray-100">
                 <img
                   src={leadPost.mediaUrl || leadPost.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE}
-                  alt={leadPost.headline?.telugu || ''}
+                  alt={leadHeadline}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                 />
-                <span className="absolute top-2.5 left-2.5 bg-red-600 text-white text-[11px] font-ramabhadra px-2.5 py-0.5 rounded-full shadow">
+                <span className={`absolute top-2.5 left-2.5 bg-red-600 text-white text-[11px] ${headlineFont} px-2.5 py-0.5 rounded-full shadow`}>
                   {leadPost.category || title}
                 </span>
               </div>
 
               <div className="p-4">
-                <div className="flex items-center gap-2 text-xs text-gray-500 font-mallanna mb-1.5">
+                <div className={`flex items-center gap-2 text-xs text-gray-500 ${bodyFont} mb-1.5`}>
                   <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-red-500" />
-                    {formatRelativeTimeTelugu(leadPost.timestamp)}
+                    {formatRelativeTime(leadPost.timestamp, langCode)}
                   </span>
                   {leadPost.location && (
                     <>
@@ -88,11 +105,11 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                   )}
                 </div>
 
-                <h3 className="font-ramabhadra text-lg sm:text-xl text-gray-900 group-hover:text-red-600 transition-colors leading-snug line-clamp-2 mb-2">
-                  {leadPost.headline?.telugu || leadPost.headline?.english}
+                <h3 className={`${headlineFont} text-lg sm:text-xl text-gray-900 group-hover:text-red-600 transition-colors leading-snug line-clamp-2 mb-2`}>
+                  {leadHeadline}
                 </h3>
 
-                <p className="font-mallanna text-sm sm:text-[15px] text-gray-600 line-clamp-5 md:line-clamp-7 lg:line-clamp-8 leading-relaxed">
+                <p className={`${bodyFont} text-sm sm:text-[15px] text-gray-600 line-clamp-5 md:line-clamp-7 lg:line-clamp-8 leading-relaxed`}>
                   {leadStoryText}
                 </p>
 
@@ -105,15 +122,15 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                     className="mt-3.5 p-2.5 bg-gradient-to-r from-red-50 via-amber-50/70 to-red-50 border border-red-200/80 rounded-xl flex items-center justify-between text-xs hover:border-red-400 transition-all shadow-2xs group/ad"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] font-ramabhadra bg-red-600 text-white px-2 py-0.5 rounded uppercase tracking-wider shrink-0">
-                        ప్రకటన
+                      <span className={`text-[10px] ${headlineFont} bg-red-600 text-white px-2 py-0.5 rounded uppercase tracking-wider shrink-0`}>
+                        {adText.badge}
                       </span>
-                      <span className="font-mallanna text-xs sm:text-[13px] text-gray-800 truncate">
-                        మీ వ్యాపార ప్రకటనల కోసం ఆల్ఫా న్యూస్‌ను ఎంచుకోండి
+                      <span className={`${bodyFont} text-xs sm:text-[13px] text-gray-800 truncate`}>
+                        {adText.msg}
                       </span>
                     </div>
-                    <span className="text-red-600 font-ramabhadra text-xs shrink-0 font-medium ml-2 group-hover/ad:underline">
-                      సంప్రదించండి →
+                    <span className={`text-red-600 ${headlineFont} text-xs shrink-0 font-medium ml-2 group-hover/ad:underline`}>
+                      {adText.cta}
                     </span>
                   </div>
                 )}
@@ -121,8 +138,8 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
             </div>
 
             <div className="p-4 pt-0">
-              <span className="text-xs font-ramabhadra text-red-600 group-hover:underline">
-                పూర్తి కథనం చదవండి →
+              <span className={`text-xs ${headlineFont} text-red-600 group-hover:underline`}>
+                {t(langCode, 'read_full_story')} →
               </span>
             </div>
           </div>
@@ -131,7 +148,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
         {/* Side Grid Cards with Medium Thumbnails (Desktop 7 cols: 2x2 grid) */}
         <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {sidePosts.map((post) => {
-            const hLine = post.headline?.telugu || post.headline?.english || '';
+            const hLine = getLocalizedText(post.headline, langCode);
             const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
             return (
               <div
@@ -151,10 +168,10 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                   </div>
 
                   <div className="p-3">
-                    <div className="flex items-center gap-2 text-[11px] text-gray-500 font-mallanna mb-1">
+                    <div className={`flex items-center gap-2 text-[11px] text-gray-500 ${bodyFont} mb-1`}>
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3 text-red-500" />
-                        {formatRelativeTimeTelugu(post.timestamp)}
+                        {formatRelativeTime(post.timestamp, langCode)}
                       </span>
                       {post.location && (
                         <>
@@ -164,15 +181,15 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                       )}
                     </div>
 
-                    <h4 className="font-ramabhadra text-sm sm:text-base text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug">
+                    <h4 className={`${headlineFont} text-sm sm:text-base text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug`}>
                       {hLine}
                     </h4>
                   </div>
                 </div>
 
                 <div className="px-3 pb-3">
-                  <span className="text-xs text-red-600 font-mallanna group-hover:underline">
-                    చదవండి →
+                  <span className={`text-xs text-red-600 ${bodyFont} group-hover:underline`}>
+                    {t(langCode, 'read_short')} →
                   </span>
                 </div>
               </div>

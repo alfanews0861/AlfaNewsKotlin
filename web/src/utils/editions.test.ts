@@ -12,8 +12,14 @@ import {
   getHeadlineFontClass,
   getBodyFontClass,
   getLocalizedText,
+  getSubDistrictLabelForLang,
+  saveEditionLock,
+  isRegionSetupDone,
+  getStoredStateCode,
+  getStoredMandal,
 } from '../data/editions.ts';
 import { isPostAllowedForHomeFeed } from './newsFeedBlender.ts';
+import { isPostAllowedForState } from './newsFilter.ts';
 
 test('Edition Registry covers all 9 states and 236 districts', () => {
   assert.equal(ALL_STATE_CODES.length, 9);
@@ -145,4 +151,79 @@ test('Multi-script rounded font helpers & localized text fallback', () => {
   const multi = { local: 'लखनऊ ब्रेकिंग', hi: 'लखनऊ ब्रेकिंग', english: 'Lucknow Breaking' };
   assert.equal(getLocalizedText(multi, 'hi'), 'लखनऊ ब्रेकिंग');
   assert.equal(getLocalizedText(multi, 'en'), 'Lucknow Breaking');
+});
+
+test('Region setup lock persists state, district, mandal, and state-bound language', () => {
+  const store = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => store.set(k, String(v)),
+    removeItem: (k: string) => store.delete(k),
+  };
+
+  assert.equal(isRegionSetupDone(), false);
+
+  // Attempting to save Telugu for Punjab must clamp to Punjabi ('pa')
+  const savedLang = saveEditionLock({
+    stateCode: 'PB',
+    district: 'Amritsar',
+    mandal: 'Ajnala',
+    language: 'te',
+  });
+  assert.equal(savedLang, 'pa');
+  assert.equal(isRegionSetupDone(), true);
+  assert.equal(getStoredStateCode(), 'PB');
+  assert.equal(getStoredMandal(), 'Ajnala');
+  assert.equal(store.get('user_local_district'), 'Amritsar');
+  assert.equal(store.get('app_language'), 'pa');
+
+  // Localized sub-district label
+  assert.equal(getSubDistrictLabelForLang('PB', 'pa'), 'ਤਹਿਸੀਲ');
+  assert.equal(getSubDistrictLabelForLang('PB', 'hi'), 'तहसील');
+  assert.equal(getSubDistrictLabelForLang('AP', 'te'), 'మండలం');
+});
+
+test('Strict state isolation blocks Telangana news for AP while keeping National, Cinema & Sports visible', () => {
+  const tsBodyOnlyPost: any = {
+    id: 'ts-body-1',
+    state: '',
+    district: 'State',
+    category: 'రాజకీయం',
+    categories: ['రాజకీయం'],
+    headline: { telugu: 'బీఆర్ఎస్ నేతల కీలక సమావేశం' },
+    content: { telugu: 'హైదరాబాద్‌లోని తెలంగాణ భవన్‌లో పార్టీ నేతలు భేటీ అయ్యారు.' },
+  };
+  assert.equal(isPostAllowedForState(tsBodyOnlyPost, 'AP'), false);
+  assert.equal(isPostAllowedForState(tsBodyOnlyPost, 'TS'), true);
+  assert.equal(isPostAllowedForHomeFeed(tsBodyOnlyPost, 'విశాఖపట్నం', 'AP'), false);
+
+  const cinemaCommonPost: any = {
+    id: 'cin-1',
+    state: '',
+    district: '',
+    category: 'సినిమా',
+    categories: ['సినిమా'],
+    headline: { telugu: 'హైదరాబాద్‌లో ఘనంగా సినిమా ప్రీ రిలీజ్ ఈవెంట్' },
+    content: { telugu: 'భారీగా అభిమానులు తరలివచ్చారు.' },
+  };
+  assert.equal(isPostAllowedForState(cinemaCommonPost, 'AP'), true);
+  assert.equal(isPostAllowedForState(cinemaCommonPost, 'TS'), true);
+
+  const sportsCommonPost: any = {
+    id: 'spr-1',
+    state: '',
+    district: 'General',
+    category: 'Sports',
+    categories: ['Sports', 'క్రీడలు'],
+    headline: { telugu: 'భారత్ జట్టు అద్భుత విజయం' },
+    content: { telugu: 'టీమిండియా క్రికెట్ మ్యాచ్‌లో విజయం సాధించింది.' },
+  };
+  assert.equal(isPostAllowedForState(sportsCommonPost, 'AP'), true);
+  assert.equal(isPostAllowedForState(sportsCommonPost, 'TS'), true);
+});
+
+test('Shared link cross-language fallback never renders empty headline or story', () => {
+  assert.equal(getLocalizedText({ hi: 'लखनऊ की ताज़ा खबर' }, 'te'), 'लखनऊ की ताज़ा खबर');
+  assert.equal(getLocalizedText({ telugu: 'అమరావతి వార్త' }, 'hi'), 'అమరావతి వార్త');
+  assert.equal(getLocalizedText({ pa: 'ਪੰਜਾਬ ਦੀ ਖ਼ਬਰ' }, 'gu'), 'ਪੰਜਾਬ ਦੀ ਖ਼ਬਰ');
 });

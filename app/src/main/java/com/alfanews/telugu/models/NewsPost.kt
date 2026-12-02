@@ -24,12 +24,13 @@ data class Headline(
     val gu: String = ""
 ) {
     fun getForLanguage(language: Language): String {
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
         return when (language) {
-            Language.TELUGU -> telugu.ifBlank { local.ifBlank { english } }
-            Language.HINDI -> hi.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.PUNJABI -> pa.ifBlank { local.ifBlank { hi.ifBlank { english.ifBlank { telugu } } } }
-            Language.GUJARATI -> gu.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.ENGLISH -> english.ifBlank { local.ifBlank { telugu.ifBlank { hi.ifBlank { pa.ifBlank { gu } } } } }
+            Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
 }
@@ -46,12 +47,13 @@ data class Content(
     val gu: String = ""
 ) {
     fun getForLanguage(language: Language): String {
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
         return when (language) {
-            Language.TELUGU -> telugu.ifBlank { local.ifBlank { english } }
-            Language.HINDI -> hi.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.PUNJABI -> pa.ifBlank { local.ifBlank { hi.ifBlank { english.ifBlank { telugu } } } }
-            Language.GUJARATI -> gu.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.ENGLISH -> english.ifBlank { local.ifBlank { telugu.ifBlank { hi.ifBlank { pa.ifBlank { gu } } } } }
+            Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
 }
@@ -68,12 +70,13 @@ data class FullStory(
     val gu: String = ""
 ) {
     fun getForLanguage(language: Language): String {
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
         return when (language) {
-            Language.TELUGU -> telugu.ifBlank { local.ifBlank { english } }
-            Language.HINDI -> hi.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.PUNJABI -> pa.ifBlank { local.ifBlank { hi.ifBlank { english.ifBlank { telugu } } } }
-            Language.GUJARATI -> gu.ifBlank { local.ifBlank { english.ifBlank { telugu } } }
-            Language.ENGLISH -> english.ifBlank { local.ifBlank { telugu.ifBlank { hi.ifBlank { pa.ifBlank { gu } } } } }
+            Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
 }

@@ -238,6 +238,19 @@ fun LocalNewsFeedView(
         }
     }
 
+    LaunchedEffect(news.isEmpty(), viewModelActiveDistrict) {
+        if (news.isEmpty() && viewModelActiveDistrict != null) {
+            val retryDelaysMs = longArrayOf(2500L, 6000L, 15000L)
+            for (waitMs in retryDelaysMs) {
+                kotlinx.coroutines.delay(waitMs)
+                if (viewModel.news.value.isNotEmpty()) break
+                if (!loading && !isDetecting && com.alfanews.telugu.utils.NetworkUtils.isOnline(context)) {
+                    viewModel.loadNews(language, currentUser, forceRefresh = true, isExplicitScrollToTop = false)
+                }
+            }
+        }
+    }
+
     PullToRefreshBox(
         isRefreshing = loading && news.isNotEmpty(),
         onRefresh = { viewModel.loadNews(language, currentUser, forceRefresh = true, isExplicitScrollToTop = true) },
@@ -245,9 +258,7 @@ fun LocalNewsFeedView(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if ((loading || isDetecting) && news.isEmpty()) {
-            NewsCardSkeleton()
-        } else if (news.isEmpty() && viewModelActiveDistrict == null) {
+        if (news.isEmpty() && viewModelActiveDistrict == null && !loading && !isDetecting) {
             LaunchedEffect(Unit) {
                 onDistrictClick()
             }
@@ -274,12 +285,6 @@ fun LocalNewsFeedView(
                 }
             }
         } else if (news.isEmpty()) {
-            LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(1000L)
-                if (viewModel.news.value.isEmpty()) {
-                    viewModel.loadNews(language, currentUser, forceRefresh = true, isExplicitScrollToTop = false)
-                }
-            }
             NewsCardSkeleton()
         } else {
             VerticalPager(

@@ -1,18 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { NewsPost } from '../../types';
+import { NewsPost, Language } from '../../types';
 import { ChevronLeft, ChevronRight, Clock, MapPin, Sparkles } from 'lucide-react';
-import { formatRelativeTimeTelugu, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
+import { t } from '../../utils/translations';
 import PortalAdBanner from './PortalAdBanner';
 
 interface HeadlinesSliderProps {
   posts: NewsPost[];
+  language?: Language | LanguageCode;
   onSelectPost: (post: NewsPost) => void;
 }
 
-export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelectPost }) => {
+export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, language = 'te', onSelectPost }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const timerRef = useRef<any>(null);
+
+  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
+  const headlineFont = getHeadlineFontClass(langCode);
+  const bodyFont = getBodyFontClass(langCode);
 
   // Take first 5 posts for carousel, and next 2 for side hot news
   const sliderPosts = posts.slice(0, 5);
@@ -39,12 +46,12 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelec
   if (sliderPosts.length === 0) return null;
 
   const currentSlide = sliderPosts[activeSlide];
-  const slideHeadline = currentSlide?.headline?.telugu || currentSlide?.headline?.english || '';
-  const rawSummary = currentSlide?.content?.telugu || currentSlide?.fullStory?.telugu || currentSlide?.content?.english || '';
+  const slideHeadline = getLocalizedText(currentSlide?.headline, langCode);
+  const rawSummary = getLocalizedText(currentSlide?.content, langCode) || getLocalizedText(currentSlide?.fullStory, langCode);
   const cleanSummary = rawSummary.replace(/<[^>]*>/g, '').trim();
   const slideExcerpt = cleanSummary.length > 120 ? cleanSummary.slice(0, 120) + '...' : cleanSummary;
   const slideImage = currentSlide?.mediaUrl || currentSlide?.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
-  const slideCategory = currentSlide?.category || currentSlide?.categories?.[0] || 'ప్రధాన వార్త';
+  const slideCategory = currentSlide?.category || currentSlide?.categories?.[0] || t(langCode, 'main_news');
 
   return (
     <div className="w-full mb-8">
@@ -88,13 +95,13 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelec
           {/* Slide Content Box - Aligned at bottom */}
           <div className="relative z-10 p-4 sm:p-6 text-white animate-fade-in flex flex-col justify-end">
             {/* Metadata (Category, Time & Location) */}
-            <div className="flex items-center gap-2 sm:gap-3 text-xs text-gray-300 font-mallanna mb-1.5">
-              <span className="bg-red-600 text-white text-[11px] sm:text-xs font-ramabhadra px-2.5 py-0.5 rounded-full shadow-sm">
+            <div className={`flex items-center gap-2 sm:gap-3 text-xs text-gray-300 ${bodyFont} mb-1.5`}>
+              <span className={`bg-red-600 text-white text-[11px] sm:text-xs ${headlineFont} px-2.5 py-0.5 rounded-full shadow-sm`}>
                 {slideCategory}
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3 text-red-400" />
-                {formatRelativeTimeTelugu(currentSlide.timestamp)}
+                {formatRelativeTime(currentSlide.timestamp, langCode)}
               </span>
               {currentSlide.location && (
                 <>
@@ -108,13 +115,13 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelec
             </div>
 
             {/* Headline (2 lines max) */}
-            <h2 className="font-ramabhadra text-lg sm:text-2xl md:text-2xl lg:text-3xl text-white group-hover:text-yellow-300 transition-colors leading-snug line-clamp-2 mb-1.5">
+            <h2 className={`${headlineFont} text-lg sm:text-2xl md:text-2xl lg:text-3xl text-white group-hover:text-yellow-300 transition-colors leading-snug line-clamp-2 mb-1.5`}>
               {slideHeadline}
             </h2>
 
             {/* Brief Excerpt (1-2 lines max, ~120 chars) */}
             {slideExcerpt && (
-              <p className="font-mallanna text-xs sm:text-sm text-gray-200 line-clamp-2 hidden sm:block max-w-2xl leading-relaxed opacity-95">
+              <p className={`${bodyFont} text-xs sm:text-sm text-gray-200 line-clamp-2 hidden sm:block max-w-2xl leading-relaxed opacity-95`}>
                 {slideExcerpt}
               </p>
             )}
@@ -146,16 +153,16 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelec
         {/* RIGHT: Top Stories / Side Cards (4 Cols on Desktop) */}
         <div className="lg:col-span-4 flex flex-col gap-4">
           <div className="bg-red-700 text-white px-4 py-2 rounded-xl flex items-center justify-between">
-            <span className="font-ramabhadra text-base flex items-center gap-1.5">
-              🔥 హాట్ న్యూస్
+            <span className={`${headlineFont} text-base flex items-center gap-1.5`}>
+              🔥 {t(langCode, 'latest_hot_news')}
             </span>
-            <span className="text-xs font-mallanna text-red-100">ముఖ్య కథనాలు</span>
+            <span className={`text-xs ${bodyFont} text-red-100`}>{t(langCode, 'top_stories')}</span>
           </div>
 
           {sidePosts.map((post) => {
-            const hLine = post.headline?.telugu || post.headline?.english || '';
+            const hLine = getLocalizedText(post.headline, langCode);
             const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
-            const cat = post.category || post.categories?.[0] || 'తాజా వార్త';
+            const cat = post.category || post.categories?.[0] || t(langCode, 'main_news');
             return (
               <div
                 key={post.id}
@@ -170,23 +177,23 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, onSelec
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                   />
-                  <span className="absolute top-2 left-2 bg-slate-900/80 backdrop-blur-sm text-white text-[11px] font-ramabhadra px-2 py-0.5 rounded">
+                  <span className={`absolute top-2 left-2 bg-slate-900/80 backdrop-blur-sm text-white text-[11px] ${headlineFont} px-2 py-0.5 rounded`}>
                     {cat}
                   </span>
                 </div>
 
                 {/* Content */}
                 <div className="p-4 flex-1 flex flex-col justify-between">
-                  <h3 className="font-ramabhadra text-base text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug">
+                  <h3 className={`${headlineFont} text-base text-gray-900 group-hover:text-red-600 transition-colors line-clamp-2 leading-snug`}>
                     {hLine}
                   </h3>
-                  <div className="flex items-center justify-between mt-3 text-xs text-gray-500 font-mallanna">
+                  <div className={`flex items-center justify-between mt-3 text-xs text-gray-500 ${bodyFont}`}>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-red-500" />
-                      {formatRelativeTimeTelugu(post.timestamp)}
+                      {formatRelativeTime(post.timestamp, langCode)}
                     </span>
                     <span className="text-red-600 group-hover:underline">
-                      పూర్తి వార్త చదవండి →
+                      {t(langCode, 'read_full_story')} →
                     </span>
                   </div>
                 </div>

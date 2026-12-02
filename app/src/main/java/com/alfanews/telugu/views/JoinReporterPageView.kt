@@ -1,5 +1,7 @@
 package com.alfanews.telugu.views
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,14 +18,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.Language
 import com.alfanews.telugu.services.FirebaseFunctionsService
 import com.alfanews.telugu.services.FirebaseService
@@ -37,10 +42,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val WHATSAPP_REPORTERS_GROUP_URL = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi"
+
 data class SubmissionResult(
     val title: String,
     val message: String,
-    val isConflict: Boolean = false
+    val isConflict: Boolean = false,
+    val isApproved: Boolean = false
 )
 
 private data class ReporterFormStrings(
@@ -112,7 +120,8 @@ private data class ReporterFormStrings(
     val submittedTitle: String,
     val submittedMessage: String,
     val openChatButton: String,
-    val okButton: String
+    val okButton: String,
+    val whatsappGroupButton: String
 )
 
 private fun getSubDistrictLabels(stateCode: StateCode, lang: Language): Pair<String, String> {
@@ -208,7 +217,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedTitle = "आवेदन प्राप्त हुआ",
             submittedMessage = "आपका आवेदन सफलतापूर्वक प्राप्त हो गया है। हमारी टीम आपके $subLocal विवरण की जांच कर शीघ्र संपर्क करेगी।",
             openChatButton = "एडिटोरियल डेस्क चैट",
-            okButton = "ठीक है (OK)"
+            okButton = "ठीक है (OK)",
+            whatsappGroupButton = "WhatsApp ग्रुप में जुड़ें"
         )
         Language.PUNJABI -> ReporterFormStrings(
             loginRequiredTitle = "ਲੌਗਇਨ ਜ਼ਰੂਰੀ ਹੈ",
@@ -279,7 +289,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedTitle = "ਅਰਜ਼ੀ ਪ੍ਰਾਪਤ ਹੋਈ",
             submittedMessage = "ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਸਫਲਤਾਪੂਰਵਕ ਪ੍ਰਾਪਤ ਹੋ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਤੁਹਾਡੇ $subLocal ਵੇਰਵਿਆਂ ਦੀ ਜਾਂਚ ਕਰਕੇ ਜਲਦੀ ਸੰਪਰਕ ਕਰੇਗੀ।",
             openChatButton = "ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਚੈਟ",
-            okButton = "ਠੀਕ ਹੈ (OK)"
+            okButton = "ਠੀਕ ਹੈ (OK)",
+            whatsappGroupButton = "WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ"
         )
         Language.GUJARATI -> ReporterFormStrings(
             loginRequiredTitle = "લોગિન જરૂરી છે",
@@ -350,7 +361,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedTitle = "અરજી પ્રાપ્ત થઈ",
             submittedMessage = "તમારી અરજી સફળતાપૂર્વક મળી ગઈ છે. અમારી ટીમ તમારા $subLocal ની વિગતો તપાસીને ટૂંક સમયમાં સંપર્ક કરશે.",
             openChatButton = "એડિટોરિયલ ડેસ્ક ચેટ",
-            okButton = "બરાબર (OK)"
+            okButton = "બરાબર (OK)",
+            whatsappGroupButton = "WhatsApp ગ્રુપમાં જોડાઓ"
         )
         Language.ENGLISH -> ReporterFormStrings(
             loginRequiredTitle = "Login Required",
@@ -421,7 +433,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedTitle = "Application Submitted",
             submittedMessage = "Your application has been received. Our editorial team will review your $subEn details and contact you soon.",
             openChatButton = "Editorial Desk Chat",
-            okButton = "OK"
+            okButton = "OK",
+            whatsappGroupButton = "Join WhatsApp Group"
         )
         Language.TELUGU -> ReporterFormStrings(
             loginRequiredTitle = "లాగిన్ అవసరం",
@@ -492,7 +505,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedTitle = "దరఖాస్తు సమర్పించబడింది",
             submittedMessage = "మీ దరఖాస్తు విజయవంతంగా మాకు అందింది. మీ $subLocal కు సంబంధించిన వివరాలను మా బృందం పరిశీలించి త్వరలో సంప్రదిస్తుంది.",
             openChatButton = "అడ్మిన్ డెస్క్ చాట్ (Open Chat)",
-            okButton = "సరే (OK)"
+            okButton = "సరే (OK)",
+            whatsappGroupButton = "WhatsApp గ్రూప్‌లో చేరండి"
         )
     }
 }
@@ -522,8 +536,9 @@ fun JoinReporterPageView(
 
     var selectedState by remember { mutableStateOf(prefs.getEffectiveStateCode().code) }
     var selectedDistrict by remember { mutableStateOf(prefs.getEffectiveDistrict() ?: "") }
-    var selectedMandal by remember { mutableStateOf("") }
+    var selectedMandal by remember { mutableStateOf(prefs.selectedMandal ?: "") }
     var additionalMessage by remember { mutableStateOf("") }
+    val isStateLocked = prefs.isRegionSetupDone
 
     var occupiedMandals by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoadingOccupied by remember { mutableStateOf(false) }
@@ -662,11 +677,11 @@ fun JoinReporterPageView(
                         val docDist = userDoc.getString("district")?.trim() ?: ""
                         val docStateRaw = userDoc.getString("stateCode") ?: userDoc.getString("state")
                         val resolvedDocState = EditionRegistry.resolveStateCode(docStateRaw, docDist)
-                        if (resolvedDocState != null && selectedDistrict.isEmpty()) {
+                        if (!isStateLocked && resolvedDocState != null && selectedDistrict.isEmpty()) {
                             selectedState = resolvedDocState.code
                         }
                         if (selectedDistrict.isEmpty() && docDist.isNotEmpty()) {
-                            val stateToCheck = resolvedDocState ?: selectedStateCode
+                            val stateToCheck = if (isStateLocked) selectedStateCode else (resolvedDocState ?: selectedStateCode)
                             val allowedDistricts = EditionRegistry.EDITIONS[stateToCheck]?.districts ?: emptyList()
                             if (allowedDistricts.contains(docDist)) {
                                 selectedDistrict = docDist
@@ -1045,38 +1060,55 @@ fun JoinReporterPageView(
                     ) {
                         Text(strings.regionDetailsTitle, fontWeight = FontWeight.Bold, fontFamily = headlineFont)
 
-                        // State Dropdown (All 9 States)
-                        ExposedDropdownMenuBox(
-                            expanded = stateExpanded,
-                            onExpandedChange = { stateExpanded = !stateExpanded }
-                        ) {
+                        // State Field (Locked to user's selected region once onboarding is done)
+                        if (isStateLocked) {
                             OutlinedTextField(
                                 value = selectedStateName,
                                 onValueChange = {},
                                 readOnly = true,
+                                enabled = false,
                                 label = { Text(strings.selectStateLabel, fontFamily = bodyFont) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
-                                modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.medium,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
-                            ExposedDropdownMenu(
+                        } else {
+                            ExposedDropdownMenuBox(
                                 expanded = stateExpanded,
-                                onDismissRequest = { stateExpanded = false }
+                                onExpandedChange = { stateExpanded = !stateExpanded }
                             ) {
-                                stateOptions.forEach { (stateCode, stateLabel) ->
-                                    DropdownMenuItem(
-                                        text = { Text(stateLabel) },
-                                        onClick = {
-                                            selectedState = stateCode
-                                            selectedDistrict = ""
-                                            selectedMandal = ""
-                                            stateExpanded = false
-                                        }
+                                OutlinedTextField(
+                                    value = selectedStateName,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text(strings.selectStateLabel, fontFamily = bodyFont) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                                     )
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = stateExpanded,
+                                    onDismissRequest = { stateExpanded = false }
+                                ) {
+                                    stateOptions.forEach { (stateCode, stateLabel) ->
+                                        DropdownMenuItem(
+                                            text = { Text(stateLabel) },
+                                            onClick = {
+                                                selectedState = stateCode
+                                                selectedDistrict = ""
+                                                selectedMandal = ""
+                                                stateExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1539,7 +1571,8 @@ fun JoinReporterPageView(
                                     submissionResult = SubmissionResult(
                                         title = strings.approvedTitle,
                                         message = strings.approvedMessage(selectedMandal),
-                                        isConflict = false
+                                        isConflict = false,
+                                        isApproved = true
                                     )
                                 } else if (isReapplication) {
                                     submissionResult = SubmissionResult(
@@ -1590,7 +1623,56 @@ fun JoinReporterPageView(
         AlertDialog(
             onDismissRequest = { /* Prevent dismissal by clicking outside */ },
             title = { Text(res.title, fontFamily = headlineFont, fontWeight = FontWeight.Bold) },
-            text = { Text(res.message, fontFamily = bodyFont, fontSize = 15.sp, lineHeight = 22.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(res.message, fontFamily = bodyFont, fontSize = 15.sp, lineHeight = 22.sp)
+                    if (res.isApproved) {
+                        Button(
+                            onClick = {
+                                // Opens WhatsApp group invite directly without closing this dialog
+                                try {
+                                    val waIntent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(WHATSAPP_REPORTERS_GROUP_URL)
+                                    ).apply {
+                                        setPackage("com.whatsapp")
+                                    }
+                                    context.startActivity(waIntent)
+                                } catch (_: Exception) {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(WHATSAPP_REPORTERS_GROUP_URL))
+                                        )
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "WhatsApp లింక్ ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF25D366),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.whatsappGroupButton,
+                                fontFamily = headlineFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 if (res.isConflict) {
                     Button(

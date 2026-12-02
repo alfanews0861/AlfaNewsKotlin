@@ -243,9 +243,13 @@ fun NewsFeedView(
     ) {
         if (news.isEmpty()) {
             LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(3500L)
-                if (viewModel.news.value.isEmpty()) {
-                    viewModel.loadNews(language, currentUser, initialPostId, forceRefresh = true, isExplicitScrollToTop = false)
+                val retryDelaysMs = longArrayOf(3500L, 8000L, 16000L)
+                for (waitMs in retryDelaysMs) {
+                    kotlinx.coroutines.delay(waitMs)
+                    if (viewModel.news.value.isNotEmpty()) break
+                    if (!loading && com.alfanews.telugu.utils.NetworkUtils.isOnline(context)) {
+                        viewModel.loadNews(language, currentUser, initialPostId, forceRefresh = true, isExplicitScrollToTop = false)
+                    }
                 }
             }
             NewsCardSkeleton()

@@ -1,6 +1,5 @@
 require('dotenv').config();
 const admin = require('firebase-admin');
-const cron = require('node-cron');
 const puppeteerExtra = require('puppeteer-extra');
 const StealthPlugin = require('puppeteer-extra-plugin-stealth');
 const cheerio = require('cheerio');
@@ -4447,14 +4446,8 @@ async function runScraperQueue() {
     }
 
     if (isScraping) {
-        if (Date.now() - lastScrapeStartTime > 45 * 60 * 1000) {
-            console.warn("[QUEUE] ⚠️ Scraping stuck for over 45 mins. Closing browsers and force resetting lock...");
-            await closeSharedBrowser(true).catch(() => {});
-            isScraping = false;
-        } else {
-            console.log("[QUEUE] Scraping cycle already in progress. Skipping this cycle.");
-            return;
-        }
+        console.log("[QUEUE] Scraping cycle already in progress. Skipping overlapping trigger.");
+        return;
     }
     
     isScraping = true;
@@ -4480,10 +4473,12 @@ async function runScraperQueue() {
             if (data.isPaused === true) return false;
             return doesSourceMatchStateFilter(data, allowedStatesSet);
         });
-        // Rotate oldest-first so adding 100-300+ multi-state URLs never overflows an hourly VPS cycle
+        // Process ALL active web sources (oldest-first) so no source is skipped in a cycle
         allActiveWebDocs.sort((a, b) => getLastFetchMillis(a) - getLastFetchMillis(b));
-        const MAX_WEB_SOURCES_PER_CYCLE = parseInt(process.env.MAX_WEB_SOURCES_PER_CYCLE, 10) || 60;
-        const webDocs = allActiveWebDocs.slice(0, MAX_WEB_SOURCES_PER_CYCLE);
+        const maxWebEnv = parseInt(process.env.MAX_WEB_SOURCES_PER_CYCLE, 10);
+        const webDocs = (Number.isFinite(maxWebEnv) && maxWebEnv > 0)
+            ? allActiveWebDocs.slice(0, maxWebEnv)
+            : [...allActiveWebDocs];
 
         const twitterSnapshot = await db.collection('social_feeds').get();
         const twitterDocs = twitterSnapshot.docs.filter(doc => {
@@ -4497,9 +4492,11 @@ async function runScraperQueue() {
         // Prioritize feeds that have never been fetched (null/missing lastFetchTime) or were fetched longest ago
         twitterDocs.sort((a, b) => getLastFetchMillis(a) - getLastFetchMillis(b));
 
-        // Bounded cycle: Process up to MAX_WEB_SOURCES_PER_CYCLE web sources + MAX_TWITTER_FEEDS_PER_CYCLE Twitter feeds.
-        const MAX_TWITTER_FEEDS_PER_CYCLE = parseInt(process.env.MAX_TWITTER_FEEDS_PER_CYCLE, 10) || 75;
-        const cycleTwitterDocs = twitterDocs.slice(0, MAX_TWITTER_FEEDS_PER_CYCLE);
+        // Process ALL active Twitter feeds (oldest-first) so no account is missed in a cycle
+        const maxTwitterEnv = parseInt(process.env.MAX_TWITTER_FEEDS_PER_CYCLE, 10);
+        const cycleTwitterDocs = (Number.isFinite(maxTwitterEnv) && maxTwitterEnv > 0)
+            ? twitterDocs.slice(0, maxTwitterEnv)
+            : [...twitterDocs];
 
         const workerScopeLabel = allowedStatesSet ? `States=[${Array.from(allowedStatesSet).join(',')}]` : 'States=[ALL]';
         console.log(`[QUEUE] Starting Cycle (${workerScopeLabel}): ${webDocs.length}/${allActiveWebDocs.length} Web sources + ${cycleTwitterDocs.length}/${twitterDocs.length} Twitter feeds (Oldest first).`);
@@ -4538,8 +4535,10 @@ async function runScraperQueue() {
                 // wait a polite delay so Twitter/X never detects a burst pattern; extend slightly when proxies are low
                 if (webDocs.length === 0 && cycleTwitterDocs.length > 0) {
                     const lowProxies = proxyManager.getProxyCount() > 0 && proxyManager.getHealthyProxyCount() <= 2;
-                    const minDelay = lowProxies ? 4000 : (parseInt(process.env.TWITTER_DELAY_MIN_MS, 10) || 2000);
-                    const maxDelay = lowProxies ? 6500 : (parseInt(process.env.TWITTER_DELAY_MAX_MS, 10) || 4000);
+                    const baseMin = parseInt(process.env.TWITTER_DELAY_MIN_MS, 10) || 5000;
+                    const baseMax = parseInt(process.env.TWITTER_DELAY_MAX_MS, 10) || 8000;
+                    const minDelay = lowProxies ? Math.max(baseMin, 7500) : baseMin;
+                    const maxDelay = lowProxies ? Math.max(baseMax, 11000) : Math.max(baseMax, minDelay);
                     const jitterMs = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
                     await new Promise(resolve => setTimeout(resolve, jitterMs));
                 }
@@ -4575,7 +4574,7 @@ async function runScraperQueue() {
             }
         }
         const durationSec = Math.round((Date.now() - lastScrapeStartTime) / 1000);
-        console.log(`[QUEUE] ✅ Finished Interleaved Scraping Cycle in ${durationSec}s. Next run in next hourly cron.`);
+        console.log(`[QUEUE] ✅ Finished Full Interleaved Scraping Cycle in ${durationSec}s.`);
     } catch (error) {
         console.error("Queue Error:", error);
     } finally {
@@ -4585,29 +4584,43 @@ async function runScraperQueue() {
     }
 }
 
-// Schedule to run every 1 hour between 4:00 AM and 9:00 PM IST (Cutoff at 10:00 PM IST)
-// Cron triggers hourly at: 04:00, 05:00, 06:00, ..., 21:00 IST (18 runs per day)
-cron.schedule('0 4-21 * * *', () => {
-    console.log("Cron triggered runScraperQueue (IST 4AM-9PM Hourly)");
-    runScraperQueue();
-}, {
-    timezone: "Asia/Kolkata"
-});
+// Sequential continuous loop: finish the full cycle of ALL sources, then wait 15 minutes before starting the next cycle.
+// No fixed hourly/2-hourly cron so cycles never overlap or skip sources.
+const CYCLE_GAP_MINUTES = parseInt(process.env.CYCLE_GAP_MINUTES, 10) || 15;
+const CYCLE_GAP_MS = CYCLE_GAP_MINUTES * 60 * 1000;
+const OUTSIDE_HOURS_CHECK_MS = 5 * 60 * 1000;
 
-console.log("VPS Scraper Started. Waiting for cron schedule...");
+async function startSequentialScraperLoop() {
+    console.log(`VPS Scraper Started in Sequential Loop Mode (Post-cycle gap: ${CYCLE_GAP_MINUTES} mins, Operating hours: 04:00 AM - 10:00 PM IST).`);
 
-// Run once on startup if strictly within IST 4 AM - 10 PM
-if (isOperatingHours()) {
-    const currentIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-    console.log(`Starting initial scraper run (Current IST: ${currentIST})`);
-    runScraperQueue();
-} else {
-    const currentIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-    console.log(`Skipping initial run. Outside allowed IST hours (04:00 AM - 10:00 PM IST, Current IST: ${currentIST})`);
+    while (true) {
+        if (isOperatingHours()) {
+            const currentIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+            console.log(`[LOOP] Starting full scraping cycle (Current IST: ${currentIST})`);
+            await runScraperQueue();
+
+            if (isOperatingHours()) {
+                console.log(`[LOOP] ⏳ Cycle completed. Sleeping ${CYCLE_GAP_MINUTES} minutes before next cycle...`);
+                await new Promise(resolve => setTimeout(resolve, CYCLE_GAP_MS));
+            }
+        } else {
+            const currentIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+            console.log(`[SCHEDULE] 🛑 Outside allowed IST hours (04:00 AM - 10:00 PM IST, Current IST: ${currentIST}). Checking again in 5 mins...`);
+            await new Promise(resolve => setTimeout(resolve, OUTSIDE_HOURS_CHECK_MS));
+        }
+    }
+}
+
+if (require.main === module) {
+    startSequentialScraperLoop().catch(err => {
+        console.error("[LOOP] Fatal scheduler error:", err);
+        process.exit(1);
+    });
 }
 
 module.exports = {
     runScraperQueue,
+    startSequentialScraperLoop,
     processSingleWebSource,
     processSingleTwitterFeed,
     isOperatingHours

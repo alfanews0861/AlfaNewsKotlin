@@ -48,13 +48,13 @@ fun SplashScreenView(
     val randomCaption = remember { captions.random() }
 
     LaunchedEffect(Unit) {
-        delay(150)
+        delay(80)
         step.value = 1 // Start logo animation
-        delay(500)
+        delay(250)
         step.value = 2 // Start tagline animation
-        delay(800)
+        delay(350)
         
-        // Hold so user can comfortably read "సూటిగా, సుత్తి లేకుండా, క్లుప్తంగా", waiting for data or max 800ms
+        // Hold briefly for tagline, waiting for data or max 800ms
         var waitTime = 0
         while (!currentIsReady && waitTime < 800) {
             delay(100)
@@ -62,9 +62,9 @@ fun SplashScreenView(
         }
         
         step.value = 3 // Hold
-        delay(300)
+        delay(150)
         step.value = 4 // Fade out
-        delay(200)
+        delay(120)
         animationFinished.value = true
     }
 

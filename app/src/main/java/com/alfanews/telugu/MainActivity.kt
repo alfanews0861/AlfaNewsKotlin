@@ -165,34 +165,30 @@ class MainActivity : ComponentActivity() {
             WindowCompat.setDecorFitsSystemWindows(window, false)
         } catch (_: Throwable) {}
 
-        // 🚀 PRE-WARM: Early trigger for Firestore network engine (gRPC/TLS warm-up)
-        try {
-            lifecycleScope.launch {
-                try {
-                    FirebaseService.db.collection("news").limit(1).get()
-                } catch (_: Throwable) {}
-            }
-        } catch (_: Throwable) {}
-
         try {
             AdMobService.initialize(this)
         } catch (e: Throwable) {
             Log.e("MainActivity", "AdMob init error: ${e.message}")
         }
 
+        val cachedMinVersionOnCreate = PreferenceManager.getInstance(this).cachedMinVersionCode
+        val isUpdateBlockedOnCreate = cachedMinVersionOnCreate > BuildConfig.VERSION_CODE
+
         // 🚀 ఇన్‌స్టాల్ అయిన ప్రతి ఒక్కరికీ (Guest లేదా Logged-in, Android 12- లేదా 13+) వెంటనే FCM టోకెన్ & టాపిక్స్ (all_users, breaking_news, జిల్లా) ఆటో-సబ్‌స్క్రైబ్
         // Note: Android 13+ OS పర్మిషన్ పాప్-అప్ స్ప్లాష్ స్క్రీన్ పూర్తయి లైవ్ వార్తలు కనిపించిన తర్వాతే వస్తుంది (Way2News శైలిలో అధిక ఆప్ట్-ఇన్ కోసం)
-        try {
-            mainViewModel.syncUserFcmToken(com.alfanews.telugu.services.FirebaseService.auth.currentUser?.uid)
-            mainViewModel.ensureDefaultSubscriptions()
-        } catch (e: Throwable) {
-            Log.e("MainActivity", "Initial FCM auto-subscription error: ${e.message}")
-        }
+        if (!isUpdateBlockedOnCreate) {
+            try {
+                mainViewModel.syncUserFcmToken(com.alfanews.telugu.services.FirebaseService.auth.currentUser?.uid)
+                mainViewModel.ensureDefaultSubscriptions()
+            } catch (e: Throwable) {
+                Log.e("MainActivity", "Initial FCM auto-subscription error: ${e.message}")
+            }
 
-        try {
-            mainViewModel.recordAppOpen(com.alfanews.telugu.services.FirebaseService.auth.currentUser?.uid)
-        } catch (e: Throwable) {
-            Log.e("MainActivity", "recordAppOpen error: ${e.message}")
+            try {
+                mainViewModel.recordAppOpen(com.alfanews.telugu.services.FirebaseService.auth.currentUser?.uid)
+            } catch (e: Throwable) {
+                Log.e("MainActivity", "recordAppOpen error: ${e.message}")
+            }
         }
 
         // Preload news - if intent contains a postId (notification or deep link),
@@ -201,6 +197,7 @@ class MainActivity : ComponentActivity() {
             val initialPostId = extractPostIdFromIntent(intent)
             coldStartInitialPostId = initialPostId
             if (initialPostId != null) {
+                mainViewModel.deferRegionSetupForDeepLink()
                 newsFeedViewModel.setSharedPostId(initialPostId)
                 mainViewModel.setActiveTab("home")
                 AnalyticsService.logNotificationOpened(postId = initialPostId, actionUrl = intent?.getStringExtra("actionUrl"))
@@ -380,6 +377,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askNotificationPermission() {
+        val isTestLab = try {
+            Settings.System.getString(contentResolver, "firebase.test.lab") == "true"
+        } catch (_: Throwable) {
+            false
+        }
+        if (isTestLab) {
+            mainViewModel.setNotificationsGranted(true)
+            return
+        }
         val prefs = PreferenceManager.getInstance(this)
         // Android 12 & below (API < 33): No runtime popup needed — notifications work automatically on install!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -522,6 +528,11 @@ class MainActivity : ComponentActivity() {
             FirebaseService.db.enableNetwork()
         } catch (_: Throwable) {}
 
+        val isUpdateBlockedOnResume = PreferenceManager.getInstance(this).cachedMinVersionCode > BuildConfig.VERSION_CODE
+        if (isUpdateBlockedOnResume) {
+            return
+        }
+
         // నోటిఫికేషన్ పర్మిషన్ స్టేటస్ ని చెక్ చేయడం
         val isEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
         mainViewModel.setNotificationsGranted(isEnabled)
@@ -646,6 +657,7 @@ class MainActivity : ComponentActivity() {
             val reporterId = uri?.let { parseReporterIdFromUri(it) }
 
             if (postId != null) {
+                mainViewModel.deferRegionSetupForDeepLink()
                 AnalyticsService.logNotificationOpened(postId = postId, actionUrl = fcmActionUrl)
                 // 🔗 CRITICAL: Set sharedPostId so UI knows to scroll to this post
                 newsFeedViewModel.setSharedPostId(postId)
@@ -721,6 +733,7 @@ class MainActivity : ComponentActivity() {
                                 if (!deferredPostId.isNullOrEmpty()) {
                                     Log.d("InstallReferrer", "Deferred post ID found: $deferredPostId")
                                     runOnUiThread {
+                                        mainViewModel.deferRegionSetupForDeepLink()
                                         newsFeedViewModel.setSharedPostId(deferredPostId)
                                         mainViewModel.setActiveTab("home")
                                         newsFeedViewModel.loadNews(

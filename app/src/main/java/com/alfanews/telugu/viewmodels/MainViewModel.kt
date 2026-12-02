@@ -78,6 +78,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showDistrictPicker = MutableStateFlow(false)
     val showDistrictPicker: StateFlow<Boolean> = _showDistrictPicker.asStateFlow()
 
+    private val _showRegionSetup = MutableStateFlow(!prefs.isRegionSetupDone)
+    val showRegionSetup: StateFlow<Boolean> = _showRegionSetup.asStateFlow()
+
+    private val _isMandatoryRegionSetup = MutableStateFlow(!prefs.isRegionSetupDone)
+    val isMandatoryRegionSetup: StateFlow<Boolean> = _isMandatoryRegionSetup.asStateFlow()
+
     private val _newNewsNotification = MutableStateFlow<NewsPost?>(null)
     val newNewsNotification: StateFlow<NewsPost?> = _newNewsNotification.asStateFlow()
 
@@ -105,6 +111,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastListenedUserId: String? = null
     private var lastListenedUserRole: UserRole? = null
     private var lastActiveUserId: String? = null
+    private var lastQueriedReporterAppUid: String? = null
+    private var lastProfileHealUid: String? = null
     private var lastSyncedFcmToken: String? = null
     private var lastSyncedFcmUserId: String? = null
     private var lastSyncedFcmTimeMs: Long = 0L
@@ -134,11 +142,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (isTestLab) {
             val testRoleSetting = try {
-                Settings.System.getString(application.contentResolver, "firebase.test.lab.role") ?: "REPORTER"
+                Settings.System.getString(application.contentResolver, "firebase.test.lab.role") ?: "ADMIN"
             } catch (_: Throwable) {
-                "REPORTER"
+                "ADMIN"
             }
             val mockUser = when (testRoleSetting) {
+                "ADMIN" -> User(
+                    id = "ftl_admin",
+                    name = "శ్రీకాంత్ రెడ్డి (FTL Admin)",
+                    phone = "+919173811009",
+                    email = "alfanews0861@gmail.com",
+                    role = UserRole.ADMIN,
+                    district = "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు",
+                    assignedMandal = "నెల్లూరు అర్బన్"
+                )
                 "REPORTER" -> User(
                     id = "ftl_reporter",
                     name = "Test Reporter (FTL)",
@@ -156,6 +173,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (mockUser != null) {
                 _currentUser.value = mockUser
+                if (!prefs.isRegionSetupDone) {
+                    prefs.selectedState = com.alfanews.telugu.utils.StateCode.AP
+                    prefs.selectedDistrict = mockUser.district ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
+                    prefs.isRegionSetupDone = true
+                    _activeDistrict.value = prefs.getEffectiveDistrict()
+                }
+                _showRegionSetup.value = false
+                _isMandatoryRegionSetup.value = false
+                _showOnboarding.value = false
             }
         }
 
@@ -191,7 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 phone = cachedPhone,
                 email = cachedEmail
             )
-        } else {
+        } else if (!(isTestLab && _currentUser.value?.id?.startsWith("ftl_") == true)) {
             // 🛡️ ZERO FALSE ILLUSION: Do not create fake cached reporter state if no Firebase Auth session exists
             _currentUser.value = null
         }
@@ -203,6 +229,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val firebaseUser = auth.currentUser
             if (firebaseUser == null) {
                 lastActiveUserId = null
+                lastQueriedReporterAppUid = null
+                lastProfileHealUid = null
                 _currentUser.value = null
                 prefs.clearUserData()
                 AnalyticsService.onUserLogout()
@@ -245,6 +273,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             userListener = FirebaseService.db.collection("users").document(firebaseUser.uid)
                 .addSnapshotListener { snapshot, e ->
+                    if (snapshot != null && snapshot.metadata.hasPendingWrites()) {
+                        return@addSnapshotListener
+                    }
                     if (e != null) {
                         Log.e("MainViewModel", "userListener error: ${e.message}", e)
                         if (isAdminAccount && (_currentUser.value == null || _currentUser.value?.role != UserRole.ADMIN)) {
@@ -375,9 +406,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             nameFromDb.startsWith("+91") ||
                             nameFromDb.matches(Regex("^\\d{10}$"))
 
-                        val shouldQueryReporterApp = (parsedRole == UserRole.SUBSCRIBER || parsedRole == UserRole.REPORTER || hasReporterPast || isNameMissingOrGeneric) && !cleanEffectivePhone.isNullOrBlank()
+                        val shouldQueryReporterApp = (lastQueriedReporterAppUid != firebaseUser.uid) &&
+                            (parsedRole == UserRole.SUBSCRIBER || parsedRole == UserRole.REPORTER || hasReporterPast || isNameMissingOrGeneric) &&
+                            !cleanEffectivePhone.isNullOrBlank()
 
                         if (shouldQueryReporterApp) {
+                            lastQueriedReporterAppUid = firebaseUser.uid
                             viewModelScope.launch(Dispatchers.IO) {
                                 try {
                                     val snap = FirebaseService.db.collection("reporter_applications").whereEqualTo("phone", cleanEffectivePhone).limit(1).get().await()
@@ -392,7 +426,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         val isApprovedRep = appStatus in listOf("JOINED", "APPROVED", "SUSPENDED") || hasReporterPast || parsedRole == UserRole.REPORTER
 
                                         if (isApprovedRep) {
-                                            val finalRepName = repFullName ?: _currentUser.value?.name ?: effectiveName
                                             _currentUser.value = _currentUser.value?.copy(
                                                  name = if (!repFullName.isNullOrBlank()) repFullName else (_currentUser.value?.name ?: effectiveName),
                                                  role = UserRole.REPORTER,
@@ -410,17 +443,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                                 prefs.userAssignedMandal = repMandal
                                             }
 
-                                            // 🛡️ RECURSIVE WRITE-LOOP GUARD: Update Firestore ONLY when name or role actually needs repair
-                                            val updates = mutableMapOf<String, Any>()
-                                            if (!repFullName.isNullOrBlank() && (nameFromDb.isNullOrBlank() || nameFromDb != repFullName || nameFromDb.equals("User", true) || nameFromDb.equals("యూజర్", true))) {
-                                                updates["name"] = repFullName
-                                            }
-                                            if (rawRole?.toString()?.uppercase() != "REPORTER") {
-                                                updates["role"] = "REPORTER"
-                                            }
-                                            if (updates.isNotEmpty()) {
+                                            // Never write protected 'role' field from client (blocked by firestore.rules -> UPDATE DENY loop).
+                                            if (lastProfileHealUid != firebaseUser.uid &&
+                                                !repFullName.isNullOrBlank() &&
+                                                (nameFromDb.isNullOrBlank() || nameFromDb.equals("User", true) || nameFromDb.equals("యూజర్", true))
+                                            ) {
+                                                lastProfileHealUid = firebaseUser.uid
                                                 try {
-                                                    snapshot.reference.set(updates, com.google.firebase.firestore.SetOptions.merge())
+                                                    snapshot.reference.update("name", repFullName)
                                                 } catch (_: Exception) {}
                                             }
                                         }
@@ -429,55 +459,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
 
-                        // 🛡️ RECURSIVE WRITE-LOOP PREVENTION (Strict State Guards):
-                        // Check whether an actual write is strictly needed to prevent an infinite set() -> listener -> set() cycle.
-                        val currentRoleStr = rawRole?.toString()?.uppercase()
-                        val currentAssignedMandal = snapshot.getString("assignedMandal") ?: snapshot.getString("mandal")
-                        val currentDistrict = snapshot.getString("district")
-                        val currentIsProtectedSenior = snapshot.getBoolean("isProtectedSenior") == true
-
-                        val needsRoleHeal = (currentRoleStr != "REPORTER")
-                        val needsDowngradeHeal = isPrevDowngraded || downgradedReason != null
-                        val needsPermanentReporterHeal = isPermanentReporterDoc && (
-                            needsRoleHeal ||
-                            currentAssignedMandal != "నెల్లూరు అర్బన్" ||
-                            currentDistrict != "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు" ||
-                            !currentIsProtectedSenior
-                        )
+                        // Only repair unprotected self-service fields (district/mandal) once per session;
+                        // protected fields (role, previouslyDowngraded, suspended, warningLevel) are server-managed.
                         val needsMandalRestore = assignedMandal.isNullOrBlank() && !lastKnownMandal.isNullOrBlank() && lastKnownMandal.contains("|")
-
-                        val shouldAutoHeal = parsedRole == UserRole.REPORTER && (needsRoleHeal || needsDowngradeHeal || needsPermanentReporterHeal || needsMandalRestore)
-
-                        if (shouldAutoHeal) {
-                            val autoHealUpdates = mutableMapOf<String, Any>()
-                            if (needsRoleHeal) {
-                                autoHealUpdates["role"] = "REPORTER"
-                            }
-                            if (needsDowngradeHeal) {
-                                autoHealUpdates["previouslyDowngraded"] = false
-                                autoHealUpdates["suspended"] = false
-                                autoHealUpdates["downgradedReason"] = com.google.firebase.firestore.FieldValue.delete()
-                                autoHealUpdates["downgradedAt"] = com.google.firebase.firestore.FieldValue.delete()
-                                autoHealUpdates["downgradedBy"] = com.google.firebase.firestore.FieldValue.delete()
-                                autoHealUpdates["warningLevel"] = 0
-                            }
-                            if (needsPermanentReporterHeal) {
-                                autoHealUpdates["role"] = "REPORTER"
-                                autoHealUpdates["assignedMandal"] = "నెల్లూరు అర్బన్"
-                                autoHealUpdates["mandal"] = "నెల్లూరు అర్బన్"
-                                autoHealUpdates["district"] = "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
-                                autoHealUpdates["isProtectedSenior"] = true
-                            } else if (needsMandalRestore) {
-                                val parts = lastKnownMandal!!.split("|")
-                                if (parts.size >= 2) {
-                                    autoHealUpdates["district"] = parts[0]
-                                    autoHealUpdates["assignedMandal"] = parts[1]
-                                    autoHealUpdates["mandal"] = parts[1]
-                                }
-                            }
-                            if (autoHealUpdates.isNotEmpty()) {
+                        if (parsedRole == UserRole.REPORTER && needsMandalRestore && lastProfileHealUid != firebaseUser.uid) {
+                            val parts = lastKnownMandal!!.split("|")
+                            if (parts.size >= 2) {
+                                lastProfileHealUid = firebaseUser.uid
                                 try {
-                                    snapshot.reference.set(autoHealUpdates, com.google.firebase.firestore.SetOptions.merge())
+                                    snapshot.reference.update(
+                                        mapOf(
+                                            "district" to parts[0],
+                                            "assignedMandal" to parts[1],
+                                            "mandal" to parts[1]
+                                        )
+                                    )
                                 } catch (_: Exception) {}
                             }
                         }
@@ -521,12 +517,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             points = pts,
                             badges = badgesList,
                             categoryScores = (snapshot.get("categoryScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap(),
-                            reporterScores = (snapshot.get("reporterScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap(),
-                            tagScores = (snapshot.get("tagScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap(),
-                            peopleScores = (snapshot.get("peopleScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap(),
-                            organizationScores = (snapshot.get("organizationScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap(),
-                            locationScores = (snapshot.get("locationScores") as? Map<*, *>)?.mapKeys { it.key.toString() }?.mapValues { (it.value as? Number)?.toInt() ?: 0 } ?: emptyMap()
+                            reporterScores = emptyMap(),
+                            tagScores = emptyMap(),
+                            peopleScores = emptyMap(),
+                            organizationScores = emptyMap(),
+                            locationScores = emptyMap()
                         )
+                        val hasLegacyScoreBloat = snapshot.contains("tagScores") ||
+                            snapshot.contains("peopleScores") ||
+                            snapshot.contains("organizationScores") ||
+                            snapshot.contains("locationScores") ||
+                            snapshot.contains("reporterScores")
                         
                         val oldUser = _currentUser.value
                         _currentUser.value = userObj
@@ -551,20 +552,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             prefs.userPhone = effectivePhone
                         }
 
-                        if (isAdminDoc && rawRole?.toString()?.uppercase() != "ADMIN") {
-                            try {
-                                FirebaseService.db.collection("users").document(snapshot.id).update("role", "ADMIN")
-                            } catch (err: Exception) {
-                                Log.w("MainViewModel", "Could not sync ADMIN role to Firestore", err)
-                            }
-                        }
+                        // Admin identity is enforced via isSuperAdminAuth() in firestore.rules without client role writes.
 
                         // 🛡️ RECURSIVE LOGIN & WRITE-LOOP GUARD:
                         // Real-time snapshot updates (points, badges, score updates) should NEVER trigger repetitive LOGIN events or redundant token writes.
                         val isNewUserSession = (lastActiveUserId != userObj.id)
                         if (isNewUserSession) {
                             lastActiveUserId = userObj.id
-                            AnalyticsService.onUserLogin(userObj)
+                            AnalyticsService.onUserLogin(userObj, hasLegacyCloudBloat = hasLegacyScoreBloat)
                             syncUserFcmToken(userObj.id)
                         }
                         startUnreadMessagesListener(userObj)
@@ -1223,15 +1218,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val isGuest = userId.isNullOrBlank() || userId == "guest"
                         val uid = userId
 
-                        // 🛡️ RECURSIVE WRITE-LOOP GUARD:
-                        // Avoid repeatedly writing lastActive/fcmToken if already synced for the same user/guest within 15 minutes
-                        if (uid == lastSyncedFcmUserId && token == lastSyncedFcmToken && (now - lastSyncedFcmTimeMs < fcmSyncThrottleMs)) {
-                            Log.d("MainViewModel", "Skipping FCM token sync - already synced recently")
+                        // 🛡️ RECURSIVE WRITE-LOOP GUARD (Persisted across Activity/Process restarts):
+                        // Avoid repeatedly writing fcmToken/anonymous_devices if already synced for same user & token within 24h
+                        val persistedUid = prefs.lastFcmSyncedUserId ?: ""
+                        val currentUidKey = uid ?: ""
+                        if (currentUidKey == persistedUid &&
+                            token == prefs.lastFcmSyncedToken &&
+                            (now - prefs.lastFcmSyncedTimeMs < 24 * 60 * 60 * 1000L)
+                        ) {
+                            Log.d("MainViewModel", "Skipping FCM token sync - already synced within 24h")
                             return@addOnSuccessListener
                         }
                         lastSyncedFcmToken = token
                         lastSyncedFcmUserId = uid
                         lastSyncedFcmTimeMs = now
+                        prefs.lastFcmSyncedToken = token
+                        prefs.lastFcmSyncedUserId = currentUidKey
+                        prefs.lastFcmSyncedTimeMs = now
 
                         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                             try {
@@ -1245,13 +1248,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                         ).await()
                                         Log.d("MainViewModel", "Synced FCM token for user $uid")
                                     } catch (e: Exception) {
-                                        val data = mapOf(
-                                            "fcmToken" to token,
-                                            "fcmTokens" to listOf(token),
-                                            "notificationsEnabled" to true
-                                        )
-                                        FirebaseService.db.collection("users").document(uid).set(data, com.google.firebase.firestore.SetOptions.merge()).await()
-                                        Log.d("MainViewModel", "Set FCM token for user $uid with merge")
+                                        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                                            val data = mapOf(
+                                                "role" to "SUBSCRIBER",
+                                                "fcmToken" to token,
+                                                "fcmTokens" to listOf(token),
+                                                "notificationsEnabled" to true
+                                            )
+                                            FirebaseService.db.collection("users").document(uid)
+                                                .set(data, SetOptions.merge()).await()
+                                            Log.d("MainViewModel", "Created missing user doc with FCM token for $uid")
+                                        }
                                     }
                                 } else {
                                     val installId = prefs.getOrCreateInstallId()
@@ -1297,11 +1304,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun recordAppOpen(userId: String? = null) {
         val now = System.currentTimeMillis()
-        // 3 నిమిషాల థ్రోట్లింగ్ (రిపీటెడ్ స్క్రీన్ రెస్యూమ్‌లలో అనవసర ఫైర్‌స్టోర్ రైట్స్ తగ్గించడానికి)
-        if (now - lastRecordedAppOpenMs < 3 * 60 * 1000L) {
+        // 30-minute persisted throttle across Activity/Process restarts to prevent todayOpenCount storms
+        val lastRecorded = maxOf(lastRecordedAppOpenMs, prefs.lastAppOpenRecordedMs)
+        if (now - lastRecorded < 30 * 60 * 1000L) {
             return
         }
         lastRecordedAppOpenMs = now
+        prefs.lastAppOpenRecordedMs = now
 
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
@@ -1312,13 +1321,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
                 }
                 val todayDateStr = istFormatter.format(java.util.Date(now))
+                val isFirstOpenToday = (prefs.lastAppOpenDateStr != todayDateStr)
+                prefs.lastAppOpenDateStr = todayDateStr
 
                 if (!isGuest && !uid.isNullOrBlank()) {
                     val userDocRef = FirebaseService.db.collection("users").document(uid)
-                    
-                    val userSnap = try { userDocRef.get().await() } catch (e: Exception) { null }
-                    val currentTodayDate = userSnap?.getString("todayDate")
-                    val isFirstOpenToday = (currentTodayDate != todayDateStr)
 
                     val updates = mutableMapOf<String, Any>(
                         "todayDate" to todayDateStr,
@@ -1328,7 +1335,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         updates["todayFirstOpen"] = com.google.firebase.firestore.FieldValue.serverTimestamp()
                     }
 
-                    userDocRef.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    userDocRef.update(updates).await()
 
                     // రోజువారీ చరిత్ర కోసం daily_activity సబ్-కలెక్షన్‌లో రికార్డ్
                     val dailyActivityDoc = userDocRef.collection("daily_activity").document(todayDateStr)
@@ -1420,6 +1427,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setShowDistrictPicker(show: Boolean) {
         _showDistrictPicker.value = show
+    }
+
+    fun openRegionSetupFromSettings() {
+        _isMandatoryRegionSetup.value = false
+        _showRegionSetup.value = true
+    }
+
+    fun dismissRegionSetup() {
+        if (!_isMandatoryRegionSetup.value) {
+            _showRegionSetup.value = false
+        }
+    }
+
+    /**
+     * When the app is opened directly via a shared news link, defer the region setup modal
+     * so the user sees the shared article immediately without any blocking popup.
+     */
+    fun deferRegionSetupForDeepLink() {
+        _isMandatoryRegionSetup.value = false
+        _showRegionSetup.value = false
+    }
+
+    fun completeRegionSetup(
+        stateCode: com.alfanews.telugu.utils.StateCode,
+        district: String,
+        mandal: String,
+        requestedLanguage: Language
+    ): Language {
+        val validLang = prefs.setEdition(
+            stateCode = stateCode,
+            district = district,
+            requestedLanguage = requestedLanguage,
+            mandal = mandal,
+            markSetupDone = true
+        )
+        _language.value = validLang
+        _showOnboarding.value = false
+        prefs.shouldShowOnboarding = false
+        _showRegionSetup.value = false
+        _isMandatoryRegionSetup.value = false
+
+        AnalyticsService.setAppLanguage(validLang.name)
+        if (com.alfanews.telugu.utils.Constants.isSpecificDistrict(district)) {
+            val oldDistrict = prefs.selectedDistrict ?: prefs.detectedDistrict
+            _activeDistrict.value = district
+            updateActiveWeatherAlert()
+            AnalyticsService.logDistrictSelected(district, oldDistrict)
+        }
+
+        viewModelScope.launch {
+            val currentUser = _currentUser.value
+            val authEmail = FirebaseService.auth.currentUser?.email
+            val isStaff = currentUser?.role in listOf(
+                UserRole.REPORTER, UserRole.ADMIN, UserRole.EDITOR, UserRole.NEWS_DESK, UserRole.REGIONAL_INCHARGE
+            ) || (currentUser?.email?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true) ||
+                (authEmail?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true)
+            val uid = currentUser?.id
+            if (!uid.isNullOrBlank() && uid != "guest" && !isStaff) {
+                try {
+                    val userUpdates = mutableMapOf<String, Any>(
+                        "state" to stateCode.code,
+                        "stateCode" to stateCode.code,
+                        "language" to validLang.code
+                    )
+                    if (district.isNotBlank()) userUpdates["district"] = district
+                    if (mandal.isNotBlank()) userUpdates["mandal"] = mandal
+                    FirebaseService.db.collection("users").document(uid).update(userUpdates)
+                } catch (_: Exception) {}
+            } else if (uid.isNullOrBlank() || uid == "guest") {
+                syncUserFcmToken(null)
+            }
+            if (prefs.isNotificationsEnabled) {
+                if (district.isNotBlank()) {
+                    NotificationHelper.syncDistrictTopic(getApplication(), district)
+                }
+                NotificationHelper.syncEditionTopic(getApplication())
+            }
+        }
+        return validLang
     }
 
     fun setReporterIdToShow(id: String?) {

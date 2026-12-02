@@ -2,6 +2,7 @@ import {
     buildFeedCacheKey,
     clampLimit,
     extractTimestampMs,
+    extractVerifiedReporterEntry,
     getDistrictQueryAliases,
     parseOptionalCursorMs,
     resolveSafeCollection,
@@ -94,5 +95,41 @@ describe("feed_cache_api helpers", () => {
         expect(parseOptionalCursorMs("-100")).toBeNull();
         expect(parseOptionalCursorMs("abc")).toBeNull();
         expect(parseOptionalCursorMs("1730000000000")).toBe(1730000000000);
+    });
+
+    test("extractVerifiedReporterEntry filters inactive/unassigned users and strips heavy profile maps", () => {
+        expect(
+            extractVerifiedReporterEntry("rep1", {
+                role: "REPORTER",
+                name: "Ravi Kumar",
+                assignedMandal: "నెల్లూరు అర్బన్",
+                tagScores: { huge: 999 },
+            })
+        ).toEqual({ id: "rep1", nameLower: "ravi kumar" });
+
+        expect(
+            extractVerifiedReporterEntry("rep2", {
+                role: "REPORTER",
+                name: "Alfa News Desk",
+                mandal: "Guntur",
+            })
+        ).toEqual({ id: "rep2", nameLower: null });
+
+        expect(
+            extractVerifiedReporterEntry("rep3", {
+                role: "REPORTER",
+                name: "Suspended",
+                assignedMandal: "Tirupati",
+                suspended: true,
+            })
+        ).toBeNull();
+
+        expect(
+            extractVerifiedReporterEntry("sub1", {
+                role: "SUBSCRIBER",
+                name: "Reader",
+                assignedMandal: "Tirupati",
+            })
+        ).toBeNull();
     });
 });

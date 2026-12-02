@@ -14,6 +14,7 @@ import {
   getConstituencyForSubDistrict,
   getDistrictDisplayName,
   getMandalsForDistrict,
+  getStoredStateCode,
   resolveStateCode,
   type StateCode,
 } from '../data/editions';
@@ -108,7 +109,19 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
 
-  const [state, setState] = useState(postToEdit?.state || user.state || 'TS');
+  const isMultiStateStaff =
+    user.role === UserRole.ADMIN ||
+    String(user.role).toUpperCase() === 'NEWS_DESK' ||
+    String(user.role).toUpperCase() === 'EDITOR' ||
+    user.email === 'alfanews0861@gmail.com';
+  const isStateLocked = !isMultiStateStaff;
+
+  const [state, setState] = useState(
+    postToEdit?.stateCode ||
+      postToEdit?.state ||
+      resolveStateCode((user as any)?.stateCode || user.state, user.district) ||
+      getStoredStateCode()
+  );
   const [district, setDistrict] = useState(postToEdit?.district || user.district || '');
   const [location, setLocation] = useState(postToEdit?.location || user.assignedMandal || '');
   const [category, setCategory] = useState(
@@ -485,21 +498,31 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-bold text-gray-700 mb-1">రాష్ట్రం (State)</label>
-                  <select
-                    value={resolvedStateCode}
-                    onChange={(e) => {
-                      setState(e.target.value);
-                      setDistrict('');
-                      setLocation('');
-                    }}
-                    className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 bg-white focus:border-red-500 outline-none"
-                  >
-                    {ALL_EDITIONS_LIST.map((ed) => (
-                      <option key={ed.code} value={ed.code}>
-                        {ed.nativeName} ({ed.name})
-                      </option>
-                    ))}
-                  </select>
+                  {isStateLocked ? (
+                    <input
+                      type="text"
+                      readOnly
+                      disabled
+                      value={activeEdition.nativeName === activeEdition.name ? activeEdition.name : `${activeEdition.nativeName} (${activeEdition.name})`}
+                      className="w-full border-2 border-gray-200 p-3 rounded-xl text-base text-gray-700 bg-gray-100 cursor-not-allowed outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={resolvedStateCode}
+                      onChange={(e) => {
+                        setState(e.target.value);
+                        setDistrict('');
+                        setLocation('');
+                      }}
+                      className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 bg-white focus:border-red-500 outline-none"
+                    >
+                      {ALL_EDITIONS_LIST.map((ed) => (
+                        <option key={ed.code} value={ed.code}>
+                          {ed.nativeName} ({ed.name})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <div>

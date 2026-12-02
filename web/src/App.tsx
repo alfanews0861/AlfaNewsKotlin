@@ -22,9 +22,17 @@ import { useAppRoute, navigateTo } from './utils/router';
 import { updatePageSeo } from './utils/seoManager';
 import { useIsMobile } from './utils/useIsMobile';
 import MobileAppView from './components/MobileAppView';
+import RegionSetupModal from './components/RegionSetupModal';
+import {
+  getStoredMandal,
+  getStoredStateCode,
+  isRegionSetupDone,
+  type StateCode,
+} from './data/editions';
 import {
   listenForForegroundMessages,
   requestNotificationPermission,
+  syncWebDistrictTopic,
 } from './services/pushNotificationService';
 
 const { onAuthStateChanged, signOut } = _auth as any;
@@ -42,6 +50,62 @@ const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const route = useAppRoute();
   const isMobile = useIsMobile();
+
+  const isBotVisitor =
+    typeof navigator !== 'undefined' &&
+    /bot|google|crawler|spider|robot|crawling|slurp|headless|puppeteer|bytespider|petalbot|semrush|ahrefs/i.test(
+      navigator.userAgent || ''
+    );
+  const shouldForceInitialSetup =
+    !isBotVisitor &&
+    !isRegionSetupDone() &&
+    route.type !== 'policy' &&
+    route.type !== 'admin' &&
+    route.type !== 'news';
+
+  const [showRegionSetup, setShowRegionSetup] = useState<boolean>(shouldForceInitialSetup);
+  const [isMandatoryRegionSetup, setIsMandatoryRegionSetup] = useState<boolean>(shouldForceInitialSetup);
+  const [editionVersion, setEditionVersion] = useState<number>(0);
+
+  const openRegionSetupFromSettings = () => {
+    setIsMandatoryRegionSetup(false);
+    setShowRegionSetup(true);
+  };
+
+  const handleRegionSetupCompleted = (selection: {
+    stateCode: StateCode;
+    district: string;
+    mandal: string;
+    language: Language;
+  }) => {
+    setLanguage(selection.language);
+    setShowRegionSetup(false);
+    setIsMandatoryRegionSetup(false);
+    setEditionVersion((v) => v + 1);
+    syncWebDistrictTopic(selection.district);
+
+    if (currentUser && currentUser.id && currentUser.id !== 'guest-user') {
+      const isStaff =
+        [UserRole.ADMIN, UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE].includes(
+          currentUser.role
+        ) ||
+        ['EDITOR', 'NEWS_DESK'].includes(String(currentUser.role || '').toUpperCase());
+      if (!isStaff) {
+        const userRef = doc(db, 'users', currentUser.id);
+        void setDoc(
+          userRef,
+          {
+            state: selection.stateCode,
+            stateCode: selection.stateCode,
+            district: selection.district,
+            mandal: selection.mandal,
+            language: selection.language,
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    }
+  };
 
   const guestUser: User = {
     id: 'guest-user',
@@ -304,6 +368,8 @@ const App: React.FC = () => {
           currentUser={currentUser}
           language={language}
           setLanguage={setLanguage}
+          editionVersion={editionVersion}
+          onOpenRegionSetup={openRegionSetupFromSettings}
           onLoginClick={() => setShowLogin(true)}
           onAdminClick={() => {
             setShowAdmin(true);
@@ -319,6 +385,9 @@ const App: React.FC = () => {
         /* 3. MAIN FULL NEWS WEBSITE PORTAL (Desktop) */
         <PortalHome
           currentUser={currentUser}
+          language={language}
+          editionVersion={editionVersion}
+          onOpenRegionSetup={openRegionSetupFromSettings}
           onLoginClick={() => setShowLogin(true)}
           onAdminClick={() => {
             setShowAdmin(true);
@@ -345,6 +414,7 @@ const App: React.FC = () => {
             }}
             language={language}
             setLanguage={setLanguage}
+            onOpenRegionSetup={openRegionSetupFromSettings}
             onLogout={() => {
               signOut(auth);
               setShowAdmin(false);
@@ -356,6 +426,28 @@ const App: React.FC = () => {
             }}
           />
         </div>
+      )}
+
+      {/* REGION & LANGUAGE ONBOARDING / SETTINGS SETUP MODAL */}
+      {showRegionSetup && (
+        <RegionSetupModal
+          isMandatory={isMandatoryRegionSetup}
+          initialState={
+            (currentUser as any)?.stateCode ||
+            (currentUser as any)?.state ||
+            getStoredStateCode()
+          }
+          initialDistrict={
+            currentUser?.district ||
+            (typeof localStorage !== 'undefined' ? localStorage.getItem('user_local_district') : null)
+          }
+          initialMandal={currentUser?.assignedMandal || (currentUser as any)?.mandal || getStoredMandal()}
+          initialLanguage={language}
+          onCompleted={handleRegionSetupCompleted}
+          onClose={() => {
+            if (!isMandatoryRegionSetup) setShowRegionSetup(false);
+          }}
+        />
       )}
 
       {/* LOGIN MODAL */}

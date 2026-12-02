@@ -82,7 +82,7 @@ fun AppDrawerContent(
     val allPages = listOf(
         AppPageConfig("profile", stringResource(R.string.profile), listOf(UserRole.GUEST, UserRole.SUBSCRIBER, UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN)),
         AppPageConfig("id-card", stringResource(R.string.id_card), listOf(UserRole.REPORTER, UserRole.NEWS_DESK, UserRole.REGIONAL_INCHARGE, UserRole.EDITOR, UserRole.ADMIN)),
-        AppPageConfig("manageSurveys", "సర్వే నిర్వహణ", listOf(UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN, UserRole.NEWS_DESK)),
+        AppPageConfig("manageSurveys", stringResource(R.string.nav_survey), listOf(UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN, UserRole.NEWS_DESK)),
         AppPageConfig("messages", stringResource(R.string.messages), listOf(UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN, UserRole.NEWS_DESK, UserRole.REGIONAL_INCHARGE)),
         AppPageConfig("post", stringResource(R.string.post_news), listOf(UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN)),
         AppPageConfig("ads", stringResource(R.string.ads_manager), listOf(UserRole.REPORTER, UserRole.EDITOR, UserRole.ADMIN)),
@@ -168,8 +168,8 @@ fun AppDrawerContent(
                     authUser?.displayName?.isNotBlank() == true -> authUser.displayName!!
                     authUser?.phoneNumber?.isNotBlank() == true -> authUser.phoneNumber!!
                     isAdminUser -> "శ్రీకాంత్ రెడ్డి"
-                    role == UserRole.REPORTER -> "విలేకరి"
-                    authUser != null -> "వినియోగదారుడు"
+                    role == UserRole.REPORTER -> stringResource(R.string.reporter)
+                    authUser != null -> stringResource(R.string.profile)
                     else -> stringResource(R.string.guest)
                 }
                 Text(

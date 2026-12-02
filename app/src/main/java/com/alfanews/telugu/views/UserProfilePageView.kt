@@ -42,6 +42,10 @@ import com.alfanews.telugu.models.ThemeMode
 import com.alfanews.telugu.ui.theme.Poppins
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.alfanews.telugu.ui.theme.Mallanna
+import com.alfanews.telugu.ui.theme.getBodyFontFamily
+import com.alfanews.telugu.utils.EditionRegistry
+import com.alfanews.telugu.utils.PreferenceManager
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.viewmodels.LeaderboardViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -819,7 +823,77 @@ fun UserProfilePageView(
             }
 
             
-            // భాష ఎంపిక (Language Selector)
+            // ప్రాంతం & భాష (Region & Language) — Locked Edition Settings
+            val prefsForRegion = remember { PreferenceManager.getInstance(context) }
+            val activeStateCode = prefsForRegion.getEffectiveStateCode()
+            val activeEdition = EditionRegistry.EDITIONS[activeStateCode] ?: EditionRegistry.EDITIONS[StateCode.TS]!!
+            val currentDistrictDisplay = prefsForRegion.getEffectiveDistrict() ?: effectiveUser.district ?: ""
+            val currentMandalDisplay = prefsForRegion.getEffectiveUserMandal(currentDistrictDisplay, effectiveUser) ?: ""
+
+            val regionGroupTitle = when (language) {
+                Language.TELUGU -> "ప్రాంతం & భాష (Region & Language)"
+                Language.HINDI -> "क्षेत्र और भाषा (Region & Language)"
+                Language.PUNJABI -> "ਇਲਾਕਾ ਅਤੇ ਭਾਸ਼ਾ (Region & Language)"
+                Language.GUJARATI -> "વિસ્તાર અને ભાષા (Region & Language)"
+                Language.ENGLISH -> "Region & Language"
+            }
+            val changeBtnText = when (language) {
+                Language.TELUGU -> "మార్చండి"
+                Language.HINDI -> "बदलें"
+                Language.PUNJABI -> "ਬਦਲੋ"
+                Language.GUJARATI -> "બદલો"
+                Language.ENGLISH -> "Change"
+            }
+
+            SettingsGroup(title = regionGroupTitle) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(id = getStateIconRes(activeStateCode)),
+                            contentDescription = activeEdition.nameEn,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Column {
+                            Text(
+                                text = if (activeEdition.nameNative == activeEdition.nameEn) {
+                                    activeEdition.nameEn
+                                } else {
+                                    "${activeEdition.nameNative} (${activeEdition.nameEn})"
+                                },
+                                fontFamily = getBodyFontFamily(activeEdition.primaryLanguage),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val locParts = listOf(currentDistrictDisplay, currentMandalDisplay).filter { it.isNotBlank() }
+                            if (locParts.isNotEmpty()) {
+                                Text(
+                                    text = locParts.joinToString(" • "),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate("change-region") },
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(text = changeBtnText, fontSize = 12.sp, fontFamily = getBodyFontFamily(language))
+                    }
+                }
+            }
+
+            // భాష ఎంపిక (Strict State-Bound Language Selector)
             SettingsGroup(
                 title = stringResource(R.string.news_language)
             ) {
@@ -829,37 +903,29 @@ fun UserProfilePageView(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), MaterialTheme.shapes.medium)
                         .padding(4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(if (language == Language.TELUGU) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .clickable { 
-                                if (language != Language.TELUGU) {
-                                    setLanguage(Language.TELUGU)
-                                    (context as? Activity)?.recreate()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(stringResource(R.string.language_telugu), fontWeight = FontWeight.Bold, color = if (language == Language.TELUGU) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(if (language == Language.ENGLISH) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .clickable { 
-                                if (language != Language.ENGLISH) {
-                                    setLanguage(Language.ENGLISH)
-                                    (context as? Activity)?.recreate()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(stringResource(R.string.language_english), fontWeight = FontWeight.Bold, color = if (language == Language.ENGLISH) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    activeEdition.supportedLanguages.forEach { supportedLang ->
+                        val isSelected = language == supportedLang
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable {
+                                    if (!isSelected) {
+                                        setLanguage(supportedLang)
+                                        (context as? Activity)?.recreate()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = supportedLang.displayName,
+                                fontFamily = getBodyFontFamily(supportedLang),
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

@@ -520,12 +520,54 @@ object EditionRegistry {
 
     fun getSubDistrictsForDistrict(district: String?, stateCode: StateCode? = null): List<String> {
         if (district.isNullOrBlank()) return emptyList()
-        val fromFullCatalog = ExpansionSubDistrictData.getSubDistricts(district, stateCode)
+        val clean = district.trim()
+        Constants.MANDAL_DATA[clean]?.let { if (it.isNotEmpty()) return it }
+        Constants.MANDAL_DATA.entries.firstOrNull { it.key.trim().equals(clean, ignoreCase = true) }?.value?.let {
+            if (it.isNotEmpty()) return it
+        }
+        val fromFullCatalog = ExpansionSubDistrictData.getSubDistricts(clean, stateCode)
         if (fromFullCatalog.isNotEmpty()) return fromFullCatalog
-        val map = EXPANSION_CONSTITUENCY_MAP[district]
-            ?: EXPANSION_CONSTITUENCY_MAP.entries.firstOrNull { it.key.equals(district, ignoreCase = true) }?.value
-            ?: return listOf("$district Sadar", "$district Rural")
+        val map = EXPANSION_CONSTITUENCY_MAP[clean]
+            ?: EXPANSION_CONSTITUENCY_MAP.entries.firstOrNull { it.key.equals(clean, ignoreCase = true) }?.value
+            ?: return listOf("$clean Sadar", "$clean Rural")
         return map.values.flatten().distinct()
+    }
+
+    fun getLocalizedSubDistrictLabel(stateCode: StateCode, lang: Language): String {
+        return when (lang) {
+            Language.TELUGU -> when (stateCode) {
+                StateCode.AP, StateCode.TS -> "మండలం"
+                StateCode.GA, StateCode.GJ -> "తాలూకా"
+                StateCode.MN -> "సబ్-డివిజన్"
+                else -> "తహసీల్"
+            }
+            Language.HINDI -> when (stateCode) {
+                StateCode.GA, StateCode.GJ -> "तालुका"
+                StateCode.MN -> "उप-मंडल"
+                StateCode.AP, StateCode.TS -> "मंडल"
+                else -> "तहसील"
+            }
+            Language.PUNJABI -> when (stateCode) {
+                StateCode.GA, StateCode.GJ -> "ਤਾਲੁਕਾ"
+                StateCode.MN -> "ਸਬ-ਡਿਵੀਜ਼ਨ"
+                StateCode.AP, StateCode.TS -> "ਮੰਡਲ"
+                else -> "ਤਹਿਸੀਲ"
+            }
+            Language.GUJARATI -> when (stateCode) {
+                StateCode.GA, StateCode.GJ -> "તાલુકો"
+                StateCode.MN -> "સબ-ડિવિઝન"
+                StateCode.AP, StateCode.TS -> "મંડલ"
+                else -> "તહસીલ"
+            }
+            Language.ENGLISH -> EDITIONS[stateCode]?.subDistrictLabel?.let {
+                when (stateCode) {
+                    StateCode.AP, StateCode.TS -> "Mandal"
+                    StateCode.GA, StateCode.GJ -> "Taluka"
+                    StateCode.MN -> "Sub-Division"
+                    else -> "Tehsil"
+                }
+            } ?: "Mandal"
+        }
     }
 
     /**

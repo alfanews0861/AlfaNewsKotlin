@@ -1,5 +1,7 @@
 package com.alfanews.telugu.views
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -560,6 +562,50 @@ fun ReporterChatBubble(msg: ReporterMessage, isMe: Boolean) {
                         color = if (isMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
+
+                    val waLinkMatch = Regex("https://chat\\.whatsapp\\.com/[A-Za-z0-9]+").find(msg.text)
+                    if (!isMe && waLinkMatch != null) {
+                        val bubbleContext = LocalContext.current
+                        val waUrl = waLinkMatch.value
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                try {
+                                    val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(waUrl)).apply {
+                                        setPackage("com.whatsapp")
+                                    }
+                                    bubbleContext.startActivity(waIntent)
+                                } catch (_: Exception) {
+                                    try {
+                                        bubbleContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waUrl)))
+                                    } catch (_: Exception) {
+                                        Toast.makeText(bubbleContext, "WhatsApp లింక్ ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF25D366),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.alfanews.telugu.R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "WhatsApp గ్రూప్‌లో చేరండి",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = Ramabhadra
+                            )
+                        }
+                    }
 
                     Spacer(Modifier.height(4.dp))
 

@@ -36,9 +36,18 @@ object AnalyticsService {
     private var lastSaveToPrefsTime = 0L
     private var lastFirestoreSyncTime = 0L
     private var lastLongViewSyncTime = 0L
+    private var lastSyncedCategories: Map<String, Int> = emptyMap()
     private const val PREFS_THROTTLE_MS = 30_000L
-    private const val FIRESTORE_THROTTLE_MS = 900_000L // 15 minutes throttle
+    private const val FIRESTORE_THROTTLE_MS = 3_600_000L // 60 minutes throttle
     private const val LONG_VIEW_SYNC_MS = 300_000L // 5 minutes
+
+    private const val CAP_CATEGORIES = 25
+    private const val CAP_REPORTERS = 30
+    private const val CAP_TAGS = 60
+    private const val CAP_PEOPLE = 60
+    private const val CAP_ORGANIZATIONS = 40
+    private const val CAP_LOCATIONS = 40
+    private const val MAX_CLOUD_CATEGORIES = 15
 
     private const val PREFS_NAME = "analytics_prefs_v2"
     private const val KEY_CATEGORY_SCORES = "category_scores"
@@ -56,7 +65,10 @@ object AnalyticsService {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         firebaseAnalytics = FirebaseAnalytics.getInstance(appContext)
-        loadFromPrefs()
+        // Offload SharedPreferences + 6x Gson JSON parsing off the main thread during Application.onCreate()
+        scope.launch {
+            loadFromPrefs()
+        }
 
         try {
             val prefs = com.alfanews.telugu.utils.PreferenceManager.getInstance(appContext)
@@ -79,13 +91,11 @@ object AnalyticsService {
     /**
      * యూజర్ లాగిన్ అయినప్పుడు వారి పాత ఆసక్తులను డేటాబేస్ నుండి లోడ్ చేస్తుంది.
      */
-    fun onUserLogin(user: User) {
+    fun onUserLogin(user: User, hasLegacyCloudBloat: Boolean = false) {
         val isNewUserSession = (currentUserId != user.id)
         currentUserId = user.id
         cachedPreferredCategories = null
 
-        // 🛡️ RECURSIVE LOGIN EVENT SUPPRESSION:
-        // ఒకే సెషన్‌లో ఒకే యూజర్‌కి అనవసరంగా పదే పదే LOGIN ఈవెంట్‌లు ఫైర్ అవ్వకుండా కేవలం యూజర్ మారినప్పుడు / కొత్త లాగిన్‌లో మాత్రమే పంపుతాం
         if (isNewUserSession) {
             try {
                 setUserId(user.id)
@@ -99,39 +109,38 @@ object AnalyticsService {
             } catch (e: Exception) { }
         }
 
-        // ✅ FIX (Bug 2): పాత కోడ్ local + DB scores కలిపేది (double counting).
-        // ఇప్పుడు maxOf(local, db) వాడుతున్నాం — same scores రెట్టింపు కావు.
-        if (categoryScores.isEmpty() && reporterScores.isEmpty() && tagScores.isEmpty()
-            && peopleScores.isEmpty() && organizationScores.isEmpty() && locationScores.isEmpty()) {
-            // లోకల్ స్కోర్లు ఖాళీగా ఉంటే డేటాబేస్ నుండి తీసుకోవాలి
+        // Only categoryScores (compact top-15) is synced via Firestore; entity maps stay bounded on-device.
+        if (categoryScores.isEmpty() && user.categoryScores.isNotEmpty()) {
             categoryScores.putAll(user.categoryScores)
-            reporterScores.putAll(user.reporterScores)
-            tagScores.putAll(user.tagScores)
-            peopleScores.putAll(user.peopleScores)
-            organizationScores.putAll(user.organizationScores)
-            locationScores.putAll(user.locationScores)
+            pruneMapToCap(categoryScores, CAP_CATEGORIES)
             saveToPrefs()
-        } else {
-            // లోకల్ డేటా ఉంటే: maxOf(local, db) — double count నివారించడం
-            user.categoryScores.forEach { (k, v) -> categoryScores[k] = maxOf(categoryScores[k] ?: 0, v) }
-            user.reporterScores.forEach { (k, v) -> reporterScores[k] = maxOf(reporterScores[k] ?: 0, v) }
-            user.tagScores.forEach { (k, v) -> tagScores[k] = maxOf(tagScores[k] ?: 0, v) }
-            user.peopleScores.forEach { (k, v) -> peopleScores[k] = maxOf(peopleScores[k] ?: 0, v) }
-            user.organizationScores.forEach { (k, v) -> organizationScores[k] = maxOf(organizationScores[k] ?: 0, v) }
-            user.locationScores.forEach { (k, v) -> locationScores[k] = maxOf(locationScores[k] ?: 0, v) }
+        } else if (user.categoryScores.isNotEmpty()) {
+            user.categoryScores.forEach { (k, v) ->
+                if (k.isNotBlank() && v != 0) {
+                    categoryScores[k] = maxOf(categoryScores[k] ?: 0, v)
+                }
+            }
+            pruneMapToCap(categoryScores, CAP_CATEGORIES)
             saveToPrefs()
-            syncToFirestore()
+        }
+
+        if (isNewUserSession) {
+            lastSyncedCategories = buildCompactCloudCategoryScores()
+            if (hasLegacyCloudBloat || user.categoryScores.size > MAX_CLOUD_CATEGORIES) {
+                syncToFirestore(forceCleanup = true)
+            }
         }
     }
 
     fun onUserLogout() {
-        syncPendingLongViews() // logout అయ్యే ముందు వ్యూస్‌ని సింక్ చేయడం
+        syncPendingLongViews()
         try {
             firebaseAnalytics?.logEvent("logout", null)
             setUserId(null)
         } catch (e: Exception) { }
         currentUserId = null
         cachedPreferredCategories = null
+        lastSyncedCategories = emptyMap()
         categoryScores.clear()
         reporterScores.clear()
         tagScores.clear()
@@ -141,23 +150,39 @@ object AnalyticsService {
         saveToPrefs()
     }
 
-    private fun syncToFirestore() {
+    private fun buildCompactCloudCategoryScores(): Map<String, Int> {
+        return categoryScores.entries
+            .filter { it.key.isNotBlank() && it.value != 0 && !isNonTopicalCategory(it.key) }
+            .sortedByDescending { kotlin.math.abs(it.value) }
+            .take(MAX_CLOUD_CATEGORIES)
+            .associate { it.key to it.value }
+    }
+
+    private fun syncToFirestore(forceCleanup: Boolean = false) {
         val uid = currentUserId ?: return
         val now = System.currentTimeMillis()
-        if (now - lastFirestoreSyncTime < FIRESTORE_THROTTLE_MS) return // throttled
+        if (!forceCleanup && (now - lastFirestoreSyncTime < FIRESTORE_THROTTLE_MS)) return
+
+        val compactCategories = buildCompactCloudCategoryScores()
+        if (!forceCleanup && compactCategories == lastSyncedCategories) return
+
         lastFirestoreSyncTime = now
+        lastSyncedCategories = compactCategories
+
         scope.launch {
             try {
-                FirebaseService.db.collection("users").document(uid).update(
-                    mapOf(
-                        "categoryScores" to categoryScores,
-                        "reporterScores" to reporterScores,
-                        "tagScores" to tagScores,
-                        "peopleScores" to peopleScores,
-                        "organizationScores" to organizationScores,
-                        "locationScores" to locationScores
-                    )
+                val updates = mutableMapOf<String, Any>(
+                    "categoryScores" to compactCategories
                 )
+                if (forceCleanup) {
+                    // Purge legacy bloated entity score maps from users/{uid} (cuts 100-550 KB docs to <2 KB)
+                    updates["tagScores"] = com.google.firebase.firestore.FieldValue.delete()
+                    updates["peopleScores"] = com.google.firebase.firestore.FieldValue.delete()
+                    updates["organizationScores"] = com.google.firebase.firestore.FieldValue.delete()
+                    updates["locationScores"] = com.google.firebase.firestore.FieldValue.delete()
+                    updates["reporterScores"] = com.google.firebase.firestore.FieldValue.delete()
+                }
+                FirebaseService.db.collection("users").document(uid).update(updates)
             } catch (e: Exception) { }
         }
     }
@@ -565,8 +590,36 @@ object AnalyticsService {
         }
         
         normalizeScoresIfNeeded()
+        pruneAllMapsToCaps()
         saveToPrefs()
         syncToFirestore()
+    }
+
+    private fun pruneMapToCap(map: ConcurrentHashMap<String, Int>, cap: Int) {
+        val keys = ArrayList(map.keys)
+        for (k in keys) {
+            if (k.isBlank() || (map[k] ?: 0) == 0) {
+                map.remove(k)
+            }
+        }
+        if (map.size <= cap) return
+        val sorted = map.entries
+            .sortedByDescending { kotlin.math.abs(it.value) }
+            .take(cap)
+            .map { it.key }
+            .toSet()
+        for (k in ArrayList(map.keys)) {
+            if (k !in sorted) map.remove(k)
+        }
+    }
+
+    private fun pruneAllMapsToCaps() {
+        pruneMapToCap(categoryScores, CAP_CATEGORIES)
+        pruneMapToCap(reporterScores, CAP_REPORTERS)
+        pruneMapToCap(tagScores, CAP_TAGS)
+        pruneMapToCap(peopleScores, CAP_PEOPLE)
+        pruneMapToCap(organizationScores, CAP_ORGANIZATIONS)
+        pruneMapToCap(locationScores, CAP_LOCATIONS)
     }
 
     private const val MAX_SCORE_THRESHOLD = 60
@@ -590,15 +643,10 @@ object AnalyticsService {
                 val keys = ArrayList(map.keys)
                 for (k in keys) {
                     val v = map[k] ?: continue
-                    if (v > 0) {
-                        val scaled = v / 2
-                        if (scaled == 0) {
-                            map.remove(k)
-                        } else {
-                            map[k] = scaled
-                        }
-                    } else if (v < 0) {
-                        val scaled = v / 2
+                    val scaled = v / 2
+                    if (scaled == 0) {
+                        map.remove(k)
+                    } else {
                         map[k] = scaled
                     }
                 }
@@ -642,6 +690,7 @@ object AnalyticsService {
             if (current > -20) locationScores[loc] = current - 1
         }
         
+        pruneAllMapsToCaps()
         saveToPrefs()
         syncToFirestore()
         logAnalyticsEvent("negative_signal")
@@ -991,6 +1040,7 @@ object AnalyticsService {
         loadMap(KEY_PEOPLE_SCORES, peopleScores)
         loadMap(KEY_ORGANIZATION_SCORES, organizationScores)
         loadMap(KEY_LOCATION_SCORES, locationScores)
+        pruneAllMapsToCaps()
 
         // Keep categoryScores clean for new installs/guests so cold-start editorial diversity
         // works naturally and real reading interests personalize the feed immediately without

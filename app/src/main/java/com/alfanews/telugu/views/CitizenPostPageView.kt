@@ -45,6 +45,9 @@ import com.alfanews.telugu.services.FirebaseFunctionsService
 import com.alfanews.telugu.services.FirebaseService
 import com.alfanews.telugu.ui.theme.AlfaNewsTheme
 import com.alfanews.telugu.utils.Constants
+import com.alfanews.telugu.utils.EditionRegistry
+import com.alfanews.telugu.utils.PreferenceManager
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.utils.uploadMediaToStorage
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -56,22 +59,35 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CitizenPostPageView(user: User, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { PreferenceManager.getInstance(context) }
+
     var content by remember { mutableStateOf("") }
     var mediaUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedState by remember { mutableStateOf("TS") }
-    var selectedDistrict by remember { mutableStateOf("") }
-    var selectedMandal by remember { mutableStateOf("") }
+    var selectedState by remember { mutableStateOf(prefs.getEffectiveStateCode().code) }
+    var selectedDistrict by remember { mutableStateOf(prefs.getEffectiveDistrict() ?: "") }
+    var selectedMandal by remember { mutableStateOf(prefs.selectedMandal ?: "") }
     var isAnonymous by remember { mutableStateOf(false) }
     var agreedToTerms by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
     var showMediaSourceDialog by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val activeStateCode = remember(selectedState) {
+        StateCode.fromCode(selectedState) ?: prefs.getEffectiveStateCode()
+    }
+    val activeEdition = EditionRegistry.EDITIONS[activeStateCode] ?: EditionRegistry.EDITIONS[StateCode.TS]!!
+    val isStateLocked = prefs.isRegionSetupDone &&
+        user.role != com.alfanews.telugu.models.UserRole.ADMIN &&
+        user.role != com.alfanews.telugu.models.UserRole.EDITOR &&
+        user.role != com.alfanews.telugu.models.UserRole.NEWS_DESK
 
-    val districts = if (selectedState == "TS") Constants.TS_DISTRICTS else Constants.AP_DISTRICTS
-    val mandals = Constants.MANDAL_DATA[selectedDistrict] ?: emptyList()
+    val districts = activeEdition.districts
+    val mandals = remember(activeStateCode, selectedDistrict) {
+        if (selectedDistrict.isBlank()) emptyList()
+        else EditionRegistry.getSubDistrictsForDistrict(selectedDistrict, activeStateCode)
+    }
 
     val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 
@@ -110,23 +126,27 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                 val mandalName = address.locality
 
                 if (districtName != null) {
+                    val matchedInActive = activeEdition.districts.find { it.equals(districtName, ignoreCase = true) }
+                    val resolvedFromAll = if (!isStateLocked && matchedInActive == null) {
+                        EditionRegistry.resolveStateCode(null, districtName)
+                    } else null
+
                     var found = false
-                    var matchedDistrict = Constants.TS_DISTRICTS.find { it.equals(districtName, ignoreCase = true) }
-                    if (matchedDistrict != null) {
-                        selectedState = "TS"
-                        selectedDistrict = matchedDistrict
+                    if (matchedInActive != null) {
+                        selectedDistrict = matchedInActive
                         found = true
-                    } else {
-                        matchedDistrict = Constants.AP_DISTRICTS.find { it.equals(districtName, ignoreCase = true) }
-                        if (matchedDistrict != null) {
-                            selectedState = "AP"
-                            selectedDistrict = matchedDistrict
+                    } else if (resolvedFromAll != null) {
+                        val ed = EditionRegistry.EDITIONS[resolvedFromAll]
+                        val distMatch = ed?.districts?.find { it.equals(districtName, ignoreCase = true) }
+                        if (distMatch != null) {
+                            selectedState = resolvedFromAll.code
+                            selectedDistrict = distMatch
                             found = true
                         }
                     }
 
                     if (found && mandalName != null) {
-                        val currentMandals = Constants.MANDAL_DATA[selectedDistrict] ?: emptyList()
+                        val currentMandals = EditionRegistry.getSubDistrictsForDistrict(selectedDistrict, StateCode.fromCode(selectedState))
                         selectedMandal = currentMandals.find { it.equals(mandalName, ignoreCase = true) } ?: ""
                     } else if (found) {
                         selectedMandal = ""
@@ -343,10 +363,37 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Dropdown(label = "రాష్ట్రం", options = listOf("TS", "AP"), selected = selectedState, onSelected = { s -> selectedState = s; selectedDistrict = ""; selectedMandal = "" }, modifier = Modifier.weight(1f)) { if (it == "TS") "తెలంగాణ" else "ఆంధ్రప్రదేశ్" }
+                                if (isStateLocked) {
+                                    OutlinedTextField(
+                                        value = if (activeEdition.nameNative == activeEdition.nameEn) activeEdition.nameEn else "${activeEdition.nameNative} (${activeEdition.nameEn})",
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        enabled = false,
+                                        label = { Text("రాష్ట్రం") },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    val stateCodes = EditionRegistry.ALL_EDITIONS_LIST.map { it.stateCode.code }
+                                    Dropdown(
+                                        label = "రాష్ట్రం",
+                                        options = stateCodes,
+                                        selected = selectedState,
+                                        onSelected = { s -> selectedState = s; selectedDistrict = ""; selectedMandal = "" },
+                                        modifier = Modifier.weight(1f)
+                                    ) { code ->
+                                        val ed = EditionRegistry.EDITIONS[StateCode.fromCode(code)]
+                                        ed?.nameNative ?: code
+                                    }
+                                }
                                 Dropdown(label = "జిల్లా", options = districts, selected = selectedDistrict, onSelected = { d -> selectedDistrict = d; selectedMandal = "" }, modifier = Modifier.weight(1f))
                             }
-                            Dropdown(label = "మండలం / పట్టణం", options = mandals, selected = selectedMandal, onSelected = { selectedMandal = it }, enabled = mandals.isNotEmpty())
+                            Dropdown(
+                                label = EditionRegistry.getLocalizedSubDistrictLabel(activeStateCode, prefs.language),
+                                options = mandals,
+                                selected = selectedMandal,
+                                onSelected = { selectedMandal = it },
+                                enabled = mandals.isNotEmpty()
+                            )
                         }
                     }
 

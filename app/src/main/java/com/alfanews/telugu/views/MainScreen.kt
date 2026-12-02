@@ -49,61 +49,65 @@ fun MainScreen(
 ) {
     val rawCurrentUser: User? by mainViewModel.currentUser.collectAsStateWithLifecycle()
     val authUser = com.alfanews.telugu.services.FirebaseService.auth.currentUser
-    val cleanRawPhone = rawCurrentUser?.phone?.replace("+91", "")?.trim()
-    val cleanAuthPhone = authUser?.phoneNumber?.replace("+91", "")?.trim()
-    val isAdmin = rawCurrentUser?.role == UserRole.ADMIN ||
-        cleanRawPhone == "9173811009" ||
-        rawCurrentUser?.phone?.contains("9173811009") == true ||
-        cleanAuthPhone == "9173811009" ||
-        authUser?.phoneNumber?.contains("9173811009") == true ||
-        rawCurrentUser?.email?.equals("alfanews0861@gmail.com", ignoreCase = true) == true ||
-        authUser?.email?.equals("alfanews0861@gmail.com", ignoreCase = true) == true
-    val isPermanentReporter = rawCurrentUser?.email?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true ||
-        authUser?.email?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true
-    val effectiveUserFromAuth = if (rawCurrentUser == null && authUser != null) {
-        val prefs = com.alfanews.telugu.utils.PreferenceManager.getInstance(androidx.compose.ui.platform.LocalContext.current)
-        val cachedRole = if (isAdmin) "ADMIN" else if (isPermanentReporter) "REPORTER" else (prefs.userRole ?: "SUBSCRIBER")
-        User(
-            id = authUser.uid,
-            name = prefs.userName ?: authUser.displayName ?: if (isAdmin) "శ్రీకాంత్ రెడ్డి" else if (isPermanentReporter) "Alfa News Service" else "User",
-            phone = authUser.phoneNumber ?: prefs.userPhone,
-            email = authUser.email,
-            role = if (isAdmin) UserRole.ADMIN else if (isPermanentReporter) UserRole.REPORTER else UserRole.fromString(cachedRole),
-            district = if (isPermanentReporter) "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు" else prefs.userDistrict,
-            assignedMandal = if (isPermanentReporter) "నెల్లూరు అర్బన్" else prefs.userAssignedMandal
+    val appContext = LocalContext.current
+    val (isAdmin, effectiveRole, user) = remember(rawCurrentUser, authUser?.uid, authUser?.phoneNumber, authUser?.email) {
+        val cleanRawPhone = rawCurrentUser?.phone?.replace("+91", "")?.trim()
+        val cleanAuthPhone = authUser?.phoneNumber?.replace("+91", "")?.trim()
+        val adminFlag = rawCurrentUser?.role == UserRole.ADMIN ||
+            cleanRawPhone == "9173811009" ||
+            rawCurrentUser?.phone?.contains("9173811009") == true ||
+            cleanAuthPhone == "9173811009" ||
+            authUser?.phoneNumber?.contains("9173811009") == true ||
+            rawCurrentUser?.email?.equals("alfanews0861@gmail.com", ignoreCase = true) == true ||
+            authUser?.email?.equals("alfanews0861@gmail.com", ignoreCase = true) == true
+        val permReporterFlag = rawCurrentUser?.email?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true ||
+            authUser?.email?.equals("alfanewsservice@gmail.com", ignoreCase = true) == true
+        val effectiveUserFromAuth = if (rawCurrentUser == null && authUser != null) {
+            val prefs = com.alfanews.telugu.utils.PreferenceManager.getInstance(appContext)
+            val cachedRole = if (adminFlag) "ADMIN" else if (permReporterFlag) "REPORTER" else (prefs.userRole ?: "SUBSCRIBER")
+            User(
+                id = authUser.uid,
+                name = prefs.userName ?: authUser.displayName ?: if (adminFlag) "శ్రీకాంత్ రెడ్డి" else if (permReporterFlag) "Alfa News Service" else "User",
+                phone = authUser.phoneNumber ?: prefs.userPhone,
+                email = authUser.email,
+                role = if (adminFlag) UserRole.ADMIN else if (permReporterFlag) UserRole.REPORTER else UserRole.fromString(cachedRole),
+                district = if (permReporterFlag) "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు" else prefs.userDistrict,
+                assignedMandal = if (permReporterFlag) "నెల్లూరు అర్బన్" else prefs.userAssignedMandal
+            )
+        } else {
+            rawCurrentUser
+        }
+        val hasReporterHistory = effectiveUserFromAuth != null && (
+            !effectiveUserFromAuth.assignedMandal.isNullOrBlank() ||
+            effectiveUserFromAuth.points > 0 ||
+            effectiveUserFromAuth.badges.isNotEmpty() ||
+            permReporterFlag
         )
-    } else {
-        rawCurrentUser
+        val resolvedRole = when {
+            adminFlag -> UserRole.ADMIN
+            permReporterFlag -> UserRole.REPORTER
+            effectiveUserFromAuth?.role == UserRole.SUBSCRIBER && hasReporterHistory -> UserRole.REPORTER
+            else -> effectiveUserFromAuth?.role ?: if (authUser != null) UserRole.SUBSCRIBER else UserRole.GUEST
+        }
+        val resolvedUser = when {
+            effectiveUserFromAuth != null && permReporterFlag -> effectiveUserFromAuth.copy(
+                role = UserRole.REPORTER,
+                district = "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు",
+                assignedMandal = "నెల్లూరు అర్బన్"
+            )
+            effectiveUserFromAuth != null && effectiveUserFromAuth.role != resolvedRole -> effectiveUserFromAuth.copy(role = resolvedRole)
+            else -> effectiveUserFromAuth
+        }
+        Triple(adminFlag, resolvedRole, resolvedUser)
     }
-    val user = effectiveUserFromAuth
-    val hasReporterHistory = user != null && (
-        !user.assignedMandal.isNullOrBlank() ||
-        user.points > 0 ||
-        user.badges.isNotEmpty() ||
-        isPermanentReporter
-    )
-    val effectiveRole = when {
-        isAdmin -> UserRole.ADMIN
-        isPermanentReporter -> UserRole.REPORTER
-        user?.role == UserRole.SUBSCRIBER && hasReporterHistory -> UserRole.REPORTER
-        else -> user?.role ?: if (authUser != null) UserRole.SUBSCRIBER else UserRole.GUEST
-    }
-    val currentUser = if (user != null && isPermanentReporter) {
-        user.copy(
-            role = UserRole.REPORTER,
-            district = "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు",
-            assignedMandal = "నెల్లూరు అర్బన్"
-        )
-    } else if (user != null && user.role != effectiveRole) {
-        user.copy(role = effectiveRole)
-    } else {
-        user
-    }
+    val currentUser = user
     val language: Language by mainViewModel.language.collectAsStateWithLifecycle()
     val activeTab: String by mainViewModel.activeTab.collectAsStateWithLifecycle()
     val adminActivePage by mainViewModel.adminActivePage.collectAsStateWithLifecycle()
     val activeDistrict: String? by mainViewModel.activeDistrict.collectAsStateWithLifecycle()
     val showDistrictPicker by mainViewModel.showDistrictPicker.collectAsStateWithLifecycle()
+    val showRegionSetup by mainViewModel.showRegionSetup.collectAsStateWithLifecycle()
+    val isMandatoryRegionSetup by mainViewModel.isMandatoryRegionSetup.collectAsStateWithLifecycle()
     val themeMode: ThemeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
     val showOnboarding by mainViewModel.showOnboarding.collectAsStateWithLifecycle()
     val showRatingDialog by mainViewModel.showRatingDialog.collectAsStateWithLifecycle()
@@ -128,6 +132,7 @@ fun MainScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     val isBackHandlerEnabled = drawerState.isOpen ||
+            (showRegionSetup && !isMandatoryRegionSetup) ||
             showDistrictPicker ||
             reporterIdToShow != null ||
             showPostNewsPage ||
@@ -142,6 +147,7 @@ fun MainScreen(
         scope.launch {
             when {
                 drawerState.isOpen -> drawerState.close()
+                showRegionSetup && !isMandatoryRegionSetup -> mainViewModel.dismissRegionSetup()
                 showDistrictPicker -> mainViewModel.setShowDistrictPicker(false)
                 reporterIdToShow != null -> mainViewModel.setReporterIdToShow(null)
                 showPostNewsPage -> {
@@ -267,6 +273,7 @@ fun MainScreen(
                     Column {
                         LogoHeader(
                             district = activeDistrict,
+                            language = language,
                             showDistrictSelector = (activeTab == "home" || activeTab == "local") && !showPostNewsPage && !showPostSurveyPage && !showJoinReporterPage && !showEditProfilePage && !showIdCardPage && (reporterIdToShow == null),
                             onDistrictClick = { mainViewModel.setShowDistrictPicker(true) },
                             onMenuClick = { scope.launch { drawerState.open() } }
@@ -282,19 +289,31 @@ fun MainScreen(
 
                         // Contextual Sub-Header Row
                         val subHeaderTitle = when {
-                            reporterIdToShow != null -> if (language == Language.TELUGU) "రిపోర్టర్ ప్రొఫైల్" else "Reporter Profile"
-                            showPostNewsPage -> if (language == Language.TELUGU) "వార్తను పబ్లిష్ చేయండి" else "Publish News"
+                            reporterIdToShow != null -> when (language) {
+                                Language.TELUGU -> "రిపోర్టర్ ప్రొఫైల్"
+                                Language.HINDI -> "रिपोर्टर प्रोफ़ाइल"
+                                Language.PUNJABI -> "ਰਿਪੋਰਟਰ ਪ੍ਰੋਫਾਈਲ"
+                                Language.GUJARATI -> "રિપોર્ટર પ્રોફાઇલ"
+                                Language.ENGLISH -> "Reporter Profile"
+                            }
+                            showPostNewsPage -> stringResource(R.string.post_news)
                             showPostSurveyPage -> stringResource(R.string.post_survey)
                             showJoinReporterPage -> stringResource(R.string.join_reporter)
                             showEditProfilePage -> stringResource(R.string.edit_profile)
                             showIdCardPage -> stringResource(R.string.id_card)
                             activeTab == "reporters" -> stringResource(R.string.reporters)
-                            activeTab == "leaderboard" -> if (language == Language.TELUGU) "మంత్లీ లీడర్ బోర్డ్" else "Monthly Leaderboard"
-                            activeTab == "messages" -> if (language == Language.TELUGU) "సందేశాలు" else "Messages"
+                            activeTab == "leaderboard" -> when (language) {
+                                Language.TELUGU -> "మంత్లీ లీడర్ బోర్డ్"
+                                Language.HINDI -> "मासिक लीडरबोर्ड"
+                                Language.PUNJABI -> "ਮਾਸਿਕ ਲੀਡਰਬੋਰਡ"
+                                Language.GUJARATI -> "માસિક લીડરબોર્ડ"
+                                Language.ENGLISH -> "Monthly Leaderboard"
+                            }
+                            activeTab == "messages" -> stringResource(R.string.messages)
                             activeTab == "profile" -> {
                                 when (adminActivePage) {
                                     "edit-profile" -> stringResource(R.string.edit_profile)
-                                    "manageSurveys" -> "సర్వే నిర్వహణ"
+                                    "manageSurveys" -> stringResource(R.string.nav_survey)
                                     "id-card" -> stringResource(R.string.id_card)
                                     "messages" -> stringResource(R.string.messages)
                                     "post" -> stringResource(R.string.post_news)
@@ -729,6 +748,8 @@ fun MainScreen(
                                         showEditProfilePage = true
                                     } else if (pageId == "id-card") {
                                         showIdCardPage = true
+                                    } else if (pageId == "change-region") {
+                                        mainViewModel.openRegionSetupFromSettings()
                                     } else {
                                         val topLevelPages = listOf(
                                             "about", "contact", "privacy-policy", "terms", 
@@ -809,7 +830,7 @@ fun MainScreen(
             }
         }
 
-        if (showOnboarding) {
+        if (showOnboarding && !showRegionSetup) {
             OnboardingTooltip(
                 message = stringResource(R.string.settings_onboarding),
                 onDismiss = { mainViewModel.dismissOnboarding() }
@@ -910,9 +931,16 @@ fun MainScreen(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
+                        val updateBtnText = when (language) {
+                            Language.TELUGU -> "ఇప్పుడే ప్లే స్టోర్‌లో అప్‌డేట్ చేసుకోండి"
+                            Language.HINDI -> "अभी प्ले स्टोर से अपडेट करें"
+                            Language.PUNJABI -> "ਹੁਣੇ ਪਲੇ ਸਟੋਰ ਤੋਂ ਅੱਪਡੇਟ ਕਰੋ"
+                            Language.GUJARATI -> "હમણાં પ્લે સ્ટોર પરથી અપડેટ કરો"
+                            Language.ENGLISH -> "Update now on Play Store"
+                        }
                         Text(
-                            text = "ఇప్పుడే ప్లే స్టోర్‌లో అప్‌డేట్ చేసుకోండి",
-                            fontFamily = Ramabhadra,
+                            text = updateBtnText,
+                            fontFamily = com.alfanews.telugu.ui.theme.getBodyFontFamily(language),
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = Color.White
@@ -922,13 +950,62 @@ fun MainScreen(
             )
         }
 
+        if (showRegionSetup) {
+            val prefsForSetup = remember { com.alfanews.telugu.utils.PreferenceManager.getInstance(context) }
+            RegionSetupDialog(
+                isMandatory = isMandatoryRegionSetup,
+                initialStateCode = prefsForSetup.selectedState ?: prefsForSetup.getEffectiveStateCode(),
+                initialDistrict = activeDistrict,
+                initialMandal = prefsForSetup.selectedMandal ?: user?.assignedMandal,
+                initialLanguage = language,
+                onCompleted = { stateCode, district, mandal, validLang ->
+                    val langChanged = validLang != language
+                    mainViewModel.completeRegionSetup(stateCode, district, mandal, validLang)
+                    newsFeedViewModel.setUserEdition(stateCode, district, validLang, user)
+                    if (district.isNotBlank()) {
+                        localNewsFeedViewModel?.setDistrict(district)
+                    }
+                    localNewsFeedViewModel?.loadNews(validLang, user, forceRefresh = true)
+                    if (langChanged) {
+                        (context as? android.app.Activity)?.recreate()
+                    }
+                },
+                onDismissRequest = { mainViewModel.dismissRegionSetup() }
+            )
+        }
+
         if (showDistrictPicker) {
+            val isAdminOrEditor = effectiveRole == UserRole.ADMIN ||
+                effectiveRole == UserRole.EDITOR ||
+                effectiveRole == UserRole.NEWS_DESK
+            val prefsForPicker = remember { com.alfanews.telugu.utils.PreferenceManager.getInstance(context) }
             DistrictPickerDialog(
                 activeDistrict = activeDistrict,
+                activeStateCode = prefsForPicker.selectedState ?: prefsForPicker.getEffectiveStateCode(),
+                activeLanguage = language,
+                isRegionLocked = !isAdminOrEditor,
                 onDistrictSelected = { district ->
                     mainViewModel.setDistrict(district)
+                    newsFeedViewModel.setUserDistrict(district, user)
                     localNewsFeedViewModel?.setDistrict(district)
                     mainViewModel.setShowDistrictPicker(false)
+                },
+                onEditionSelected = { stateCode, district, validLang ->
+                    val langChanged = validLang != language
+                    mainViewModel.completeRegionSetup(stateCode, district, "", validLang)
+                    newsFeedViewModel.setUserEdition(stateCode, district, validLang, user)
+                    if (district.isNotBlank()) {
+                        localNewsFeedViewModel?.setDistrict(district)
+                    }
+                    localNewsFeedViewModel?.loadNews(validLang, user, forceRefresh = true)
+                    mainViewModel.setShowDistrictPicker(false)
+                    if (langChanged) {
+                        (context as? android.app.Activity)?.recreate()
+                    }
+                },
+                onOpenRegionSettings = {
+                    mainViewModel.setShowDistrictPicker(false)
+                    mainViewModel.openRegionSetupFromSettings()
                 },
                 onDismissRequest = { mainViewModel.setShowDistrictPicker(false) }
             )

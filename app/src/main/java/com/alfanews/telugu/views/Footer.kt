@@ -16,9 +16,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.Language
-import com.alfanews.telugu.ui.theme.Mallanna
 import com.alfanews.telugu.ui.theme.Poppins
+import com.alfanews.telugu.ui.theme.getBodyFontFamily
 
 /**
  * Advanced Material 3 Navigation Bar
@@ -53,34 +54,39 @@ fun Footer(
             ) {
                 FooterItem(
                     icon = Icons.Default.Home,
-                    label = if (language == Language.TELUGU) "హోమ్" else "Home",
+                    label = stringResource(R.string.nav_home),
                     isActive = activeTab == "home",
+                    language = language,
                     onClick = { onTabChange("home") }
                 )
                 FooterItem(
                     icon = Icons.Default.LocationOn,
-                    label = if (language == Language.TELUGU) "స్థానిక" else "Local",
+                    label = stringResource(R.string.nav_local),
                     isActive = activeTab == "local",
+                    language = language,
                     onClick = { onTabChange("local") }
                 )
                 FooterItem(
                     icon = Icons.Default.AddCircle,
-                    label = if (language == Language.TELUGU) "పోస్ట్" else "Post",
+                    label = stringResource(R.string.nav_post),
                     isActive = activeTab == "create",
                     isSpecial = true,
+                    language = language,
                     onClick = { onTabChange("create") }
                 )
                 FooterItem(
                     icon = Icons.Default.List,
-                    label = if (language == Language.TELUGU) "ప్రకటనలు" else "Classifieds",
+                    label = stringResource(R.string.nav_classifieds),
                     isActive = activeTab == "classifieds",
+                    language = language,
                     onClick = { onTabChange("classifieds") }
                 )
                 FooterItem(
                     icon = Icons.Default.Person,
-                    label = if (language == Language.TELUGU) "ప్రొఫైల్" else "Profile",
+                    label = stringResource(R.string.nav_profile),
                     isActive = activeTab == "profile",
                     badgeCount = unreadMessagesCount,
+                    language = language,
                     onClick = { onTabChange("profile") }
                 )
             }
@@ -95,6 +101,7 @@ fun RowScope.FooterItem(
     isActive: Boolean,
     isSpecial: Boolean = false,
     badgeCount: Int = 0,
+    language: Language = Language.TELUGU,
     onClick: () -> Unit
 ) {
     // Vibrant active colors vs muted unselected gray
@@ -154,7 +161,7 @@ fun RowScope.FooterItem(
                 Text(
                     text = label,
                     fontSize = 11.sp,
-                    fontFamily = if (label.any { it.code > 127 }) Mallanna else Poppins,
+                    fontFamily = getBodyFontFamily(language),
                     fontWeight = if (isActive || isSpecial) FontWeight.Bold else FontWeight.Medium,
                     color = iconColor,
                     maxLines = 1,

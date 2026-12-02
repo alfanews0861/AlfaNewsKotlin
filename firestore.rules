@@ -25,10 +25,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function hasUserRole() {
+      return isUserDocPresent() && ('role' in getUserData());
+    }
+
     // Role checks covering string enum names, lowercase variants, and numeric representations (0..7)
     // 5 = ADMIN, 7 = SUPER_ADMIN
     function isAdmin() {
-      return isSuperAdminAuth() || (isUserDocPresent() && (
+      return isSuperAdminAuth() || (hasUserRole() && (
         getUserData().role in ['ADMIN', 'admin', '5', '5.0', '7', '7.0', 5, 5.0, 7, 7.0] ||
         getUserData().role == 'ADMIN'
       ));
@@ -36,7 +40,7 @@ service cloud.firestore {
 
     // 4 = EDITOR, 5 = ADMIN, 6 = NEWS_DESK, 7 = SUPER_ADMIN
     function isEditorOrAdmin() {
-      return isSuperAdminAuth() || (isUserDocPresent() && (
+      return isSuperAdminAuth() || (hasUserRole() && (
         getUserData().role in ['ADMIN', 'admin', 'EDITOR', 'editor', 'NEWS_DESK', 'news_desk',
                                '4', '4.0', '5', '5.0', '6', '6.0', '7', '7.0',
                                4, 4.0, 5, 5.0, 6, 6.0, 7, 7.0]
@@ -45,7 +49,7 @@ service cloud.firestore {
 
     // 3 = REGIONAL_INCHARGE, 4 = EDITOR, 5 = ADMIN, 6 = NEWS_DESK, 7 = SUPER_ADMIN
     function isRegionalInchargeOrAdmin() {
-      return isSuperAdminAuth() || (isUserDocPresent() && (
+      return isSuperAdminAuth() || (hasUserRole() && (
         getUserData().role in ['ADMIN', 'admin', 'EDITOR', 'editor', 'NEWS_DESK', 'news_desk',
                                'REGIONAL_INCHARGE', 'regional_incharge',
                                3, 3.0, 4, 4.0, 5, 5.0, 6, 6.0, 7, 7.0,
@@ -55,7 +59,7 @@ service cloud.firestore {
 
     // 2 = REPORTER, 3 = REGIONAL_INCHARGE, 4 = EDITOR, 5 = ADMIN, 6 = NEWS_DESK, 7 = SUPER_ADMIN
     function isStaffOrAdmin() {
-      return isSuperAdminAuth() || (isUserDocPresent() && (
+      return isSuperAdminAuth() || (hasUserRole() && (
         getUserData().role in ['ADMIN', 'admin', 'EDITOR', 'editor', 'NEWS_DESK', 'news_desk',
                                'REGIONAL_INCHARGE', 'regional_incharge', 'REPORTER', 'reporter',
                                'STAFF_REPORTER', 'staff_reporter',
@@ -131,8 +135,8 @@ service cloud.firestore {
                     );
       allow update, delete: if isNewsCollection(newsCol) && isAuthed() && (
         isEditorOrAdmin() ||
-        (isUserDocPresent() && getUserData().role in ['REPORTER', 'reporter', 2, 2.0, '2', 'STAFF_REPORTER', 'staff_reporter'] && (resource.data.reporter.id == request.auth.uid || ('originalReporterId' in resource.data && resource.data.originalReporterId == request.auth.uid))) ||
-        (isUserDocPresent() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && resource.data.district in getUserData().assignedDistricts)
+        (hasUserRole() && getUserData().role in ['REPORTER', 'reporter', 2, 2.0, '2', 'STAFF_REPORTER', 'staff_reporter'] && (('reporter' in resource.data && 'id' in resource.data.reporter && resource.data.reporter.id == request.auth.uid) || ('originalReporterId' in resource.data && resource.data.originalReporterId == request.auth.uid))) ||
+        (hasUserRole() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && ('assignedDistricts' in getUserData()) && ('district' in resource.data) && resource.data.district in getUserData().assignedDistricts)
       );
 
       // User Engagement Update: any signed-in user may increment/decrement likes, increment shares or comments
@@ -145,10 +149,13 @@ service cloud.firestore {
       // Only the 'votes' and 'realVotesCount' fields may be written, and realVotesCount must increment by 1.
       allow update: if isNewsCollection(newsCol)
                     && isAuthed()
+                    && ('type' in resource.data)
                     && (resource.data.type == "survey" || resource.data.type == "news")
                     && request.resource.data.diff(resource.data).affectedKeys()
                         .hasOnly(['votes', 'realVotesCount'])
-                    && (!('realVotesCount' in request.resource.data) || request.resource.data.realVotesCount == resource.data.realVotesCount + 1);
+                    && (!('realVotesCount' in request.resource.data) ||
+                        (('realVotesCount' in resource.data) && request.resource.data.realVotesCount == resource.data.realVotesCount + 1) ||
+                        (!('realVotesCount' in resource.data) && request.resource.data.realVotesCount == 1));
 
       // Comments Sub-collection
       match /comments/{commentId} {
@@ -230,7 +237,7 @@ service cloud.firestore {
       allow create: if isAuthed();
       allow update: if isAuthed() && (resource.data.userId == request.auth.uid ||
                     isAdmin() ||
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']));
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'viewsCurrent', 'clicksCurrent', 'shares']));
     }
 
     // Reporters WhatsApp
@@ -266,8 +273,8 @@ service cloud.firestore {
                     request.resource.data.mandal is string &&
                     request.resource.data.mandal.size() > 0;
       allow read: if isAuthed() && (
-        (resource.data.userId == request.auth.uid) ||
-        (resource.data.phone == request.auth.token.phone_number) ||
+        ('userId' in resource.data && resource.data.userId == request.auth.uid) ||
+        ('phone_number' in request.auth.token && resource.data.phone == request.auth.token.phone_number) ||
         isRegionalInchargeOrAdmin() ||
         isEditorOrAdmin()
       );

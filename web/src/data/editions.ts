@@ -68,10 +68,12 @@ export const EDITIONS: Record<StateCode, EditionConfig> = {
     districts: AP_DISTRICTS,
     stateAliases: ['ap', 'andhra pradesh', 'andhrapradesh', 'andhra', 'ఆంధ్రప్రదేశ్', 'ఆంధ్ర', 'ఏపీ'],
     stateIdentifiers: [
-      'ఆంధ్రప్రదేశ్', 'ఆంధ్ర', 'ఏపీ', 'అమరావతి', 'విజయవాడ', 'విశాఖ', 'వైజాగ్',
-      'తిరుపతి', 'గుంటూరు', 'నెల్లూరు', 'కర్నూలు', 'కడప', 'కాకినాడ', 'రాజమండ్రి',
-      'వైసీపీ', 'వైఎస్ఆర్సిపి', 'టిడిపి', 'జనసేన', 'కూటమి', 'చంద్రబాబు', 'పవన్ కళ్యాణ్', 'జగన్', 'లోకేష్',
-      'andhra pradesh', 'amaravati', 'ysrcp', 'tdp', 'janasena', 'chandrababu',
+      'ఆంధ్రప్రదేశ్', 'ఆంధ్ర', 'ఏపీ', 'అమరావతి', 'విజయవాడ', 'విశాఖ', 'వైజాగ్', 'విశాఖపట్నం',
+      'తిరుపతి', 'గుంటూరు', 'నెల్లూరు', 'కర్నూలు', 'కడప', 'కాకినాడ', 'రాజమండ్రి', 'రాజమహేంద్రవరం',
+      'అనంతపురం', 'చిత్తూరు', 'ఒంగోలు', 'ఏలూరు', 'శ్రీకాకుళం', 'విజయనగరం', 'మచిలీపట్నం', 'బాపట్ల', 'నంద్యాల',
+      'పోలవరం', 'వైసీపీ', 'వైఎస్ఆర్సిపి', 'వైఎస్ఆర్సీపీ', 'వైఎస్ఆర్', 'టిడిపి', 'టీడీపీ', 'జనసేన', 'కూటమి',
+      'చంద్రబాబు', 'పవన్ కళ్యాణ్', 'జగన్', 'జగన్మోహన్ రెడ్డి', 'లోకేష్', 'నారా లోకేష్', 'బొత్స', 'అచ్చెన్నాయుడు', 'అనిత',
+      'apsrtc', 'andhra pradesh', 'amaravati', 'ysrcp', 'tdp', 'janasena', 'chandrababu',
     ],
     bounds: { minLat: 12.6, maxLat: 19.2, minLng: 76.7, maxLng: 84.8 },
     capitalCity: 'Amaravati',
@@ -90,9 +92,16 @@ export const EDITIONS: Record<StateCode, EditionConfig> = {
     districts: TS_DISTRICTS,
     stateAliases: ['ts', 'tg', 'telangana', 'telangana state', 'తెలంగాణ', 'టీఎస్', 'టిజి'],
     stateIdentifiers: [
-      'తెలంగాణ', 'హైదరాబాద్', 'సికింద్రాబాద్', 'వరంగల్', 'ఖమ్మం', 'కరీంనగర్', 'నిజామాబాద్', 'నల్గొండ',
-      'రేవంత్', 'రేవంత్ రెడ్డి', 'బిఆర్ఎస్', 'టీఆర్ఎస్', 'కెసిఆర్', 'కేసీఆర్', 'కేటీఆర్', 'హరీష్ రావు', 'భట్టి విక్రమార్క',
-      'telangana', 'hyderabad', 'secunderabad', 'revanth reddy', 'brs', 'kcr', 'ktr',
+      'తెలంగాణ', 'తెలంగాణా', 'హైదరాబాద్', 'సికింద్రాబాద్', 'వరంగల్', 'ఖమ్మం', 'కరీంనగర్', 'నిజామాబాద్', 'నల్గొండ',
+      'హన్మకొండ', 'హనుమకొండ', 'సంగారెడ్డి', 'సిద్దిపేట', 'మహబూబ్ నగర్', 'మహబూబ్‌నగర్', 'ఆదిలాబాద్', 'మంచిర్యాల',
+      'సూర్యాపేట', 'వికారాబాద్', 'భువనగిరి', 'యాదాద్రి', 'రంగారెడ్డి', 'మేడ్చల్', 'కొత్తగూడెం', 'జనగాం', 'ములుగు',
+      'గద్వాల', 'నిర్మల్', 'కామారెడ్డి', 'జగిత్యాల', 'పెద్దపల్లి', 'సిరిసిల్ల', 'వనపర్తి', 'నారాయణపేట', 'భూపాలపల్లి',
+      'రామగుండం', 'మిర్యాలగూడ', 'జిహెచ్ఎంసి', 'మూసీ', 'కాళేశ్వరం', 'ట్యాంక్ బండ్', 'సచివాలయం హైదరాబాద్',
+      'రేవంత్', 'రేవంత్ రెడ్డి', 'బిఆర్ఎస్', 'బీఆర్ఎస్', 'టీఆర్ఎస్', 'టిఆర్ఎస్', 'కెసిఆర్', 'కేసీఆర్', 'కేటీఆర్',
+      'హరీష్ రావు', 'భట్టి విక్రమార్క', 'కోమటిరెడ్డి', 'ఈటల', 'బండి సంజయ్', 'కిషన్ రెడ్డి', 'పొంగులేటి',
+      'కొండా సురేఖ', 'సీతక్క', 'ఉత్తమ్ కుమార్', 'కల్వకుంట్ల', 'కవిత', 'శ్రీధర్ బాబు', 'దామోదర్ రాజనర్సింహ',
+      'ghmc', 'tsrtc', 'tgsrtc', 'telangana', 'hyderabad', 'secunderabad', 'warangal', 'karimnagar', 'khammam',
+      'revanth reddy', 'brs', 'trs', 'kcr', 'ktr',
     ],
     bounds: { minLat: 15.8, maxLat: 19.9, minLng: 77.2, maxLng: 81.3 },
     capitalCity: 'Hyderabad',
@@ -438,23 +447,24 @@ export function getLocalizedText(
 ): string {
   if (!field) return '';
   if (typeof field === 'string') return field;
+  const anyScriptFallback = field.local || field.telugu || field.hi || field.pa || field.gu || field.english || field.en || '';
   const lang = String(language || 'te').toLowerCase();
   if (lang === 'te') {
-    return field.telugu || field.te || field.local || field.english || field.en || '';
+    return field.telugu || field.te || field.local || field.english || field.en || anyScriptFallback;
   }
   if (lang === 'en') {
-    return field.english || field.en || field.local || field.telugu || '';
+    return field.english || field.en || field.local || anyScriptFallback;
   }
   if (lang === 'hi') {
-    return field.hi || field.local || field.english || field.telugu || '';
+    return field.hi || field.local || field.english || field.en || anyScriptFallback;
   }
   if (lang === 'pa') {
-    return field.pa || field.local || field.hi || field.english || field.telugu || '';
+    return field.pa || field.local || field.hi || field.english || field.en || anyScriptFallback;
   }
   if (lang === 'gu') {
-    return field.gu || field.local || field.english || field.telugu || '';
+    return field.gu || field.local || field.english || field.en || anyScriptFallback;
   }
-  return field.local || field.telugu || field.english || '';
+  return anyScriptFallback;
 }
 
 /**
@@ -522,6 +532,17 @@ export function getStateFirestoreAliases(stateCode: StateCode): string[] {
   return Array.from(new Set(core)).slice(0, 10);
 }
 
+export const REGION_SETUP_DONE_KEY = 'alfa_region_setup_done';
+export const USER_MANDAL_KEY = 'user_local_mandal';
+
+export function isRegionSetupDone(): boolean {
+  try {
+    return localStorage.getItem(REGION_SETUP_DONE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function getStoredStateCode(): StateCode {
   try {
     const savedState = localStorage.getItem('user_selected_state');
@@ -533,4 +554,69 @@ export function getStoredStateCode(): StateCode {
     if (resolvedDist) return resolvedDist;
   } catch {}
   return 'TS';
+}
+
+export function getStoredMandal(): string {
+  try {
+    return localStorage.getItem(USER_MANDAL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveEditionLock(selection: {
+  stateCode: StateCode;
+  district?: string | null;
+  mandal?: string | null;
+  language?: LanguageCode | Language | null;
+  markSetupDone?: boolean;
+}): LanguageCode {
+  const validLang = validateLanguageForState(selection.stateCode, selection.language);
+  try {
+    localStorage.setItem('user_selected_state', selection.stateCode);
+    localStorage.setItem('app_language', validLang);
+    if (selection.district && selection.district.trim()) {
+      localStorage.setItem('user_local_district', selection.district.trim());
+    } else {
+      localStorage.removeItem('user_local_district');
+    }
+    if (selection.mandal && selection.mandal.trim()) {
+      localStorage.setItem(USER_MANDAL_KEY, selection.mandal.trim());
+    } else {
+      localStorage.removeItem(USER_MANDAL_KEY);
+    }
+    if (selection.markSetupDone !== false) {
+      localStorage.setItem(REGION_SETUP_DONE_KEY, 'true');
+    }
+  } catch {}
+  return validLang;
+}
+
+export function getSubDistrictLabelForLang(stateCode: StateCode, lang?: LanguageCode | Language): string {
+  const code = String(lang || 'te').toLowerCase();
+  if (code === 'te') {
+    if (stateCode === 'AP' || stateCode === 'TS') return 'మండలం';
+    if (stateCode === 'GA' || stateCode === 'GJ') return 'తాలూకా';
+    if (stateCode === 'MN') return 'సబ్-డివిజన్';
+    return 'తహసీల్';
+  }
+  if (code === 'hi') {
+    if (stateCode === 'GA' || stateCode === 'GJ') return 'तालुका';
+    if (stateCode === 'MN') return 'उप-मंडल';
+    if (stateCode === 'AP' || stateCode === 'TS') return 'मंडल';
+    return 'तहसील';
+  }
+  if (code === 'pa') {
+    if (stateCode === 'GA' || stateCode === 'GJ') return 'ਤਾਲੁਕਾ';
+    if (stateCode === 'MN') return 'ਸਬ-ਡਿਵੀਜ਼ਨ';
+    if (stateCode === 'AP' || stateCode === 'TS') return 'ਮੰਡਲ';
+    return 'ਤਹਿਸੀਲ';
+  }
+  if (code === 'gu') {
+    if (stateCode === 'GA' || stateCode === 'GJ') return 'તાલુકો';
+    if (stateCode === 'MN') return 'સબ-ડિવિઝન';
+    if (stateCode === 'AP' || stateCode === 'TS') return 'મંડલ';
+    return 'તહસીલ';
+  }
+  return EDITIONS[stateCode]?.subDistrictLabel || 'Mandal';
 }

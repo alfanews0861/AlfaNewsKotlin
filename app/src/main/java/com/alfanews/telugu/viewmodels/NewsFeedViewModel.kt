@@ -46,7 +46,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
             prefs.districtChanges.collectLatest { district ->
                 if (district != _userDistrict.value) {
                     _userDistrict.value = district
-                    loadNews(Language.TELUGU, null)
+                    loadNews(prefs.language, null)
                 }
             }
         }
@@ -87,21 +87,25 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                 val now = System.currentTimeMillis()
                 val gson = Gson()
                 
-                // 1. Check Cache
+                // 1. Check Cache (non-empty 30 min, empty 10 min cooldown to avoid repeated Firestore queries)
                 val cacheKey = district ?: "ALL"
                 val cachedJson = prefs.getLocalAdsCache(cacheKey)
                 val cacheTime = prefs.getLocalAdsTimestamp(cacheKey)
-                val isCacheValid = (now - cacheTime) < (30L * 60L * 1000L) // 30 minutes
-                
-                // ✅ Cache valid + non-empty అయితే మాత్రమే use చేయి
-                // Empty list cache చేసినా Firestore నుండి refetch చేస్తాం
-                val cachedList: List<com.alfanews.telugu.models.LocalAd>? = if (isCacheValid && cachedJson != null && cachedJson != "[]") {
-                    try {
-                        val type = object : TypeToken<List<com.alfanews.telugu.models.LocalAd>>() {}.type
-                        val parsed = gson.fromJson<List<com.alfanews.telugu.models.LocalAd>>(cachedJson, type)
-                        if (parsed.isNullOrEmpty()) null else parsed // empty cache = refetch
-                    } catch (e: Exception) { null }
-                } else null
+                val cacheAgeMs = now - cacheTime
+                val isEmptyCached = (cachedJson == "[]") && cacheAgeMs < (10L * 60L * 1000L)
+                val isCacheValid = cacheAgeMs < (30L * 60L * 1000L)
+
+                val cachedList: List<com.alfanews.telugu.models.LocalAd>? = when {
+                    isEmptyCached -> emptyList()
+                    isCacheValid && cachedJson != null && cachedJson != "[]" -> {
+                        try {
+                            val type = object : TypeToken<List<com.alfanews.telugu.models.LocalAd>>() {}.type
+                            val parsed = gson.fromJson<List<com.alfanews.telugu.models.LocalAd>>(cachedJson, type)
+                            if (parsed.isNullOrEmpty()) null else parsed
+                        } catch (e: Exception) { null }
+                    }
+                    else -> null
+                }
                 
                 val allAds = if (cachedList != null) {
                     Log.d("NewsFeedVM", "Loading local ads from cache for $cacheKey (${cachedList.size} ads)")
@@ -110,15 +114,13 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                     Log.d("NewsFeedVM", "Fetching local ads from Firestore for $cacheKey")
                     val snapshot = FirebaseService.db.collection("local_ads")
                         .whereEqualTo("status", com.alfanews.telugu.models.AdStatus.ACTIVE.name)
+                        .limit(25)
                         .get().await()
                     
                     val ads = snapshot.documents.mapNotNull { com.alfanews.telugu.models.LocalAd.fromSnapshot(it) }
                     Log.d("NewsFeedVM", "Firestore returned ${ads.size} active ads")
                     
-                    // Empty అయినా cache చేయి కానీ timestamp set చేయొద్దు — తద్వారా తర్వాత retry చేస్తుంది
-                    if (ads.isNotEmpty()) {
-                        prefs.saveLocalAdsCache(cacheKey, gson.toJson(ads))
-                    }
+                    prefs.saveLocalAdsCache(cacheKey, if (ads.isNotEmpty()) gson.toJson(ads) else "[]")
                     ads
                 }
                 
@@ -194,6 +196,20 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         _shouldScrollToTop.value = true
     }
 
+    private suspend fun fetchPostAcrossCollections(postId: String, primaryCollection: String): NewsPost? {
+        val cols = listOf(primaryCollection, "news", "news_hi", "news_pa", "news_gu", "news_en", "localAds").distinct()
+        for (col in cols) {
+            try {
+                val doc = FirebaseService.db.collection(col).document(postId).get().await()
+                if (doc.exists()) {
+                    val parsed = mapDocumentToNewsPost(doc)
+                    if (parsed != null) return parsed
+                }
+            } catch (_: Exception) {}
+        }
+        return null
+    }
+
     fun navigateToPostId(postId: String) {
         if (postId.isBlank()) return
         _sharedPostId.value = postId
@@ -207,15 +223,12 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         } else {
             viewModelScope.launch {
                 try {
-                    val doc = FirebaseService.db.collection(resolveActiveCollection()).document(postId).get().await()
-                    if (doc.exists()) {
-                        val post = mapDocumentToNewsPost(doc)
-                        if (post != null) {
-                            pinnedPost = post
-                            _news.value = (listOf(post) + _news.value.filter { it.id != postId })
-                            _sharedPostId.value = postId
-                            _shouldScrollToTop.value = true
-                        }
+                    val post = fetchPostAcrossCollections(postId, resolveActiveCollection())
+                    if (post != null) {
+                        pinnedPost = post
+                        _news.value = (listOf(post) + _news.value.filter { it.id != postId })
+                        _sharedPostId.value = postId
+                        _shouldScrollToTop.value = true
                     }
                 } catch (e: Exception) {
                     Log.e("NewsFeedVM", "navigateToPostId error: ${e.message}")
@@ -236,6 +249,8 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
     private var currentFetchJob: kotlinx.coroutines.Job? = null
     private var lastRefreshTimeLong: Long = 0
     private var consecutiveEmptyLoads = 0
+    private var lastLoadedCollection: String? = null
+    private var lastLoadedStateCode: com.alfanews.telugu.utils.StateCode? = null
 
     // 🚀 IN-MEMORY CACHES TO SAVE FIRESTORE READS
     private var cachedGreetingPost: NewsPost? = null
@@ -367,18 +382,42 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         currentFetchJob?.cancel()
         lastFetchStartTime = now
 
+        val activeStateCodeForFeed = prefs.getEffectiveStateCode()
         val rawDistrict = prefs.selectedDistrict ?: currentUser?.district ?: prefs.detectedDistrict
-        val district = if (rawDistrict != null && Constants.isSpecificDistrict(rawDistrict)) {
-            rawDistrict
+        val districtMatchesActiveState = rawDistrict != null &&
+            Constants.isSpecificDistrict(rawDistrict) &&
+            (com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, rawDistrict) == activeStateCodeForFeed)
+        val district = if (districtMatchesActiveState) {
+            rawDistrict!!
         } else {
-            val validFallback = currentUser?.district?.takeIf { Constants.isSpecificDistrict(it) }
-                ?: prefs.detectedDistrict?.takeIf { Constants.isSpecificDistrict(it) }
-                ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
+            val stateDefaultDist = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCodeForFeed]?.districts?.firstOrNull()
+            val validFallback = currentUser?.district?.takeIf {
+                Constants.isSpecificDistrict(it) &&
+                    com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, it) == activeStateCodeForFeed
+            } ?: prefs.detectedDistrict?.takeIf {
+                Constants.isSpecificDistrict(it) &&
+                    com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, it) == activeStateCodeForFeed
+            } ?: stateDefaultDist ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
             prefs.selectedDistrict = validFallback
             validFallback
         }
         _userDistrict.value = district
-        val userState = Constants.mapDistrictToState(district)
+        val userState = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCodeForFeed]?.nameEn
+            ?: Constants.mapDistrictToState(district)
+
+        val targetCollectionForFeed = com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(
+            activeStateCodeForFeed,
+            currentLanguage
+        )
+        val editionChanged = (lastLoadedCollection != null && lastLoadedCollection != targetCollectionForFeed) ||
+            (lastLoadedStateCode != null && lastLoadedStateCode != activeStateCodeForFeed)
+        if (editionChanged) {
+            _news.value = emptyList()
+            cachedGreetingPost = null
+            cachedActiveSurvey = null
+        }
+        lastLoadedCollection = targetCollectionForFeed
+        lastLoadedStateCode = activeStateCodeForFeed
 
         val preferredCats = try {
             AnalyticsService.getExpandedPreferredCategoriesForQuery(10)
@@ -422,10 +461,9 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
 
                 val initialTargetDeferred = async(Dispatchers.IO) {
                     if (!initialPostId.isNullOrBlank()) {
-                        try {
-                            val doc = newsRef.document(initialPostId).get().await()
-                            if (doc.exists()) mapDocumentToNewsPost(doc) else null
-                        } catch (_: Exception) { null }
+                        fetchPostAcrossCollections(initialPostId, collectionName)?.also {
+                            pinnedPost = it
+                        }
                     } else null
                 }
 
@@ -462,7 +500,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                         val edgeGreeting = edgeFeed.greeting?.takeIf {
                             initialPostId == null && prefs.getPostViewCount(it.id) < 2
                         }
-                        val edgeSurvey = surveyDeferred.await()
+                        val edgeSurvey = kotlinx.coroutines.withTimeoutOrNull(400L) { surveyDeferred.await() }
 
                         val edgeBlended = withContext(Dispatchers.Default) {
                             val fastCandidates = edgeFilteredMain.filter {
@@ -685,45 +723,40 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                 val filteredDistrict = districtPosts.filter { isPostAllowedForHomeFeed(it, district, userState) }
                 val filteredPref = prefPosts.filter { isPostAllowedForHomeFeed(it, district, userState) }
 
-                if (filteredMain.isNotEmpty() || filteredDistrict.isNotEmpty() || filteredPref.isNotEmpty()) {
-                    val blended = withContext(Dispatchers.Default) {
-                        rankAndBlendPosts(
-                            pref = filteredPref,
-                            main = filteredMain,
-                            local = filteredDistrict,
-                            isFirstPage = true,
-                            userDistrict = district,
-                            userState = userState,
-                            activeSurvey = initialSurvey,
-                            fastPathAnchors = fastPathAnchors
-                        )
-                    }
+                    if (filteredMain.isNotEmpty() || filteredDistrict.isNotEmpty() || filteredPref.isNotEmpty()) {
+                        val blended = withContext(Dispatchers.Default) {
+                            rankAndBlendPosts(
+                                pref = filteredPref,
+                                main = filteredMain,
+                                local = filteredDistrict,
+                                isFirstPage = true,
+                                userDistrict = district,
+                                userState = userState,
+                                activeSurvey = initialSurvey,
+                                fastPathAnchors = fastPathAnchors
+                            )
+                        }
 
-                    val pin = pinnedPost ?: initialTargetPost
-                    val finalPosts = (listOfNotNull(pin, initialGreeting) + blended).distinctBy { it.id }
+                        val pin = pinnedPost ?: initialTargetPost
+                        val finalPosts = (listOfNotNull(pin, initialGreeting) + blended).distinctBy { it.id }
 
-                    // 🛡️ PRESERVE OLDER NEWS ON BACKGROUND REFRESH:
-                    // If this is a background/resume refresh (not an explicit user pull-to-refresh or district change),
-                    // preserve existing older news so reading position doesn't glitch or truncate!
-                    if (_news.value.isNotEmpty() && !isExplicitScrollToTop) {
-                        val currentNews = _news.value
-                        val olderRemaining = currentNews.filter { cur -> finalPosts.none { it.id == cur.id } && (cur.id == pin?.id || isPostAllowedForHomeFeed(cur, district, userState)) }
-                        _news.value = (finalPosts + olderRemaining).distinctBy { it.id }
-                    } else {
-                        _news.value = finalPosts
-                    }
-                    // 🚀 PAGINATION GUARD: Ensure swiping never prematurely halts if server still has documents
-                    _hasMore.value = (mainCursor != null || freshPosts.size >= 10 || finalPosts.size >= 10)
-                    lastRefreshTimeLong = System.currentTimeMillis()
-                    _lastRefreshTime.value = lastRefreshTimeLong
+                        if (_news.value.isNotEmpty() && !isExplicitScrollToTop && !editionChanged) {
+                            val currentNews = _news.value
+                            val olderRemaining = currentNews.filter { cur -> finalPosts.none { it.id == cur.id } && (cur.id == pin?.id || isPostAllowedForHomeFeed(cur, district, userState)) }
+                            _news.value = (finalPosts + olderRemaining).distinctBy { it.id }
+                        } else {
+                            _news.value = finalPosts
+                        }
+                        _hasMore.value = (mainCursor != null || freshPosts.size >= 10 || finalPosts.size >= 10)
+                        lastRefreshTimeLong = System.currentTimeMillis()
+                        _lastRefreshTime.value = lastRefreshTimeLong
 
-                    // Scroll to top ONLY on explicit user refresh (pull to refresh or district change) or cold start or when a post is pinned
-                    if ((initialPostId == null && isExplicitScrollToTop) || pin != null) {
-                        _shouldScrollToTop.value = true
+                        if ((initialPostId == null && (isExplicitScrollToTop || editionChanged)) || pin != null) {
+                            _shouldScrollToTop.value = true
+                        }
+                    } else if (_news.value.isNotEmpty()) {
+                        _hasMore.value = true
                     }
-                } else if (_news.value.isNotEmpty()) {
-                    _hasMore.value = true
-                }
             } catch (e: Exception) {
                 Log.e("NewsFeedVM", "loadNews failed: ${e.message}")
                 _isOnline.value = com.alfanews.telugu.utils.NetworkUtils.isOnline(getApplication())
@@ -749,8 +782,9 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
             isFetching = true
             try {
                 val district = _userDistrict.value
-                val userState = Constants.mapDistrictToState(district)
                 val activeStateCode = resolveActiveStateCode(district)
+                val userState = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCode]?.nameEn
+                    ?: Constants.mapDistrictToState(district)
                 val activeCollection = com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(activeStateCode, currentLanguage)
 
                 // 🌐 ZERO-EGRESS EDGE CACHE PAGINATION: Try /api/feed with epoch-ms cursors before touching Firestore
@@ -1219,10 +1253,12 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         requestedLanguage: Language,
         currentUser: User?
     ) {
+        val activeSharedId = _sharedPostId.value ?: pinnedPost?.takeIf { _news.value.firstOrNull()?.id == it.id }?.id
+        val preservedPin = pinnedPost?.takeIf { it.id == activeSharedId }
         val validatedLang = prefs.setEdition(stateCode, district, requestedLanguage)
         _userDistrict.value = district
-        _news.value = emptyList()
-        loadNews(validatedLang, currentUser, forceRefresh = true, isExplicitScrollToTop = true)
+        _news.value = listOfNotNull(preservedPin)
+        loadNews(validatedLang, currentUser, initialPostId = activeSharedId, forceRefresh = true, isExplicitScrollToTop = true)
     }
 
     fun onAppResume(language: Language, currentUser: User?) {
@@ -1252,13 +1288,20 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         lastRefreshTimeLong = now
         _lastRefreshTime.value = now
 
+        val activeStateCodeForDelta = resolveActiveStateCode(prefs.selectedDistrict)
         val rawDistrict = prefs.selectedDistrict ?: currentUser?.district ?: prefs.detectedDistrict
-        val district = if (rawDistrict != null && Constants.isSpecificDistrict(rawDistrict)) {
+        val district = if (
+            rawDistrict != null &&
+            Constants.isSpecificDistrict(rawDistrict) &&
+            com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, rawDistrict) == activeStateCodeForDelta
+        ) {
             rawDistrict
         } else {
-            "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
+            com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCodeForDelta]?.districts?.firstOrNull()
+                ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
         }
-        val userState = Constants.mapDistrictToState(district)
+        val userState = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCodeForDelta]?.nameEn
+            ?: Constants.mapDistrictToState(district)
 
         viewModelScope.launch {
             try {
@@ -1365,18 +1408,54 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
          return null
      }
 
+     private fun resolveWeatherLocation(place: String?, district: String?): String {
+         if (district == prefs.detectedDistrict && !place.isNullOrBlank()) return place
+         if (!district.isNullOrBlank()) return district
+         val stateCode = resolveActiveStateCode(null)
+         return com.alfanews.telugu.utils.EditionRegistry.EDITIONS[stateCode]?.districts?.firstOrNull()
+             ?: com.alfanews.telugu.utils.EditionRegistry.EDITIONS[stateCode]?.nameEn
+             ?: "Lucknow"
+     }
+
+     private fun buildWeatherHeadlineAndContent(
+         location: String,
+         temperatureStr: String,
+         weatherHeadlineTe: String,
+         weatherHeadlineEn: String,
+         weatherContentTe: String,
+         weatherContentEn: String
+     ): Pair<com.alfanews.telugu.models.Headline, com.alfanews.telugu.models.Content> {
+         val headline = com.alfanews.telugu.models.Headline(
+             telugu = "$temperatureStr$location వాతావరణం: $weatherHeadlineTe",
+             english = "$temperatureStr$location Weather: $weatherHeadlineEn",
+             hi = "$temperatureStr$location मौसम: $weatherHeadlineEn",
+             pa = "$temperatureStr$location ਮੌਸਮ: $weatherHeadlineEn",
+             gu = "$temperatureStr$location હવામાન: $weatherHeadlineEn"
+         )
+         val content = com.alfanews.telugu.models.Content(
+             telugu = weatherContentTe,
+             english = weatherContentEn,
+             hi = "$location का वर्तमान मौसम अपडेट ($weatherHeadlineEn): $weatherContentEn",
+             pa = "$location ਦਾ ਮੌਜੂਦਾ ਮੌਸਮ ਅੱਪਡੇਟ ($weatherHeadlineEn): $weatherContentEn",
+             gu = "$location નું હાલનું હવામાન અપડેટ ($weatherHeadlineEn): $weatherContentEn"
+         )
+         return headline to content
+     }
+
      private fun generateInstantWeatherPost(place: String?, district: String?, lat: Double? = null, lon: Double? = null): NewsPost {
-         val location = if (district == prefs.detectedDistrict) (place ?: district ?: "హైదరాబాద్") else (district ?: "హైదరాబాద్")
+         val location = resolveWeatherLocation(place, district)
          val weatherData = WeatherService.getCachedWeather(location, lat, lon)
 
          var temperatureStr = ""
          var weatherHeadlineTe = "వాతావరణ తాజా సమాచారం"
+         var weatherHeadlineEn = "Weather Update"
          var weatherContentTe = "నేడు $location లో వాతావరణం ఆహ్లాదకరంగా ఉంటుంది. మీ రోజువారీ పనులకు ఇది అనుకూల సమయం."
          var weatherContentEn = "Current weather update for $location."
          if (weatherData != null) {
              val rounded = kotlin.math.round(weatherData.temp).toInt()
              temperatureStr = "${rounded}°C "
              weatherHeadlineTe = WeatherService.getWeatherDescription(weatherData.code, com.alfanews.telugu.models.Language.TELUGU)
+             weatherHeadlineEn = WeatherService.getWeatherDescription(weatherData.code, com.alfanews.telugu.models.Language.ENGLISH)
              weatherContentTe = WeatherService.getConversationalDescription(
                  code = weatherData.code,
                  temp = weatherData.temp,
@@ -1396,13 +1475,13 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                  language = com.alfanews.telugu.models.Language.ENGLISH
              )
          }
+         val (headline, content) = buildWeatherHeadlineAndContent(
+             location, temperatureStr, weatherHeadlineTe, weatherHeadlineEn, weatherContentTe, weatherContentEn
+         )
          return NewsPost(
              id = "weather_${System.currentTimeMillis() / (1000 * 60 * 5)}",
-             headline = com.alfanews.telugu.models.Headline(
-                 telugu = "$temperatureStr$location వాతావరణం: $weatherHeadlineTe", 
-                 english = "$temperatureStr$location Weather"
-             ),
-             content = com.alfanews.telugu.models.Content(telugu = weatherContentTe, english = weatherContentEn),
+             headline = headline,
+             content = content,
              location = location, type = "weather", timestamp = System.currentTimeMillis(), latitude = lat, longitude = lon
          )
      }
@@ -1415,7 +1494,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
      private fun updateWeatherInBackground(place: String?, district: String?, lat: Double?, lon: Double?) {
          viewModelScope.launch(Dispatchers.IO) {
              try {
-                 val location = if (district == prefs.detectedDistrict) (place ?: district ?: "హైదరాబాద్") else (district ?: "హైదరాబాద్")
+                 val location = resolveWeatherLocation(place, district)
                  val weatherData = kotlinx.coroutines.withTimeoutOrNull(6000L) {
                      WeatherService.fetchWeather(location, lat, lon)
                  } ?: return@launch
@@ -1423,6 +1502,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                  val rounded = kotlin.math.round(weatherData.temp).toInt()
                  val temperatureStr = "${rounded}°C "
                  val weatherHeadlineTe = WeatherService.getWeatherDescription(weatherData.code, com.alfanews.telugu.models.Language.TELUGU)
+                 val weatherHeadlineEn = WeatherService.getWeatherDescription(weatherData.code, com.alfanews.telugu.models.Language.ENGLISH)
                  val weatherContentTe = WeatherService.getConversationalDescription(
                      code = weatherData.code,
                      temp = weatherData.temp,
@@ -1441,17 +1521,17 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                      windSpeed = weatherData.wind,
                      language = com.alfanews.telugu.models.Language.ENGLISH
                  )
+                 val (headline, content) = buildWeatherHeadlineAndContent(
+                     location, temperatureStr, weatherHeadlineTe, weatherHeadlineEn, weatherContentTe, weatherContentEn
+                 )
 
                  withContext(Dispatchers.Main) {
                      val current = _news.value
                      val weatherIdx = current.indexOfFirst { it.type == "weather" }
                      if (weatherIdx >= 0) {
                          val updated = current[weatherIdx].copy(
-                             headline = com.alfanews.telugu.models.Headline(
-                                 telugu = "$temperatureStr$location వాతావరణం: $weatherHeadlineTe",
-                                 english = "$temperatureStr$location Weather"
-                             ),
-                             content = com.alfanews.telugu.models.Content(telugu = weatherContentTe, english = weatherContentEn)
+                             headline = headline,
+                             content = content
                          )
                          val mutable = current.toMutableList()
                          mutable[weatherIdx] = updated

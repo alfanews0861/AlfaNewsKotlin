@@ -40,6 +40,20 @@ export const CATEGORY_SLUG_MAP: Record<string, string> = {
   'world': 'అంతర్జాతీయం',
   'special': 'స్పెషల్ స్టోరీస్',
   'special-stories': 'స్పెషల్ స్టోరీస్',
+  'up': 'UP',
+  'uttar-pradesh': 'UP',
+  'pb': 'PB',
+  'punjab': 'PB',
+  'uk': 'UK',
+  'uttarakhand': 'UK',
+  'ga': 'GA',
+  'goa': 'GA',
+  'mn': 'MN',
+  'manipur': 'MN',
+  'hp': 'HP',
+  'himachal-pradesh': 'HP',
+  'gj': 'GJ',
+  'gujarat': 'GJ',
 };
 
 // Reverse map for clean English URL slugs
@@ -60,6 +74,13 @@ export const TELUGU_TO_SLUG_MAP: Record<string, string> = {
   'జాతీయం': 'national',
   'అంతర్జాతీయం': 'international',
   'స్పెషల్ స్టోరీస్': 'special',
+  'UP': 'uttar-pradesh',
+  'PB': 'punjab',
+  'UK': 'uttarakhand',
+  'GA': 'goa',
+  'MN': 'manipur',
+  'HP': 'himachal-pradesh',
+  'GJ': 'gujarat',
 };
 
 export const POLICY_ROUTES = [
@@ -100,13 +121,20 @@ export function createNewsSlug(headline?: string): string {
  * Generates the full SEO-optimized URL path for a news article with title slug.
  * Format: /news/<article-title-slug>--<postId>
  */
-export function getNewsUrl(post: { id: string; headline?: { telugu?: string; english?: string } | string }): string {
+export function getNewsUrl(post: { id: string; headline?: { telugu?: string; english?: string; hi?: string; pa?: string; gu?: string; local?: string } | string }): string {
   if (!post || !post.id) return '/';
   let title = '';
   if (typeof post.headline === 'string') {
     title = post.headline;
   } else if (post.headline && typeof post.headline === 'object') {
-    title = post.headline.telugu || post.headline.english || '';
+    title =
+      post.headline.telugu ||
+      post.headline.hi ||
+      post.headline.pa ||
+      post.headline.gu ||
+      post.headline.local ||
+      post.headline.english ||
+      '';
   }
   const slug = createNewsSlug(title);
   return `/news/${encodeURIComponent(slug)}--${post.id}`;

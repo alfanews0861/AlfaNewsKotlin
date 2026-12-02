@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { NewsPost, User } from '../../types';
+import { NewsPost, User, UserRole, Language } from '../../types';
 import { db } from '../../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import PortalHeader from './PortalHeader';
@@ -13,13 +13,15 @@ import PortalAdBanner from './PortalAdBanner';
 import PortalFooter from './PortalFooter';
 import Classifieds from '../Classifieds';
 import { Search, Loader2, MapPin, ArrowLeft, Hash } from 'lucide-react';
-import { formatRelativeTimeTelugu, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
 import {
   filterPostsByCategory,
   AP_DISTRICTS,
   TS_DISTRICTS,
   ALL_DISTRICTS,
   isDistrictMatch,
+  isPostAllowedForState,
+  detectPostStateCode,
 } from '../../utils/newsFilter';
 import {
   EDITIONS,
@@ -30,8 +32,15 @@ import {
   getLocalizedText,
   getHeadlineFontClass,
   getBodyFontClass,
+  getDistrictDisplayName,
   getStateFirestoreAliases,
+  getStoredStateCode,
+  isRegionSetupDone,
+  validateLanguageForState,
+  LANGUAGE_LABELS,
+  type LanguageCode,
 } from '../../data/editions';
+import { t } from '../../utils/translations';
 import { updatePageSeo, updateHomeSeo, updateCategorySeo, updateDistrictSeo } from '../../utils/seoManager';
 import { useAppRoute, navigateTo, getCategorySlug, getNewsUrl } from '../../utils/router';
 import { fetchCachedPortalFeed } from '../../services/feedCacheService';
@@ -39,17 +48,17 @@ import { fetchCachedPortalFeed } from '../../services/feedCacheService';
 const { collection, query, where, orderBy, limit, getDocs, Timestamp, doc, getDoc, startAfter } = _firestore as any;
 
 const CATEGORY_QUERY_MAP: Record<string, string[]> = {
-  'రాజకీయం': ['Politics', 'రాజకీయం'],
-  'రాజకీయాలు': ['Politics', 'రాజకీయం'],
-  'సినిమా': ['Cinema', 'సినిమా', 'వినోదం'],
-  'వినోదం': ['Cinema', 'సినిమా', 'వినోదం'],
-  'క్రీడలు': ['Sports', 'క్రీడలు'],
-  'స్పోర్ట్స్': ['Sports', 'క్రీడలు'],
-  'క్రైమ్': ['Crime', 'క్రైమ్'],
-  'వ్యాపారం': ['Business', 'వ్యాపారం'],
-  'బిజినెస్': ['Business', 'వ్యాపారం'],
-  'జాతీయం': ['National', 'జాతీయం'],
-  'అంతర్జాతీయం': ['International', 'అంతర్జాతీయం'],
+  'రాజకీయం': ['Politics', 'రాజకీయం', 'राजनीति'],
+  'రాజకీయాలు': ['Politics', 'రాజకీయం', 'राजनीति'],
+  'సినిమా': ['Cinema', 'సినిమా', 'వినోదం', 'मनोरंजन', 'Entertainment'],
+  'వినోదం': ['Cinema', 'సినిమా', 'వినోదం', 'मनोरंजन', 'Entertainment'],
+  'క్రీడలు': ['Sports', 'క్రీడలు', 'खेल', 'ਖੇਡਾਂ'],
+  'స్పోర్ట్స్': ['Sports', 'క్రీడలు', 'खेल', 'ਖੇਡਾਂ'],
+  'క్రైమ్': ['Crime', 'క్రైమ్', 'अपराध'],
+  'వ్యాపారం': ['Business', 'వ్యాపారం', 'व्यापार'],
+  'బిజినెస్': ['Business', 'వ్యాపారం', 'व्यापार'],
+  'జాతీయం': ['National', 'జాతీయం', 'राष्ट्रीय'],
+  'అంతర్జాతీయం': ['International', 'అంతర్జాతీయం', 'अंतर्राष्ट्रीय'],
   'టెక్నాలజీ': ['Technology', 'టెక్నాలజీ'],
   'వ్యవసాయం': ['Agriculture', 'వ్యవసాయం'],
   'ఆరోగ్యం': ['Health', 'ఆరోగ్యం'],
@@ -59,6 +68,9 @@ const CATEGORY_QUERY_MAP: Record<string, string[]> = {
 
 interface PortalHomeProps {
   currentUser: User | null;
+  language?: Language;
+  editionVersion?: number;
+  onOpenRegionSetup?: () => void;
   onLoginClick: () => void;
   onAdminClick: () => void;
   onOpenClassifieds: () => void;
@@ -68,6 +80,9 @@ interface PortalHomeProps {
 
 export const PortalHome: React.FC<PortalHomeProps> = ({
   currentUser,
+  language = Language.TELUGU,
+  editionVersion = 0,
+  onOpenRegionSetup,
   onLoginClick,
   onAdminClick,
   onOpenClassifieds,
@@ -82,8 +97,34 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const [selectedPost, setSelectedPost] = useState<NewsPost | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const [districtTab, setDistrictTab] = useState<StateCode>('AP');
-  const [activeEditionState, setActiveEditionState] = useState<StateCode>('AP');
+  const [districtTab, setDistrictTab] = useState<StateCode>(() => getStoredStateCode());
+  const [activeEditionState, setActiveEditionState] = useState<StateCode>(() => getStoredStateCode());
+
+  const isMultiStateStaff =
+    currentUser?.role === UserRole.ADMIN ||
+    ['EDITOR', 'NEWS_DESK'].includes(String(currentUser?.role || '').toUpperCase());
+  const isRegionLocked = !isMultiStateStaff && isRegionSetupDone();
+
+  useEffect(() => {
+    if (editionVersion > 0) {
+      const nextState = getStoredStateCode();
+      setActiveEditionState(nextState);
+      setDistrictTab(nextState);
+      const isViewingSharedArticle =
+        typeof window !== 'undefined' &&
+        (window.location.pathname.startsWith('/news/') ||
+          new URLSearchParams(window.location.search).has('id') ||
+          new URLSearchParams(window.location.search).has('postId'));
+      if (!isViewingSharedArticle) {
+        setAllPosts([]);
+        setSelectedPost(null);
+        setSelectedCategory('all');
+        if (typeof window !== 'undefined' && window.location.pathname !== '/' && window.location.pathname !== '/classifieds') {
+          navigateTo('/');
+        }
+      }
+    }
+  }, [editionVersion]);
 
   const [hasMoreCategory, setHasMoreCategory] = useState<boolean>(true);
   const [loadingMoreCategory, setLoadingMoreCategory] = useState<boolean>(false);
@@ -125,11 +166,12 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
         // Resolve active collection for current edition state (AP/TS -> 'news', expansion states -> 'news_hi'/'news_pa'/'news_gu'/'news_en')
         const activeEdition = EDITIONS[activeEditionState] || EDITIONS.AP;
-        const activeCollection = getCollectionForEdition(activeEditionState, activeEdition.primaryLanguage);
+        const effectiveLang = validateLanguageForState(activeEditionState, language);
+        const activeCollection = getCollectionForEdition(activeEditionState, effectiveLang);
 
         // 🛡️ Web Session Cache (3-minute TTL): Per-edition cache prevents bots and rapid back navigation from re-querying Firestore
-        const CACHE_KEY = `portal_home_posts_v6_${activeEditionState}`;
-        const CACHE_TIME_KEY = `portal_home_posts_time_v6_${activeEditionState}`;
+        const CACHE_KEY = `portal_home_posts_v7_${activeEditionState}_${effectiveLang}`;
+        const CACHE_TIME_KEY = `portal_home_posts_time_v7_${activeEditionState}_${effectiveLang}`;
         const CACHE_TTL = 3 * 60 * 1000; // 3 minutes fresh cache
 
         try {
@@ -167,69 +209,76 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         if (!isMounted) return;
 
         if (cachedPortal && cachedPortal.posts.length > 0) {
-          const portalPosts = cachedPortal.posts;
-          setAllPosts(portalPosts);
-          setLoading(false);
-          try {
-            sessionStorage.setItem(CACHE_KEY, JSON.stringify(portalPosts));
-            sessionStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
-          } catch (_) {}
+          const portalPosts = cachedPortal.posts.filter((p) =>
+            isPostAllowedForState(p, activeEditionState)
+          );
+          if (portalPosts.length > 0) {
+            setAllPosts(portalPosts);
+            setLoading(false);
+            try {
+              sessionStorage.setItem(CACHE_KEY, JSON.stringify(portalPosts));
+              sessionStorage.setItem(CACHE_TIME_KEY, String(Date.now()));
+            } catch (_) {}
 
-          if (targetId) {
-            const matched = portalPosts.find((p) => p.id === targetId);
-            if (matched) {
-              setSelectedPost(matched);
-              const targetUrl = getNewsUrl(matched);
-              if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${targetId}`)) {
-                window.history.replaceState(null, '', targetUrl);
-              }
-            } else {
-              const urlCol = typeof window !== 'undefined'
-                ? new URLSearchParams(window.location.search).get('col')
-                : null;
-              const lookupOrder = Array.from(new Set([
-                ...(urlCol && ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'].includes(urlCol) ? [urlCol] : []),
-                activeCollection,
-                'news',
-                'news_hi',
-                'news_pa',
-                'news_gu',
-                'news_en',
-              ]));
-              (async () => {
-                for (const colName of lookupOrder) {
-                  try {
-                    const directDoc: any = await getDoc(doc(db, colName, targetId));
-                    if (directDoc.exists() && isMounted) {
-                      const fetched = {
-                        id: directDoc.id,
-                        ...directDoc.data(),
-                        timestamp: getTs(directDoc.data()),
-                      } as NewsPost;
-                      setSelectedPost(fetched);
-                      setAllPosts((prev) => [fetched, ...prev.filter(p => p.id !== fetched.id)]);
-                      const targetUrl = getNewsUrl(fetched);
-                      if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${targetId}`)) {
-                        window.history.replaceState(null, '', targetUrl);
-                      }
-                      break;
-                    }
-                  } catch (_) {}
+            if (targetId) {
+              const matched = portalPosts.find((p) => p.id === targetId);
+              if (matched) {
+                setSelectedPost(matched);
+                const targetUrl = getNewsUrl(matched);
+                if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${targetId}`)) {
+                  window.history.replaceState(null, '', targetUrl);
                 }
-              })();
+              } else {
+                const urlCol = typeof window !== 'undefined'
+                  ? new URLSearchParams(window.location.search).get('col')
+                  : null;
+                const lookupOrder = Array.from(new Set([
+                  ...(urlCol && ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'].includes(urlCol) ? [urlCol] : []),
+                  activeCollection,
+                  'news',
+                  'news_hi',
+                  'news_pa',
+                  'news_gu',
+                  'news_en',
+                ]));
+                (async () => {
+                  for (const colName of lookupOrder) {
+                    try {
+                      const directDoc: any = await getDoc(doc(db, colName, targetId));
+                      if (directDoc.exists() && isMounted) {
+                        const fetched = {
+                          id: directDoc.id,
+                          ...directDoc.data(),
+                          timestamp: getTs(directDoc.data()),
+                        } as NewsPost;
+                        setSelectedPost(fetched);
+                        setAllPosts((prev) => [fetched, ...prev.filter(p => p.id !== fetched.id)]);
+                        const targetUrl = getNewsUrl(fetched);
+                        if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${targetId}`)) {
+                          window.history.replaceState(null, '', targetUrl);
+                        }
+                        break;
+                      }
+                    } catch (_) {}
+                  }
+                })();
+              }
             }
+            return;
           }
-          return;
         }
 
         // ⚡ SERVER FAST PATH FALLBACK (<300ms): Fetch top 20 latest approved news and render IMMEDIATELY
-        const genSnap = await getDocs(
+        let genSnap = await getDocs(
           isExpansionEdition
             ? query(newsRef, where('approved', '==', true), where('stateCode', '==', activeEditionState), orderBy('timestamp', 'desc'), limit(20))
             : query(newsRef, where('approved', '==', true), orderBy('timestamp', 'desc'), limit(20))
         ).catch(async () =>
           getDocs(query(newsRef, where('approved', '==', true), orderBy('timestamp', 'desc'), limit(20)))
         );
+        if (isExpansionEdition && (!genSnap || genSnap.empty)) {
+          genSnap = await getDocs(query(newsRef, where('approved', '==', true), orderBy('timestamp', 'desc'), limit(20))).catch(() => genSnap);
+        }
 
         if (!isMounted) return;
 
@@ -239,17 +288,22 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         if (genSnap && !genSnap.empty) {
           genSnap.docs.forEach((d: any) => {
             if (!seenIds.has(d.id)) {
-              seenIds.add(d.id);
-              combinedDocs.push({
+              const postObj = {
                 id: d.id,
                 ...d.data(),
                 timestamp: getTs(d.data()),
-              } as NewsPost);
+              } as NewsPost;
+              if (isPostAllowedForState(postObj, activeEditionState)) {
+                seenIds.add(d.id);
+                combinedDocs.push(postObj);
+              }
             }
           });
-          setAllPosts([...combinedDocs]);
-          // ⚡ Dismiss loading spinner immediately in <300ms!
-          setLoading(false);
+          if (combinedDocs.length > 0) {
+            setAllPosts([...combinedDocs]);
+            // ⚡ Dismiss loading spinner immediately in <300ms when active-edition posts are ready!
+            setLoading(false);
+          }
         }
 
         // Check if targetId was requested
@@ -304,30 +358,35 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           const blendQueries = isExpansionEdition
             ? [
                 getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Politics'), orderBy('timestamp', 'desc'), limit(10))),
+                getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Cinema'), orderBy('timestamp', 'desc'), limit(10))),
                 getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Sports'), orderBy('timestamp', 'desc'), limit(10))),
+                getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'National'), orderBy('timestamp', 'desc'), limit(10))),
                 getDocs(query(newsRef, where('approved', '==', true), where('state', 'in', getStateFirestoreAliases(activeEditionState).slice(0, 10)), orderBy('timestamp', 'desc'), limit(15))),
               ]
             : [
                 getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Politics'), orderBy('timestamp', 'desc'), limit(10))),
                 getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Cinema'), orderBy('timestamp', 'desc'), limit(10))),
                 getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'Sports'), orderBy('timestamp', 'desc'), limit(10))),
-                getDocs(query(newsRef, where('state', 'in', ['AP', 'Andhra Pradesh', 'Andhra']), orderBy('timestamp', 'desc'), limit(10))),
-                getDocs(query(newsRef, where('state', 'in', ['TS', 'Telangana', 'TG']), orderBy('timestamp', 'desc'), limit(10))),
+                getDocs(query(newsRef, where('approved', '==', true), where('categories', 'array-contains', 'National'), orderBy('timestamp', 'desc'), limit(10))),
+                getDocs(query(newsRef, where('approved', '==', true), where('state', 'in', getStateFirestoreAliases(activeEditionState).slice(0, 10)), orderBy('timestamp', 'desc'), limit(15))),
               ];
-          Promise.allSettled(blendQueries).then((results) => {
+          const blendPromise = Promise.allSettled(blendQueries).then((results) => {
             if (!isMounted) return;
             let added = false;
             results.forEach((res) => {
               if (res.status === 'fulfilled' && res.value && !res.value.empty) {
                 res.value.docs.forEach((d: any) => {
                   if (!seenIds.has(d.id)) {
-                    seenIds.add(d.id);
-                    combinedDocs.push({
+                    const postObj = {
                       id: d.id,
                       ...d.data(),
                       timestamp: getTs(d.data()),
-                    } as NewsPost);
-                    added = true;
+                    } as NewsPost;
+                    if (isPostAllowedForState(postObj, activeEditionState)) {
+                      seenIds.add(d.id);
+                      combinedDocs.push(postObj);
+                      added = true;
+                    }
                   }
                 });
               }
@@ -342,6 +401,10 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               sessionStorage.setItem(CACHE_TIME_KEY, Date.now().toString());
             } catch (_) {}
           }).catch(() => {});
+
+          if (combinedDocs.length === 0) {
+            await blendPromise;
+          }
         }
       } catch (err) {
         console.error('Failed to load portal news:', err);
@@ -354,7 +417,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [initialPostId, activeEditionState]);
+  }, [initialPostId, activeEditionState, language, editionVersion]);
 
   // 2. React to URL route changes (Back/Forward, direct URL entry, pushState)
   useEffect(() => {
@@ -375,33 +438,29 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           window.history.replaceState(null, '', targetUrl);
         }
       } else {
-        // Direct fetch from Firestore for deep link / refresh resilience
-        getDoc(doc(db, 'news', postId)).then((snap: any) => {
-          if (snap.exists()) {
-            const fetched = { id: snap.id, ...snap.data(), timestamp: getTs(snap.data()) } as NewsPost;
-            setAllPosts((prev) => [fetched, ...prev.filter((p) => p.id !== fetched.id)]);
-            setSelectedPost(fetched);
-            const targetUrl = getNewsUrl(fetched);
-            if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${postId}`)) {
-              window.history.replaceState(null, '', targetUrl);
-            }
-          } else {
-            // Check localAds
-            getDoc(doc(db, 'localAds', postId)).then((adSnap: any) => {
-              if (adSnap.exists()) {
-                const fetched = { id: adSnap.id, ...adSnap.data(), timestamp: getTs(adSnap.data()) } as NewsPost;
+        // Direct fetch across all 5 language collections + localAds for deep link resilience
+        const activeColForDeepLink = getCollectionForEdition(
+          activeEditionState,
+          validateLanguageForState(activeEditionState, language)
+        );
+        const lookupCols = Array.from(new Set([activeColForDeepLink, 'news', 'news_hi', 'news_pa', 'news_gu', 'news_en', 'localAds']));
+        (async () => {
+          for (const colName of lookupCols) {
+            try {
+              const snap = await getDoc(doc(db, colName, postId));
+              if (snap.exists()) {
+                const fetched = { id: snap.id, ...snap.data(), timestamp: getTs(snap.data()) } as NewsPost;
                 setAllPosts((prev) => [fetched, ...prev.filter((p) => p.id !== fetched.id)]);
                 setSelectedPost(fetched);
                 const targetUrl = getNewsUrl(fetched);
                 if (typeof window !== 'undefined' && window.location.pathname !== targetUrl && !window.location.pathname.endsWith(`--${postId}`)) {
                   window.history.replaceState(null, '', targetUrl);
                 }
+                break;
               }
-            }).catch(() => {});
+            } catch (_) {}
           }
-        }).catch((err: any) => {
-          console.warn('Error fetching deep-linked post:', err);
-        });
+        })();
       }
     } else if (currentRoute.type === 'topic') {
       if (selectedPost) setSelectedPost(null);
@@ -498,7 +557,11 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         setCategoryLoading(true);
         const inferredCatState = resolveStateCode(selectedCategory) || activeEditionState;
         const editionCfg = EDITIONS[inferredCatState] || EDITIONS.AP;
-        const targetCollection = getCollectionForEdition(inferredCatState, editionCfg.primaryLanguage);
+        const effectiveCatLang = validateLanguageForState(
+          inferredCatState,
+          (String(language || editionCfg.primaryLanguage).toLowerCase() as LanguageCode)
+        );
+        const targetCollection = getCollectionForEdition(inferredCatState, effectiveCatLang);
         const newsRef = collection(db, targetCollection);
         let q: any = null;
 
@@ -513,7 +576,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
         // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Serve category/state/district slices from CDN first!
         const edgeRes = await fetchCachedPortalFeed({
-          col: isAp || isTs ? 'news' : isExpansionState ? getCollectionForEdition(resolveStateCode(selectedCategory) || activeEditionState, EDITIONS[resolveStateCode(selectedCategory) || activeEditionState].primaryLanguage) : isDistGroup ? getCollectionForEdition(districtTab, EDITIONS[districtTab].primaryLanguage) : targetCollection,
+          col: isAp || isTs ? 'news' : isExpansionState ? getCollectionForEdition(resolveStateCode(selectedCategory) || activeEditionState, effectiveCatLang) : isDistGroup ? getCollectionForEdition(districtTab, effectiveCatLang) : targetCollection,
           state: isAp ? 'AP' : isTs ? 'TS' : isDistGroup ? districtTab : isExpansionState ? (resolveStateCode(selectedCategory) || activeEditionState) : inferredCatState,
           district: matchedDist || null,
           categories: !isAp && !isTs && !isExpansionState && !matchedDist && !isDistGroup && catTags?.length ? catTags : null,
@@ -654,10 +717,21 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     };
   }, [selectedCategory, selectedPost, districtTab, mergePosts]);
 
+  // Strict State-Isolated Pool for Homepage, Ticker, Slider, Sidebar & Common Categories
+  // Own state's news + common/universal categories (National, International, Cinema, Sports, etc.); NEVER other states' news.
+  const stateFilteredPosts = useMemo(() => {
+    return allPosts.filter((p) => isPostAllowedForState(p, activeEditionState));
+  }, [allPosts, activeEditionState]);
+
   // 5. Filtered Posts for Category View
   const categoryPosts = useMemo(() => {
-    return filterPostsByCategory(allPosts, selectedCategory);
-  }, [allPosts, selectedCategory]);
+    const explicitStateSelected = resolveStateCode(selectedCategory);
+    const basePool =
+      explicitStateSelected && !isRegionLocked
+        ? allPosts
+        : stateFilteredPosts;
+    return filterPostsByCategory(basePool, selectedCategory);
+  }, [allPosts, stateFilteredPosts, selectedCategory, isRegionLocked]);
 
   // Load More handler for Category View (Pagination through database)
   const handleLoadMoreCategory = useCallback(async () => {
@@ -790,7 +864,10 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     try {
       const oldestPost = allPosts[allPosts.length - 1];
       const oldestTs = oldestPost?.timestamp || Date.now();
-      const activeCol = getCollectionForEdition(activeEditionState, EDITIONS[activeEditionState]?.primaryLanguage);
+      const activeCol = getCollectionForEdition(
+        activeEditionState,
+        validateLanguageForState(activeEditionState, language)
+      );
 
       // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Paginate homepage via CDN before touching Firestore
       const edgeMore = await fetchCachedPortalFeed({
@@ -849,19 +926,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     return null;
   }, [selectedCategory, isDistrictCategory, districtTab]);
 
-  // Main Top Headlines for Homepage Slider (excludes hyper-local mandals, prioritizes state/national/politics/breaking)
+  // Main Top Headlines for Homepage Slider (excludes mandal news & other states' news, prioritizes active state + universal/breaking)
   const mainTopPosts = useMemo(() => {
-    const topPosts = allPosts.filter((p) => {
+    const topPosts = stateFilteredPosts.filter((p) => {
       const pAny = p as any;
       const isMandalNews = Boolean(p.mandal || pAny.assignedMandal);
       if (isMandalNews) return false;
 
       const isBreaking = pAny.isBreaking === true || pAny.isFlash === true;
+      const postState = detectPostStateCode(p);
+      const isActiveState = postState === activeEditionState;
       const isUniversal =
-        p.state === 'AP' ||
-        p.state === 'TS' ||
-        p.state === 'Andhra Pradesh' ||
-        p.state === 'Telangana' ||
+        isActiveState ||
         p.category === 'జాతీయం' ||
         p.category === 'రాజకీయం' ||
         p.category === 'సినిమా' ||
@@ -876,34 +952,82 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       return isBreaking || isUniversal || isSpecial;
     });
 
-    return topPosts.length >= 3 ? topPosts.slice(0, 8) : allPosts.slice(0, 8);
-  }, [allPosts]);
+    return topPosts.length >= 3 ? topPosts.slice(0, 8) : stateFilteredPosts.slice(0, 8);
+  }, [stateFilteredPosts, activeEditionState]);
 
-  // Search filter
+  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
+  const headlineFont = getHeadlineFontClass(langCode);
+  const bodyFont = getBodyFontClass(langCode);
+
+  const displayCategoryLabel = useMemo(() => {
+    const keyMap: Record<string, string> = {
+      'all': 'latest_news',
+      'ఆంధ్రప్రదేశ్': 'andhra_pradesh',
+      'తెలంగాణ': 'telangana',
+      'జిల్లా వార్తలు': 'district_news',
+      'districts_menu': 'district_news',
+      'రాజకీయం': 'politics',
+      'రాజకీయాలు': 'politics',
+      'సినిమా': 'cinema',
+      'వినోదం': 'cinema',
+      'క్రీడలు': 'sports',
+      'స్పోర్ట్స్': 'sports',
+      'క్రైమ్': 'crime',
+      'వ్యాపారం': 'business',
+      'బిజినెస్': 'business',
+      'జాతీయం': 'national',
+      'అంతర్జాతీయం': 'international',
+      'స్పెషల్ స్టోరీస్': 'special_stories',
+      'classifieds': 'classifieds_tab',
+    };
+    if (keyMap[selectedCategory]) return t(langCode, keyMap[selectedCategory]);
+    if (EDITIONS[selectedCategory as StateCode]) return EDITIONS[selectedCategory as StateCode].nativeName;
+    if (ALL_DISTRICTS.includes(selectedCategory)) return getDistrictDisplayName(selectedCategory, langCode);
+    return selectedCategory;
+  }, [selectedCategory, langCode]);
+
+  // Search filter (respects state isolation)
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase().trim();
-    return allPosts.filter((p) => {
-      const hTe = p.headline?.telugu?.toLowerCase() || '';
-      const hEn = p.headline?.english?.toLowerCase() || '';
-      const cTe = p.content?.telugu?.toLowerCase() || '';
+    return stateFilteredPosts.filter((p) => {
+      const hAll = `${p.headline?.telugu || ''} ${p.headline?.hi || ''} ${p.headline?.pa || ''} ${p.headline?.gu || ''} ${p.headline?.local || ''} ${p.headline?.english || ''}`.toLowerCase();
+      const cAll = `${p.content?.telugu || ''} ${p.content?.hi || ''} ${p.content?.pa || ''} ${p.content?.gu || ''} ${p.content?.local || ''} ${p.content?.english || ''}`.toLowerCase();
       const loc = p.location?.toLowerCase() || '';
-      return hTe.includes(q) || hEn.includes(q) || cTe.includes(q) || loc.includes(q);
+      return hAll.includes(q) || cAll.includes(q) || loc.includes(q);
     });
-  }, [allPosts, searchQuery]);
+  }, [stateFilteredPosts, searchQuery]);
 
-  // Section Buckets for Homepage
-  const apPosts = useMemo(() => filterPostsByCategory(allPosts, 'ఆంధ్రప్రదేశ్'), [allPosts]);
-  const tsPosts = useMemo(() => filterPostsByCategory(allPosts, 'తెలంగాణ'), [allPosts]);
-  const politicsPosts = useMemo(() => filterPostsByCategory(allPosts, 'రాజకీయం'), [allPosts]);
-  const cinemaPosts = useMemo(() => filterPostsByCategory(allPosts, 'సినిమా'), [allPosts]);
-  const sportsPosts = useMemo(() => filterPostsByCategory(allPosts, 'క్రీడలు'), [allPosts]);
+  // Section Buckets for Homepage (Active State ONLY + Common Categories)
+  const activeStateSectionTitle = useMemo(() => {
+    if (activeEditionState === 'AP') return t(langCode, 'andhra_pradesh');
+    if (activeEditionState === 'TS') return t(langCode, 'telangana');
+    const ed = EDITIONS[activeEditionState];
+    return `${ed.nativeName} (${ed.name})`;
+  }, [activeEditionState, langCode]);
+  const activeStateCategoryKey = useMemo(() => {
+    if (activeEditionState === 'AP') return 'ఆంధ్రప్రదేశ్';
+    if (activeEditionState === 'TS') return 'తెలంగాణ';
+    return activeEditionState;
+  }, [activeEditionState]);
+  const activeStatePosts = useMemo(
+    () => filterPostsByCategory(stateFilteredPosts, activeStateCategoryKey),
+    [stateFilteredPosts, activeStateCategoryKey]
+  );
+  const nationalPosts = useMemo(() => filterPostsByCategory(stateFilteredPosts, 'జాతీయం'), [stateFilteredPosts]);
+  const politicsPosts = useMemo(() => filterPostsByCategory(stateFilteredPosts, 'రాజకీయం'), [stateFilteredPosts]);
+  const cinemaPosts = useMemo(() => filterPostsByCategory(stateFilteredPosts, 'సినిమా'), [stateFilteredPosts]);
+  const sportsPosts = useMemo(() => filterPostsByCategory(stateFilteredPosts, 'క్రీడలు'), [stateFilteredPosts]);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-gray-900 flex flex-col font-mallanna selection:bg-red-100 selection:text-red-900">
+    <div className={`min-h-screen bg-[#f8fafc] text-gray-900 flex flex-col ${bodyFont} selection:bg-red-100 selection:text-red-900`}>
       {/* 1. PORTAL HEADER */}
       <PortalHeader
         currentUser={currentUser}
+        language={language}
+        activeState={activeEditionState}
+        isRegionLocked={isRegionLocked}
+        onOpenRegionSetup={onOpenRegionSetup}
         onLoginClick={onLoginClick}
         onAdminClick={onAdminClick}
         selectedCategory={selectedCategory}
@@ -914,14 +1038,14 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       />
 
       {/* 2. BREAKING NEWS TICKER */}
-      <BreakingNewsTicker posts={allPosts} onSelectPost={handleSelectPost} />
+      <BreakingNewsTicker posts={stateFilteredPosts} language={langCode} onSelectPost={handleSelectPost} />
 
       {/* 3. MAIN PORTAL CONTAINER */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
         {loading ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-10 h-10 text-red-600 animate-spin" />
-            <p className="font-ramabhadra text-lg text-gray-700">వార్తలు లోడ్ అవుతున్నాయి...</p>
+            <p className={`${headlineFont} text-lg text-gray-700`}>{t(langCode, 'news_preparing')}</p>
           </div>
         ) : selectedPost ? (
           /* ======================================================= */
@@ -931,15 +1055,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             <div className="lg:col-span-8">
               <ArticleViewPage
                 post={selectedPost}
+                language={langCode}
                 currentUser={currentUser}
                 onBack={handleBackFromArticle}
                 onSelectRelatedPost={handleSelectPost}
-                relatedPosts={allPosts.filter((p) => p.id !== selectedPost.id).slice(0, 6)}
+                relatedPosts={stateFilteredPosts.filter((p) => p.id !== selectedPost.id).slice(0, 6)}
               />
             </div>
             <div className="lg:col-span-4 sticky top-28 hidden lg:block">
               <Sidebar
-                posts={allPosts}
+                posts={stateFilteredPosts}
+                language={langCode}
+                activeState={activeEditionState}
                 onSelectPost={handleSelectPost}
               />
             </div>
@@ -948,19 +1075,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           /* ======================================================= */
           /* 3B. CLASSIFIEDS VIEW (FULL PORTAL FRAME)                */
           /* ======================================================= */
-          <div className="animate-fade-in font-mallanna space-y-6">
+          <div className={`animate-fade-in ${bodyFont} space-y-6`}>
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between">
               <div>
-                <div className="text-xs text-red-600 font-ramabhadra mb-1">ఆల్ఫా పోర్టల్ • వర్గీకృత ప్రకటనలు</div>
-                <h1 className="font-ramabhadra text-2xl sm:text-3xl text-gray-950">ఆల్ఫా క్లాసిఫైడ్స్ (Classifieds)</h1>
-                <p className="text-xs text-gray-500 mt-1">ఇళ్ళు, స్థలాలు, వాహనాలు, ఉద్యోగాలు, ఎలక్ట్రానిక్స్ మరియు సేవల ప్రకటనలు</p>
+                <div className={`text-xs text-red-600 ${headlineFont} mb-1`}>{t(langCode, 'app_name')} • {t(langCode, 'classifieds_tab')}</div>
+                <h1 className={`${headlineFont} text-2xl sm:text-3xl text-gray-950`}>{t(langCode, 'classifieds_tab')}</h1>
               </div>
               <button
                 onClick={handleGoHome}
-                className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-ramabhadra px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                className={`bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs ${headlineFont} px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>హోమ్‌కి వెళ్ళండి</span>
+                <span>{t(langCode, 'home_tab')}</span>
               </button>
             </div>
 
@@ -969,7 +1095,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 <Classifieds />
               </div>
               <div className="lg:col-span-4 sticky top-28">
-                <Sidebar posts={allPosts} onSelectPost={handleSelectPost} />
+                <Sidebar posts={stateFilteredPosts} language={langCode} activeState={activeEditionState} onSelectPost={handleSelectPost} />
               </div>
             </div>
           </div>
@@ -977,83 +1103,96 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           /* ======================================================= */
           /* 3C. CATEGORY & DISTRICT VIEW (Slider + Grid + Sidebar)   */
           /* ======================================================= */
-          <div className="animate-fade-in font-mallanna space-y-8">
+          <div className={`animate-fade-in ${bodyFont} space-y-8`}>
             {/* Category / District Breadcrumb Header */}
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2 text-xs text-red-600 font-ramabhadra">
-                    <span>{currentRoute.type === 'topic' ? 'టాపిక్ / ట్యాగ్ వార్తలు' : 'వర్గం'}</span>
+                  <div className={`flex items-center gap-2 text-xs text-red-600 ${headlineFont}`}>
+                    <span>{currentRoute.type === 'topic' ? '#' : EDITIONS[activeEditionState]?.nativeName}</span>
                     {(districtState || isDistrictCategory) && (
                       <>
                         <span>•</span>
                         <span>
-                          {districtTab === 'TS'
-                            ? 'తెలంగాణ జిల్లాలు'
-                            : districtTab === 'AP'
-                              ? 'ఆంధ్రప్రదేశ్ జిల్లాలు'
-                              : `${EDITIONS[districtTab]?.nativeName || districtTab} Districts`}
+                          {EDITIONS[districtTab]?.nativeName || districtTab} — {t(langCode, 'district_news')}
                         </span>
                       </>
                     )}
                   </div>
-                  <h1 className="font-ramabhadra text-2xl sm:text-3xl text-gray-950 mt-1 flex items-center gap-2">
+                  <h1 className={`${headlineFont} text-2xl sm:text-3xl text-gray-950 mt-1 flex items-center gap-2`}>
                     {currentRoute.type === 'topic' ? (
                       <Hash className="w-6 h-6 text-red-600 shrink-0" />
                     ) : (
                       (districtState || isDistrictCategory) && <MapPin className="w-6 h-6 text-red-600" />
                     )}
-                    <span>{currentRoute.type === 'topic' ? `#${selectedCategory}` : selectedCategory}</span>
+                    <span>{currentRoute.type === 'topic' ? `#${selectedCategory}` : displayCategoryLabel}</span>
                   </h1>
                   <p className="text-xs text-gray-500 mt-1">
-                    మొత్తం {categoryPosts.length} వార్తలు అందుబాటులో ఉన్నాయి.
-                    {categoryLoading && ' (మరిన్ని వార్తలు అన్వేషిస్తున్నాం...)'}
+                    {categoryPosts.length} {t(langCode, 'latest_news')}
+                    {categoryLoading && ` (${t(langCode, 'loading_news')})`}
                   </p>
                 </div>
 
                 <button
                   onClick={handleGoHome}
-                  className="bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-ramabhadra px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                  className={`bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs ${headlineFont} px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5`}
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>హోమ్‌కి వెళ్ళండి</span>
+                  <span>{t(langCode, 'back_to_home')}</span>
                 </button>
               </div>
 
-              {/* District Switcher Pills (All 9 States) */}
+              {/* District Switcher Pills (Locked to active state for normal users; all 9 states for Admin/Editor) */}
               {(districtState || isDistrictCategory) && (
                 <div className="mt-4 pt-3 border-t border-gray-100 space-y-3">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                    {ALL_STATE_CODES.map((sc) => {
-                      const ed = EDITIONS[sc];
-                      return (
+                  {!isRegionLocked ? (
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                      {ALL_STATE_CODES.map((sc) => {
+                        const ed = EDITIONS[sc];
+                        return (
+                          <button
+                            key={sc}
+                            onClick={() => {
+                              setDistrictTab(sc);
+                              setActiveEditionState(sc);
+                            }}
+                            className={`text-xs px-3 py-1.5 rounded-lg ${headlineFont} whitespace-nowrap transition-all ${
+                              districtTab === sc ? 'bg-red-600 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                            }`}
+                          >
+                            {ed.nativeName} ({ed.districts.length})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-xs text-gray-600">
+                      <span>
+                        {EDITIONS[activeEditionState].nativeName} ({EDITIONS[activeEditionState].name}) • {LANGUAGE_LABELS[(langCode as LanguageCode) || EDITIONS[activeEditionState].primaryLanguage]?.nativeName}
+                      </span>
+                      {onOpenRegionSetup && (
                         <button
-                          key={sc}
-                          onClick={() => {
-                            setDistrictTab(sc);
-                            setActiveEditionState(sc);
-                          }}
-                          className={`text-xs px-3 py-1.5 rounded-lg font-ramabhadra whitespace-nowrap transition-all ${
-                            districtTab === sc ? 'bg-red-600 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
+                          type="button"
+                          onClick={onOpenRegionSetup}
+                          className={`text-red-600 hover:underline ${headlineFont}`}
                         >
-                          {ed.nativeName} ({ed.districts.length})
+                          {t(langCode, 'change_region_language')}
                         </button>
-                      );
-                    })}
-                  </div>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    {(EDITIONS[districtTab]?.districts || AP_DISTRICTS).map((d) => (
+                    {(EDITIONS[isRegionLocked ? activeEditionState : districtTab]?.districts || AP_DISTRICTS).map((d) => (
                       <button
                         key={d}
-                        onClick={() => handleSelectDistrict(d, districtTab)}
-                        className={`text-xs px-2.5 py-1 rounded-lg font-ramabhadra whitespace-nowrap transition-all ${
+                        onClick={() => handleSelectDistrict(d, isRegionLocked ? activeEditionState : districtTab)}
+                        className={`text-xs px-2.5 py-1 rounded-lg ${headlineFont} whitespace-nowrap transition-all ${
                           selectedCategory === d
                             ? 'bg-red-600 text-white shadow-sm'
                             : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                         }`}
                       >
-                        {d}
+                        {getDistrictDisplayName(d, langCode)}
                       </button>
                     ))}
                   </div>
@@ -1065,6 +1204,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             {categoryPosts.length >= 3 && (
               <HeadlinesSlider
                 posts={categoryPosts}
+                language={langCode}
                 onSelectPost={handleSelectPost}
               />
             )}
@@ -1076,7 +1216,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
                     {categoryPosts.slice(categoryPosts.length >= 3 ? 7 : 0).map((post) => {
-                      const postLang = (post.language as any) || EDITIONS[districtTab]?.primaryLanguage || 'te';
+                      const postLang = langCode;
                       const hLine = getLocalizedText(post.headline, postLang);
                       const bodySnippet = getLocalizedText(post.content, postLang) || getLocalizedText(post.fullStory, postLang);
                       const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
@@ -1100,8 +1240,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                             </div>
 
                             <div className="p-4">
-                              <div className="flex items-center gap-2 text-xs text-gray-500 font-mallanna mb-1">
-                                <span>{formatRelativeTimeTelugu(post.timestamp)}</span>
+                              <div className={`flex items-center gap-2 text-xs text-gray-500 ${bodyFont} mb-1`}>
+                                <span>{formatRelativeTime(post.timestamp, langCode)}</span>
                                 {post.location && (
                                   <>
                                     <span>•</span>
@@ -1121,8 +1261,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                           </div>
 
                           <div className="px-4 pb-3">
-                            <span className="text-xs font-ramabhadra text-red-600 group-hover:underline">
-                              పూర్తి వార్త చదవండి →
+                            <span className={`text-xs ${headlineFont} text-red-600 group-hover:underline`}>
+                              {t(langCode, 'read_full_story')} →
                             </span>
                           </div>
                         </div>
@@ -1144,16 +1284,16 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                         <button
                           onClick={handleLoadMoreCategory}
                           disabled={loadingMoreCategory}
-                          className="inline-flex items-center gap-2 bg-white hover:bg-red-50 text-red-600 hover:text-red-700 font-ramabhadra px-7 py-3 rounded-2xl border border-red-200 shadow-sm hover:shadow transition-all text-sm active:scale-95 disabled:opacity-60"
+                          className={`inline-flex items-center gap-2 bg-white hover:bg-red-50 text-red-600 hover:text-red-700 ${headlineFont} px-7 py-3 rounded-2xl border border-red-200 shadow-sm hover:shadow transition-all text-sm active:scale-95 disabled:opacity-60`}
                         >
                           {loadingMoreCategory ? (
                             <>
                               <Loader2 className="w-4 h-4 animate-spin text-red-600" />
-                              డేటాబేస్ నుండి మరిన్ని వార్తలు లోడ్ అవుతున్నాయి...
+                              {t(langCode, 'more_news')}
                             </>
                           ) : (
                             <>
-                              మరిన్ని వార్తలు చూడండి (Load More News) ↓
+                              {t(langCode, 'load_more_news')} ↓
                             </>
                           )}
                         </button>
@@ -1165,20 +1305,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                     {categoryLoading ? (
                       <div className="flex flex-col items-center gap-2">
                         <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
-                        <p className="font-ramabhadra text-base">వార్తలను సేకరిస్తున్నాం...</p>
+                        <p className={`${headlineFont} text-base`}>{t(langCode, 'news_preparing')}</p>
                       </div>
                     ) : (
                       <>
-                        <p className="font-ramabhadra text-base">
-                          {currentRoute.type === 'topic'
-                            ? `'#${selectedCategory}' టాపిక్‌కు సంబంధించి ప్రస్తుతానికి వార్తలు అందుబాటులో లేవు.`
-                            : 'ఈ వర్గంలో వార్తలు ఏవీ లేవు.'}
+                        <p className={`${headlineFont} text-base`}>
+                          {t(langCode, 'no_news_category')}
                         </p>
                         <button
                           onClick={handleGoHome}
-                          className="mt-3 text-sm text-red-600 font-ramabhadra hover:underline"
+                          className={`mt-3 text-sm text-red-600 ${headlineFont} hover:underline`}
                         >
-                          హోమ్ పేజీకి తిరిగి వెళ్లండి
+                          {t(langCode, 'back_to_home')}
                         </button>
                       </>
                     )}
@@ -1189,7 +1327,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               {/* Right 4 Cols: Sidebar */}
               <div className="lg:col-span-4 sticky top-28">
                 <Sidebar
-                  posts={allPosts}
+                  posts={stateFilteredPosts}
+                  language={langCode}
+                  activeState={activeEditionState}
                   onSelectPost={handleSelectPost}
                 />
               </div>
@@ -1199,16 +1339,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           /* ======================================================= */
           /* 3D. HOMEPAGE FULL PORTAL VIEW                           */
           /* ======================================================= */
-          <div className="space-y-8 font-mallanna">
+          <div className={`space-y-8 ${bodyFont}`}>
             {/* 1. TOP HEADLINES SLIDER & HOT NEWS (Main top news only) */}
             <HeadlinesSlider
               posts={mainTopPosts}
+              language={langCode}
               onSelectPost={handleSelectPost}
             />
 
             {/* 2. SPECIAL STORIES HIGHLIGHT SECTION (Only renders if special stories exist) */}
             <SpecialStoriesSection
-              posts={allPosts}
+              posts={stateFilteredPosts}
+              language={langCode}
               onSelectPost={handleSelectPost}
             />
 
@@ -1216,23 +1358,27 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* LEFT COLUMN: Category Sections (8 Cols) */}
               <div className="lg:col-span-8 space-y-8">
-                {/* ఆంధ్రప్రదేశ్ వార్తలు */}
+                {/* Active Selected State News ONLY (Zero cross-state leak!) */}
                 <CategorySection
-                  title="ఆంధ్రప్రదేశ్ వార్తలు"
-                  categoryKey="ఆంధ్రప్రదేశ్"
-                  posts={apPosts}
+                  title={activeStateSectionTitle}
+                  categoryKey={activeStateCategoryKey}
+                  posts={activeStatePosts}
+                  language={langCode}
                   onSelectPost={handleSelectPost}
                   onViewMore={handleSelectCategory}
                 />
 
-                {/* తెలంగాణ వార్తలు */}
-                <CategorySection
-                  title="తెలంగాణ వార్తలు"
-                  categoryKey="తెలంగాణ"
-                  posts={tsPosts}
-                  onSelectPost={handleSelectPost}
-                  onViewMore={handleSelectCategory}
-                />
+                {/* National (Common for all users) */}
+                {nationalPosts.length > 0 && (
+                  <CategorySection
+                    title={t(langCode, 'national')}
+                    categoryKey="జాతీయం"
+                    posts={nationalPosts}
+                    language={langCode}
+                    onSelectPost={handleSelectPost}
+                    onViewMore={handleSelectCategory}
+                  />
+                )}
 
                 {/* Homepage In-Feed Responsive AdSense Banner */}
                 <PortalAdBanner
@@ -1242,29 +1388,32 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   className="my-4"
                 />
 
-                {/* రాజకీయం & జాతీయం */}
+                {/* Politics & National */}
                 <CategorySection
-                  title="రాజకీయం & జాతీయం"
+                  title={t(langCode, 'politics_national')}
                   categoryKey="రాజకీయం"
                   posts={politicsPosts}
+                  language={langCode}
                   onSelectPost={handleSelectPost}
                   onViewMore={handleSelectCategory}
                 />
 
-                {/* సినిమా & వినోదం */}
+                {/* Cinema & Entertainment */}
                 <CategorySection
-                  title="సినిమా & వినోదం"
+                  title={t(langCode, 'cinema_entertainment')}
                   categoryKey="సినిమా"
                   posts={cinemaPosts}
+                  language={langCode}
                   onSelectPost={handleSelectPost}
                   onViewMore={handleSelectCategory}
                 />
 
-                {/* క్రీడలు */}
+                {/* Sports */}
                 <CategorySection
-                  title="క్రీడలు & ఇతర వార్తలు"
+                  title={t(langCode, 'sports_other')}
                   categoryKey="క్రీడలు"
                   posts={sportsPosts}
+                  language={langCode}
                   onSelectPost={handleSelectPost}
                   onViewMore={handleSelectCategory}
                 />
@@ -1274,16 +1423,16 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                     <button
                       onClick={handleLoadMoreHome}
                       disabled={loadingMoreHome}
-                      className="inline-flex items-center gap-2 bg-white hover:bg-red-50 text-red-600 font-ramabhadra px-7 py-3 rounded-2xl border border-red-200 shadow-sm hover:shadow transition-all text-sm active:scale-95 disabled:opacity-60"
+                      className={`inline-flex items-center gap-2 bg-white hover:bg-red-50 text-red-600 ${headlineFont} px-7 py-3 rounded-2xl border border-red-200 shadow-sm hover:shadow transition-all text-sm active:scale-95 disabled:opacity-60`}
                     >
                       {loadingMoreHome ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin text-red-600" />
-                          మరిన్ని తాజా వార్తలను లోడ్ చేస్తున్నాం...
+                          {t(langCode, 'more_news')}
                         </>
                       ) : (
                         <>
-                          మరిన్ని తాజా వార్తలను లోడ్ చేయండి (Load More News) ↓
+                          {t(langCode, 'load_more_news')} ↓
                         </>
                       )}
                     </button>
@@ -1294,7 +1443,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               {/* RIGHT COLUMN: Sidebar (Weather, Cartoons, Poll, Trending) (4 Cols) */}
               <div className="lg:col-span-4 sticky top-28">
                 <Sidebar
-                  posts={allPosts}
+                  posts={stateFilteredPosts}
+                  language={langCode}
+                  activeState={activeEditionState}
                   onSelectPost={handleSelectPost}
                 />
               </div>
@@ -1306,7 +1457,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       {/* 4. SEARCH MODAL */}
       {showSearchModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24 animate-fade-in font-mallanna"
+          className={`fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24 animate-fade-in ${bodyFont}`}
           onClick={() => setShowSearchModal(false)}
         >
           <div
@@ -1319,9 +1470,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ఏ వార్త గురించి వెతకాలనుకుంటున్నారు? టైప్ చేయండి..."
+                placeholder={t(langCode, 'search_placeholder')}
                 autoFocus
-                className="w-full text-base font-ramabhadra outline-none text-gray-900"
+                className={`w-full text-base ${headlineFont} outline-none text-gray-900`}
               />
               <button
                 onClick={() => setShowSearchModal(false)}
@@ -1344,18 +1495,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                       className="py-3 flex items-start gap-3 hover:bg-gray-50 p-2 rounded-xl cursor-pointer"
                     >
                       <div className="flex-1">
-                        <h4 className="font-ramabhadra text-sm text-gray-900 leading-snug">
-                          {post.headline?.telugu || post.headline?.english}
+                        <h4 className={`${headlineFont} text-sm text-gray-900 leading-snug`}>
+                          {getLocalizedText(post.headline, langCode)}
                         </h4>
-                        <span className="text-xs text-gray-500 font-mallanna mt-0.5 block">
-                          {formatRelativeTimeTelugu(post.timestamp)}
+                        <span className={`text-xs text-gray-500 ${bodyFont} mt-0.5 block`}>
+                          {formatRelativeTime(post.timestamp, langCode)}
                         </span>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <p className="py-6 text-center text-gray-500 font-mallanna text-sm">
-                    ఫలితాలు ఏవీ లభించలేదు.
+                  <p className={`py-6 text-center text-gray-500 ${bodyFont} text-sm`}>
+                    {t(langCode, 'no_news_category')}
                   </p>
                 )}
               </div>
@@ -1366,6 +1517,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
       {/* 5. PORTAL FOOTER */}
       <PortalFooter
+        language={langCode}
+        activeState={activeEditionState}
+        isRegionLocked={isRegionLocked}
         onSelectCategory={handleSelectCategory}
         onOpenPolicyPage={(route) => onOpenPolicyPage(route)}
         onOpenClassifieds={() => handleSelectCategory('classifieds')}

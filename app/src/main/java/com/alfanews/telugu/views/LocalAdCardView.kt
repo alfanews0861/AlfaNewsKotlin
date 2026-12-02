@@ -91,11 +91,15 @@ fun LocalAdCardView(
     var shareCount by remember { mutableIntStateOf(initialShareCount) }
     var commentCount by remember { mutableIntStateOf(ad.comments) }
 
-    // వ్యూ కౌంట్ పెంచడం (Preview లో కాకుండా)
+    // వ్యూ కౌంట్ పెంచడం (Preview లో కాకుండా, authenticated users మాత్రమే)
     LaunchedEffect(ad.id) {
         if (!isPreview) {
-            FirebaseService.db.collection("local_ads").document(ad.id)
-                .update("viewsCurrent", FieldValue.increment(1))
+            if (FirebaseService.auth.currentUser != null) {
+                try {
+                    FirebaseService.db.collection("local_ads").document(ad.id)
+                        .update("viewsCurrent", FieldValue.increment(1))
+                } catch (_: Exception) {}
+            }
             
             // క్యూ మేనేజ్మెంట్ కోసం యాడ్ ని "చూసినట్లుగా" మార్క్ చేయడం
             com.alfanews.telugu.utils.PreferenceManager.getInstance(context).markLocalAdSeen(ad.id)
@@ -104,9 +108,11 @@ fun LocalAdCardView(
 
     fun handleAdClick() {
         // క్లిక్ కౌంట్ పెంచడం
-        if (!isPreview) {
-            FirebaseService.db.collection("local_ads").document(ad.id)
-                .update("clicksCurrent", FieldValue.increment(1))
+        if (!isPreview && FirebaseService.auth.currentUser != null) {
+            try {
+                FirebaseService.db.collection("local_ads").document(ad.id)
+                    .update("clicksCurrent", FieldValue.increment(1))
+            } catch (_: Exception) {}
         }
 
         try {
@@ -203,7 +209,7 @@ fun LocalAdCardView(
                     onClick = {
                         isLiked = !isLiked
                         likeCount = if (isLiked) likeCount + 1 else likeCount - 1
-                        if (!isPreview) {
+                        if (!isPreview && FirebaseService.auth.currentUser != null) {
                             CoroutineScope(Dispatchers.IO).launch {
                                 try {
                                     FirebaseService.db.collection("local_ads").document(ad.id)
@@ -226,8 +232,10 @@ fun LocalAdCardView(
                             view.getGlobalVisibleRect(bounds)
                             performAdShare(scope, isSharing, { isSharing = it }, { 
                                 shareCount++ 
-                                if (!isPreview) {
-                                    FirebaseService.db.collection("local_ads").document(ad.id).update("shares", FieldValue.increment(1))
+                                if (!isPreview && FirebaseService.auth.currentUser != null) {
+                                    try {
+                                        FirebaseService.db.collection("local_ads").document(ad.id).update("shares", FieldValue.increment(1))
+                                    } catch (_: Exception) {}
                                 }
                             }, ad, context, bounds, view)
                         }

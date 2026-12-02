@@ -8,6 +8,16 @@ import EditProfileModal from './EditProfileModal';
 import IdCardModal from './IdCardModal';
 import { VerifiedBadge } from './VerifiedBadge';
 import { isUserVerifiedReporter } from '../services/reporterVerification';
+import StateIcon from './StateIcon';
+import {
+  EDITIONS,
+  LANGUAGE_LABELS,
+  getStoredMandal,
+  getStoredStateCode,
+  type LanguageCode,
+  type StateCode,
+} from '../data/editions';
+import { t } from '../utils/translations';
 
 const { signOut } = _auth as any;
 const { doc, updateDoc, deleteDoc, getDoc } = _firestore as any;
@@ -19,6 +29,8 @@ interface UserProfilePageProps {
   user: User;
   language: Language;
   setLanguage: (lang: Language) => void;
+  activeState?: StateCode;
+  onOpenRegionSetup?: () => void;
   onNavigate: (pageId: string) => void;
   onLoginRequest?: () => void;
   unreadMessagesCount?: number;
@@ -28,10 +40,19 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({
   user,
   language,
   setLanguage,
+  activeState,
+  onOpenRegionSetup,
   onNavigate,
   onLoginRequest,
   unreadMessagesCount = 0
 }) => {
+  const effectiveState: StateCode = activeState || getStoredStateCode();
+  const activeEdition = EDITIONS[effectiveState] || EDITIONS.TS;
+  const activeDistrictDisplay =
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('user_local_district') : null) ||
+    user.district ||
+    '';
+  const activeMandalDisplay = getStoredMandal() || user.assignedMandal || '';
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [showIdCard, setShowIdCard] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -257,11 +278,57 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({
           </button>
         </div>
 
+        {/* Region & Language Settings Card */}
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
-          <h3 className="font-ramabhadra text-lg text-gray-800 mb-4 font-bold">భాష (Language)</h3>
-          <div className="flex bg-gray-100 p-1.5 rounded-xl">
-            <button onClick={() => setLanguage(Language.TELUGU)} className={`flex-1 py-2 rounded-lg text-sm font-bold ${language === Language.TELUGU ? 'bg-white text-black shadow-sm' : 'text-gray-500'}`}>తెలుగు</button>
-            <button onClick={() => setLanguage(Language.ENGLISH)} className={`flex-1 py-2 rounded-lg text-sm font-bold ${language === Language.ENGLISH ? 'bg-white text-black shadow-sm' : 'text-gray-500'}`}>English</button>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-ramabhadra text-lg text-gray-800 font-bold">
+              {t(language, 'region_and_language')}
+            </h3>
+            {onOpenRegionSetup && (
+              <button
+                type="button"
+                onClick={onOpenRegionSetup}
+                className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 transition-colors cursor-pointer"
+              >
+                {t(language, 'change_region_language')}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 border border-gray-100 mb-4">
+            <StateIcon stateCode={effectiveState} className="w-10 h-10 shrink-0" />
+            <div className="min-w-0">
+              <div className="font-bold text-gray-900 text-sm truncate">
+                {activeEdition.nativeName === activeEdition.name
+                  ? activeEdition.name
+                  : `${activeEdition.nativeName} (${activeEdition.name})`}
+              </div>
+              {(activeDistrictDisplay || activeMandalDisplay) && (
+                <div className="text-xs text-gray-500 truncate">
+                  {[activeDistrictDisplay, activeMandalDisplay].filter(Boolean).join(' • ')}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+            {t(language, 'select_language')}
+          </h4>
+          <div className="flex bg-gray-100 p-1.5 rounded-xl gap-1">
+            {activeEdition.supportedLanguages.map((langCode) => {
+              const isSelected = (language as LanguageCode) === langCode;
+              return (
+                <button
+                  key={langCode}
+                  type="button"
+                  onClick={() => setLanguage(langCode as Language)}
+                  className={`flex-1 py-2 rounded-lg text-sm font-bold transition-colors ${
+                    isSelected ? 'bg-white text-black shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {LANGUAGE_LABELS[langCode].nativeName}
+                </button>
+              );
+            })}
           </div>
           {/* Subtle toggle as requested */}
           <div className="mt-4 pt-4 border-t border-gray-50 flex justify-between items-center opacity-40 hover:opacity-100 transition-opacity">

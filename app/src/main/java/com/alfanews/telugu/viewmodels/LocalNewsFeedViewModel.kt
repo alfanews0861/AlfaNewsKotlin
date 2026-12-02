@@ -44,7 +44,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
             prefs.districtChanges.collectLatest { district ->
                 if (district != _activeDistrict.value) {
                     _activeDistrict.value = district
-                    loadNews(Language.TELUGU, null)
+                    loadNews(prefs.language, null)
                 }
             }
         }
@@ -130,6 +130,8 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
     private var lastDocument: DocumentSnapshot? = null
     private var lastDocumentTs: Long? = null
     private var lastRefreshTimeLong: Long = 0
+    private var lastLoadedCollection: String? = null
+    private var lastLoadedStateCode: com.alfanews.telugu.utils.StateCode? = null
     private val pageSize = 20
     private var loadJob: Job? = null
     @Volatile private var isFetching = false
@@ -159,7 +161,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
         prefs.selectedDistrict = district
         _activeDistrict.value = district
         AnalyticsService.logDistrictSelected(district, oldDistrict)
-        loadNews(Language.TELUGU, null, forceRefresh = (initialPinnedPost == null), isExplicitScrollToTop = true, initialPost = initialPinnedPost) 
+        loadNews(prefs.language, null, forceRefresh = (initialPinnedPost == null), isExplicitScrollToTop = true, initialPost = initialPinnedPost)
     }
     
     @SuppressLint("MissingPermission")
@@ -312,6 +314,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                     Log.d("LocalNewsFeedVM", "Fetching local ads from Firestore for $district")
                     val snapshot = FirebaseService.db.collection("local_ads")
                         .whereEqualTo("status", com.alfanews.telugu.models.AdStatus.ACTIVE.name)
+                        .limit(25)
                         .get().await()
                     
                     val ads = snapshot.documents.mapNotNull { com.alfanews.telugu.models.LocalAd.fromSnapshot(it) }
@@ -372,11 +375,14 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
             pinnedPost = null
         }
         val rawDistrict = _activeDistrict.value ?: prefs.getEffectiveDistrict() ?: currentUser?.district ?: prefs.detectedDistrict
+        val activeStateForFallback = prefs.getEffectiveStateCode()
         val district = if (rawDistrict != null && Constants.isSpecificDistrict(rawDistrict)) {
             rawDistrict
         } else {
+            val stateDefaultDist = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateForFallback]?.districts?.firstOrNull()
             val validFallback = currentUser?.district?.takeIf { Constants.isSpecificDistrict(it) }
                 ?: prefs.detectedDistrict?.takeIf { Constants.isSpecificDistrict(it) }
+                ?: stateDefaultDist
                 ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
             prefs.selectedDistrict = validFallback
             _activeDistrict.value = validFallback
@@ -418,6 +424,15 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                 val activeStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(prefs.selectedState, district)
                     ?: prefs.getEffectiveStateCode()
                 val collectionName = com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(activeStateCode, currentLanguage)
+                val editionChanged = (lastLoadedCollection != null && lastLoadedCollection != collectionName) ||
+                    (lastLoadedStateCode != null && lastLoadedStateCode != activeStateCode)
+                if (editionChanged) {
+                    _news.value = emptyList()
+                    pinnedPost = null
+                    _loading.value = true
+                }
+                lastLoadedCollection = collectionName
+                lastLoadedStateCode = activeStateCode
                 val newsRef = FirebaseService.db.collection(collectionName)
 
                 // 🌐 PHASE 2: Server-Side CDN Edge Cache (/api/feed?type=local) on Page 1 — Zero Firestore Egress & 0 device disk cache!
@@ -574,12 +589,8 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
 
                     // 🚀 STEP 3: State-Level Fallback if district has zero local news right now
                     if (posts.isEmpty()) {
-                        val isAP = Constants.isApDistrict(district)
-                        val stateTags = if (isAP) {
-                            listOf("Andhra Pradesh", "ఆంధ్రప్రదేశ్", "AP", "State", "రాష్ట్రం")
-                        } else {
-                            listOf("Telangana", "తెలంగాణ", "TS", "State", "రాష్ట్రం")
-                        }
+                        val stateTags = com.alfanews.telugu.utils.EditionRegistry.getStateFirestoreAliases(activeStateCode)
+                            .ifEmpty { listOf(activeStateCode.code, "State") }
                         
                         val stateQuery = newsRef
                             .whereEqualTo("approved", true)

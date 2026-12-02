@@ -19,7 +19,7 @@ import {
   resolveStateCode,
   type StateCode,
 } from '../data/editions';
-import { getDistrictAliases } from '../utils/newsFilter';
+import { getDistrictAliases, isPostAllowedForState } from '../utils/newsFilter';
 import { t } from '../utils/translations';
 import { fetchCachedLocalFeed } from '../services/feedCacheService';
 
@@ -199,7 +199,10 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                     cachedLocal.cursors?.lastTs ??
                     cachedLocal.posts[cachedLocal.posts.length - 1]?.timestamp ??
                     null;
-                const sorted = sortByThreeTierLocality(cachedLocal.posts);
+                const stateSafePosts = cachedLocal.posts.filter((p) =>
+                    isPostAllowedForState(p, effectiveState)
+                );
+                const sorted = sortByThreeTierLocality(stateSafePosts);
                 if (isInitial) {
                     setNews(sorted);
                 } else {
@@ -247,11 +250,13 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
         if (snap.empty) {
             setHasMore(false);
         } else {
-            const fetchedPosts = snap.docs.map((d: any) => ({
-                id: d.id,
-                ...d.data(),
-                timestamp: getTimestampValue(d.data().timestamp)
-            } as NewsPost));
+            const fetchedPosts = snap.docs
+                .map((d: any) => ({
+                    id: d.id,
+                    ...d.data(),
+                    timestamp: getTimestampValue(d.data().timestamp)
+                } as NewsPost))
+                .filter((p: NewsPost) => isPostAllowedForState(p, effectiveState));
 
             lastVisible.current = getTimestampValue(snap.docs[snap.docs.length - 1].data().timestamp);
 
@@ -272,7 +277,7 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
           setTimeout(() => { if (feedRef.current) feedRef.current.scrollTop = 0; }, 100);
         }
     }
-  }, [activeDistrict, targetCollection, sortByThreeTierLocality, onLoadComplete]);
+  }, [activeDistrict, effectiveState, targetCollection, sortByThreeTierLocality, onLoadComplete]);
 
   useEffect(() => {
     fetchLocalNews(true);
@@ -313,8 +318,8 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                       <path fillRule="evenodd" d="m11.54 22.351.07.04.028.016a.76.76 0 0 0 .723 0l.028-.015.071-.041a16.975 16.975 0 0 0 1.144-.742 19.58 19.58 0 0 0 2.683-2.282c1.944-1.99 3.963-4.98 3.963-8.827a8.25 8.25 0 0 0-16.5 0c0 3.846 2.02 6.837 3.963 8.827a19.58 19.58 0 0 0 2.682 2.282 16.975 16.975 0 0 0 1.145.742ZM12 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" />
                     </svg>
                 )}
-                <span className="text-white font-mallanna text-[13px] font-bold">
-                    {isDetecting ? 'గుర్తిస్తున్నాము...' : (activeDistrict || 'అన్ని ప్రాంతాలు')}
+                <span className={`text-white ${getBodyFontClass(language)} text-[13px] font-bold`}>
+                    {isDetecting ? t(language, 'detecting_location') : (activeDistrict || t(language, 'all_districts_state'))}
                 </span>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={`w-4 h-4 text-gray-400 transition-transform ${showSelector ? 'rotate-180' : ''}`}>
                    <path fillRule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
@@ -396,9 +401,9 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                         return elements;
                     })}
                     {hasMore && (
-                        <div ref={sentinelRef} className="h-60 flex items-center justify-center text-gray-500 font-mallanna bg-black snap-start">
+                        <div ref={sentinelRef} className={`h-60 flex items-center justify-center text-gray-500 ${getBodyFontClass(language)} bg-black snap-start`}>
                             <div className="w-6 h-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin mr-3"></div>
-                            వార్తలు వస్తున్నాయి...
+                            {t(language, 'more_news')}
                         </div>
                     )}
                   </>

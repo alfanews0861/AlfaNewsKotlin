@@ -40,4 +40,14 @@ test('buildCachedFeedUrl builds normalized query strings without user-specific c
   );
   assert.ok(portalCatUrl.includes('cat=Politics%2CAP'));
   assert.ok(portalCatUrl.includes('stateOnly=1'));
+
+  const homePaginatedUrl = buildCachedFeedUrl(
+    { type: 'home', col: 'news', state: 'TS', limit: 20, mainBeforeMs: 1730000000000, localBeforeMs: 1730000001000 },
+    'alfanews.app'
+  );
+  assert.ok(homePaginatedUrl.includes('mainBeforeMs=1730000000000'));
+  assert.ok(homePaginatedUrl.includes('localBeforeMs=1730000001000'));
+
+  const vrUrl = buildCachedFeedUrl({ type: 'verified_reporters' }, 'alfanews.app');
+  assert.equal(vrUrl, '/api/feed?type=verified_reporters');
 });

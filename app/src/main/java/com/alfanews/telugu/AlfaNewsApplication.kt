@@ -158,18 +158,12 @@ class AlfaNewsApplication : Application(), SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         try {
-            // 🧹 Play Store Quality Standard: Immediately release in-memory bitmap cache
-            // when app moves to background (UI_HIDDEN / BACKGROUND) or system reports memory pressure
-            when {
-                level >= TRIM_MEMORY_COMPLETE || 
-                level >= TRIM_MEMORY_RUNNING_CRITICAL || 
-                level >= TRIM_MEMORY_BACKGROUND || 
-                level >= TRIM_MEMORY_UI_HIDDEN || 
-                level >= TRIM_MEMORY_RUNNING_LOW || 
-                level >= TRIM_MEMORY_RUNNING_MODERATE -> {
-                    SingletonImageLoader.get(this).memoryCache?.clear()
-                    com.alfanews.telugu.services.AdMobService.clearAndDestroyNativeAds()
-                }
+            // 🧹 Play Store Quality Standard: Release in-memory bitmap cache
+            // when app moves to background (UI_HIDDEN / BACKGROUND) or system reports critical memory pressure.
+            // Avoid clearing on mild foreground levels (RUNNING_MODERATE / RUNNING_LOW) to prevent scroll jank & image flicker.
+            if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+                SingletonImageLoader.get(this).memoryCache?.clear()
+                com.alfanews.telugu.services.AdMobService.clearAndDestroyNativeAds()
             }
         } catch (e: Exception) {
             Log.e("AlfaNewsApp", "Error trimming Coil memory cache: ${e.message}")
