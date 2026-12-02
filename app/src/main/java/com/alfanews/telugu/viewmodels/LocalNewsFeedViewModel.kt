@@ -449,7 +449,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                     }
                     if (allowedEdge.isNotEmpty()) {
                         lastDocumentTs = edgeLocal.lastTs ?: allowedEdge.lastOrNull()?.timestamp
-                        _hasMore.value = edgeLocal.posts.size >= 10
+                        _hasMore.value = (lastDocumentTs != null || edgeLocal.posts.size >= 5)
                         val rankedEdge = withContext(Dispatchers.Default) {
                             rankLocalNews(allowedEdge, district, currentUser)
                         }
@@ -462,6 +462,38 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                             (listOf(pin) + rankedEdge.filter { it.id != pin.id } + olderNews).distinctBy { it.id }
                         } else {
                             (rankedEdge + olderNews).distinctBy { it.id }
+                        }
+                        if (forceRefresh && isExplicitScrollToTop) {
+                            try {
+                                val deltaAliases = getDistrictAliases(district)
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .distinct()
+                                    .take(10)
+                                    .ifEmpty { listOf(district) }
+                                val deltaSnap = withTimeoutOrNull(2500L) {
+                                    val q = if (deltaAliases.size > 1) {
+                                        newsRef.whereEqualTo("approved", true)
+                                            .whereIn("district", deltaAliases)
+                                            .orderBy("timestamp", Query.Direction.DESCENDING)
+                                            .limit(5)
+                                    } else {
+                                        newsRef.whereEqualTo("approved", true)
+                                            .whereEqualTo("district", deltaAliases.first())
+                                            .orderBy("timestamp", Query.Direction.DESCENDING)
+                                            .limit(5)
+                                    }
+                                    q.get().await()
+                                }
+                                if (deltaSnap != null && !deltaSnap.isEmpty) {
+                                    val existingIds = _news.value.map { it.id }.toSet()
+                                    val brandNew = deltaSnap.documents.mapNotNull { convertToNewsPost(it.id, it.data ?: emptyMap()) }
+                                        .filter { it.id !in existingIds && isNormalLocalNews(it) && isStateMatch(it, district) }
+                                    if (brandNew.isNotEmpty()) {
+                                        _news.value = (brandNew + _news.value).distinctBy { it.id }
+                                    }
+                                }
+                            } catch (_: Exception) { }
                         }
                         _isOnline.value = com.alfanews.telugu.utils.NetworkUtils.isOnline(getApplication())
                         if (isExplicitScrollToTop) _shouldScrollToTop.value = true
@@ -698,12 +730,13 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                          limit = pageSize,
                          beforeMs = currentLastTs
                      )
-                     if (edgeMore != null) {
+                     if (edgeMore != null && edgeMore.posts.isNotEmpty()) {
                          val filteredEdge = withContext(Dispatchers.Default) {
                              edgeMore.posts.filter { isNormalLocalNews(it) && isStateMatch(it, district) }
                          }
-                         lastDocumentTs = edgeMore.lastTs
-                         _hasMore.value = edgeMore.posts.size >= 5
+                         if (edgeMore.lastTs != null && edgeMore.lastTs != lastDocumentTs) {
+                             lastDocumentTs = edgeMore.lastTs
+                         }
                          val currentIds = _news.value.map { it.id }.toSet()
                          val uniqueNewPosts = filteredEdge.filter { post: NewsPost -> !currentIds.contains(post.id) }
                          if (uniqueNewPosts.isNotEmpty()) {
@@ -711,10 +744,17 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                                  rankLocalNews(uniqueNewPosts, district, currentUser)
                              }
                              _news.value = _news.value + rankedNewPosts
+                             consecutiveEmptyLoads = 0
+                             _hasMore.value = (lastDocumentTs != null)
+                             return@launch
                          } else {
-                             _hasMore.value = false
+                             consecutiveEmptyLoads++
+                             if (consecutiveEmptyLoads < 6 && lastDocumentTs != null && edgeMore.posts.size >= 5) {
+                                 _hasMore.value = true
+                                 return@launch
+                             }
+                             // Otherwise fall through to Firestore backup query before giving up
                          }
-                         return@launch
                      }
                  }
 
@@ -891,7 +931,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
     fun refreshIfStale(language: Language, currentUser: User?) {
         val now = System.currentTimeMillis()
         val isEmpty = _news.value.isEmpty()
-        val isStale = (now - lastRefreshTimeLong > 300000L)
+        val isStale = (now - lastRefreshTimeLong > 45000L)
         if (isEmpty) {
             if (!isFetching || (now - lastFetchStartTime > 3500L)) {
                 _isOnline.value = true

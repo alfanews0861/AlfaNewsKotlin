@@ -32,6 +32,7 @@ import { areMandalsMatching } from "./location_data";
 import { dispatchBreakingNotification } from "./notification_engine";
 import { dispatchSocialAutoPost } from "./social_auto_post";
 import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS } from "./editions";
+import { clearFeedInstanceCache } from "./feed_cache_api";
 
 const db = admin.firestore();
 
@@ -1078,6 +1079,7 @@ export const processNewsPost = onCall(async (request) => {
                 if (existingData.type) updatePayload.type = existingData.type;
 
                 await postRef.update(updatePayload);
+                clearFeedInstanceCache();
                 console.log(`[NEWS_POST_EDIT_PUBLISHED] Post ${postId} updated directly without unpublishing.`);
                 return { success: true, postId: postId, message: "వార్త విజయవంతంగా నవీకరించబడింది." };
             } else {
@@ -1167,6 +1169,7 @@ export async function processNewsPostUpdateTransition(
     const wasApproved = before?.approved === true;
     const isNowApproved = after.approved === true;
     if (!wasApproved && isNowApproved) {
+        clearFeedInstanceCache();
         approvalDispatched = true;
         const tasks: Promise<any>[] = [];
 

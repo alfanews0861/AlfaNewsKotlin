@@ -188,6 +188,16 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
 
     private var pinnedPost: NewsPost? = null
 
+    fun prependPost(post: NewsPost) {
+        val district = _userDistrict.value
+        val activeStateCode = resolveActiveStateCode(district)
+        val userState = com.alfanews.telugu.utils.EditionRegistry.EDITIONS[activeStateCode]?.nameEn
+            ?: Constants.mapDistrictToState(district)
+        if (!isPostAllowedForHomeFeed(post, district, userState)) return
+        val current = _news.value
+        _news.value = (listOf(post) + current.filter { it.id != post.id }).distinctBy { it.id }
+    }
+
     fun navigateToPost(post: NewsPost) {
         pinnedPost = post
         _sharedPostId.value = post.id
@@ -542,6 +552,24 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                         _lastRefreshTime.value = lastRefreshTimeLong
                         if ((initialPostId == null && isExplicitScrollToTop) || pin != null) {
                             _shouldScrollToTop.value = true
+                        }
+                        if (forceRefresh && isExplicitScrollToTop) {
+                            try {
+                                val deltaSnap = withTimeoutOrNull(2500L) {
+                                    newsRef.whereEqualTo("approved", true)
+                                        .orderBy("timestamp", Query.Direction.DESCENDING)
+                                        .limit(5)
+                                        .get().await()
+                                }
+                                if (deltaSnap != null && !deltaSnap.isEmpty) {
+                                    val existingIds = _news.value.map { it.id }.toSet()
+                                    val brandNew = deltaSnap.documents.mapNotNull { mapDocumentToNewsPost(it) }
+                                        .filter { it.id !in existingIds && isPostAllowedForHomeFeed(it, district, userState) }
+                                    if (brandNew.isNotEmpty()) {
+                                        _news.value = (brandNew + _news.value).distinctBy { it.id }
+                                    }
+                                }
+                            } catch (_: Exception) { }
                         }
                         Log.d("NewsFeedVM", "🌐 Edge CDN Feed loaded ${finalPosts.size} posts (0 Firestore egress)")
                         return@launch
@@ -1344,7 +1372,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
     fun refreshIfStale(language: Language, currentUser: User?) {
         val now = System.currentTimeMillis()
         val isEmpty = _news.value.isEmpty()
-        val isStale = (now - lastRefreshTimeLong > 300000L)
+        val isStale = (now - lastRefreshTimeLong > 45000L)
         if (isEmpty) {
             _isOnline.value = true
             loadNews(language, currentUser, forceRefresh = true, isExplicitScrollToTop = false)

@@ -186,8 +186,9 @@ fun NewsFeedView(
                 if (nextNewsIndex >= 0 && nextNewsIndex < news.size) {
                     val post = news[nextNewsIndex]
                     if (post.mediaUrl.isNotEmpty()) {
+                        val optimizedPreloadUrl = getOptimizedImageUrl(post.mediaUrl)
                         val request = ImageRequest.Builder(context)
-                            .data(post.mediaUrl)
+                            .data(optimizedPreloadUrl)
                             .allowHardware(true)
                             .crossfade(false) // No crossfade for background preloads
                             .build()

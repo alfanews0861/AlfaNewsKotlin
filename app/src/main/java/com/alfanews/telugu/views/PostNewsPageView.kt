@@ -553,7 +553,7 @@ fun PostNewsPageView(
                     } else {
                         val isVideoPost = finalMediaTypes.contains("VIDEO")
                         if (isVideoPost) {
-                            Toast.makeText(context, "వార్త అప్‌లోడ్ విజయవంతమైంది! వీడియో తయారీ మరియు ఇతర పనులు నేపథ్యంలో జరుగుతున్నాయి. 10 నిమిషాల తర్వాత చూడండి.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "వార్త అప్‌లోడ్ విజయవంతమైంది! ఎడిటోరియల్ డెస్క్ వీడియోను త్వరలో ప్రచురిస్తుంది.", Toast.LENGTH_LONG).show()
                             onActionComplete(newPostId.ifBlank { "HOME_ONLY" }) 
                         } else {
                             // టెక్స్ట్ & ఫోటో వార్త: ఎడిటోరియల్ డెస్క్ సమీక్ష పూర్తయ్యే వరకు ఇక్కడే వేచి ఉండటం

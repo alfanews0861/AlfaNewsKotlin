@@ -964,13 +964,21 @@ fun SmartNewsImage(
     }
 
     var focalY by remember(imageUrl) { mutableStateOf(SmartFaceCropper.getFocalY(imageUrl)) }
+    var isImageLoading by remember(imageUrl) { mutableStateOf(true) }
 
     Box(
         modifier = modifier
-            .background(Color.Black)
+            .background(Color(0xFF14161B))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
+        if (isImageLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF1E222A))
+            )
+        }
         AsyncImage(
             model = imageRequest,
             fallback = painterResource(id = fallbackResId),
@@ -979,7 +987,9 @@ fun SmartNewsImage(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             alignment = remember(focalY) { SmartCropAlignment(focalY) },
+            onError = { isImageLoading = false },
             onSuccess = { successState ->
+                isImageLoading = false
                 val image = successState.result.image
                 if (image.height > image.width * 1.05f && !SmartFaceCropper.hasCachedFocalY(imageUrl)) {
                     scope.launch(Dispatchers.Default) {
@@ -1026,6 +1036,8 @@ fun FullscreenImageViewerDialog(
                 .build()
         }
 
+        var isFullscreenLoading by remember(optimizedUrl) { mutableStateOf(true) }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1043,8 +1055,18 @@ fun FullscreenImageViewerDialog(
                     .fillMaxSize()
                     .padding(horizontal = 4.dp, vertical = 40.dp),
                 contentScale = ContentScale.Fit,
-                alignment = Alignment.Center
+                alignment = Alignment.Center,
+                onSuccess = { isFullscreenLoading = false },
+                onError = { isFullscreenLoading = false }
             )
+
+            if (isFullscreenLoading) {
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.75f),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
 
             // Top Close Button
             IconButton(
@@ -3020,14 +3042,14 @@ fun FullStoryBottomSheet(
 
 fun getOptimizedImageUrl(url: String): String {
     if (url.isBlank()) return url
-    if (url.contains("firebasestorage.googleapis.com", ignoreCase = true) ||
-        url.contains("wsrv.nl", ignoreCase = true) ||
+    if (url.contains("wsrv.nl", ignoreCase = true) ||
         url.startsWith("file://") ||
         url.startsWith("content://")
     ) {
         return url
     }
-    return "https://wsrv.nl/?url=${Uri.encode(url)}&output=webp"
+    // Zero Storage Egress Policy: route all remote images (including Firebase Storage) via Cloudflare wsrv.nl WebP edge cache
+    return "https://wsrv.nl/?url=${Uri.encode(url)}&w=1080&we&output=webp&q=82"
 }
 
 @Composable

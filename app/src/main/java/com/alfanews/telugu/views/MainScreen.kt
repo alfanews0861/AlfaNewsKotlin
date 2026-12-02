@@ -534,6 +534,7 @@ fun MainScreen(
                         if (isDistrictStory) {
                             val targetDistrict = post.district!!
                             mainViewModel.setDistrict(targetDistrict)
+                            newsFeedViewModel.prependPost(post)
                             localNewsFeedViewModel?.setDistrict(targetDistrict, initialPinnedPost = post)
                             localNewsFeedViewModel?.prependPost(post)
                             localNewsFeedViewModel?.requestScrollToTop()
