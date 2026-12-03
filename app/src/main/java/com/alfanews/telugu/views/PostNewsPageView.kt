@@ -83,30 +83,13 @@ fun PostNewsPageView(
     onPostReady: ((NewsPost) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val isFtlMockSession = remember(user.id) {
-        user.id.startsWith("ftl_") && try {
-            android.provider.Settings.System.getString(context.contentResolver, "firebase.test.lab") == "true"
-        } catch (_: Throwable) {
-            false
-        }
-    }
     var activeAuthUser by remember { mutableStateOf(FirebaseService.auth.currentUser) }
-    var isAuthValid by remember(isFtlMockSession) {
-        mutableStateOf<Boolean?>(
-            when {
-                isFtlMockSession -> true
-                FirebaseService.auth.currentUser == null -> false
-                else -> null
-            }
-        )
+    var isAuthValid by remember {
+        mutableStateOf<Boolean?>(if (FirebaseService.auth.currentUser == null) false else null)
     }
 
     // 🛡️ PRE-FLIGHT AUTH VERIFICATION: వార్త రాసే ఫారం ఓపెన్ కాకముందే లాగిన్ సెషన్ చెక్ చేయడం
-    LaunchedEffect(isFtlMockSession) {
-        if (isFtlMockSession) {
-            isAuthValid = true
-            return@LaunchedEffect
-        }
+    LaunchedEffect(Unit) {
         val auth = FirebaseService.auth.currentUser
         if (auth == null) {
             isAuthValid = false
@@ -358,8 +341,8 @@ fun PostNewsPageView(
     }
 
     fun handleSubmit() {
-        val authUser = activeAuthUser ?: FirebaseService.auth.currentUser
-        if (authUser == null && !isFtlMockSession) {
+        val requiredAuthUser = activeAuthUser ?: FirebaseService.auth.currentUser
+        if (requiredAuthUser == null) {
             isAuthValid = false
             return
         }
@@ -372,38 +355,6 @@ fun PostNewsPageView(
             Toast.makeText(context, context.getString(R.string.fill_details_error), Toast.LENGTH_SHORT).show()
             return
         }
-
-        if (authUser == null && isFtlMockSession) {
-            val ftlPostId = postToEdit?.id ?: "ftl_post_${System.currentTimeMillis()}"
-            val previewPost = NewsPost(
-                id = ftlPostId,
-                headline = com.alfanews.telugu.models.Headline(telugu = headline, local = headline),
-                content = com.alfanews.telugu.models.Content(telugu = content, local = content),
-                mediaUrl = existingMediaUrls.firstOrNull() ?: "",
-                mediaUrls = existingMediaUrls,
-                reporter = com.alfanews.telugu.models.Reporter(id = user.id, name = user.name),
-                location = location.ifBlank { district },
-                category = category,
-                categories = listOf(category, if (isGlobalNews) "State" else district).filter { it.isNotBlank() },
-                district = if (isGlobalNews) "State" else district,
-                state = state,
-                stateCode = state,
-                approved = true,
-                isReporter = true,
-                isGlobal = isGlobalNews
-            )
-            submissionResult = NewsSubmissionResult.Success(
-                postId = ftlPostId,
-                headline = headline,
-                snippet = content.take(160),
-                imageUrl = existingMediaUrls.firstOrNull(),
-                category = category,
-                location = location.ifBlank { district },
-                newsPost = previewPost
-            )
-            return
-        }
-        val requiredAuthUser = authUser ?: return
 
         scope.launch {
             isSubmitting = true

@@ -3,7 +3,6 @@ package com.alfanews.telugu.viewmodels
 import android.app.Application
 import android.content.Context
 import android.net.Uri
-import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
@@ -134,57 +133,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 🧪 TEST LAB BRIDGE: Firebase Test Lab లో టెస్టింగ్ కోసం మారుపేరు (Mock) యూజర్ ని సెట్ చేయడం.
-        val isTestLab = try {
-            Settings.System.getString(application.contentResolver, "firebase.test.lab") == "true"
-        } catch (_: Throwable) {
-            false
-        }
-        if (isTestLab) {
-            val testRoleSetting = try {
-                Settings.System.getString(application.contentResolver, "firebase.test.lab.role") ?: "ADMIN"
-            } catch (_: Throwable) {
-                "ADMIN"
-            }
-            val mockUser = when (testRoleSetting) {
-                "ADMIN" -> User(
-                    id = "ftl_admin",
-                    name = "శ్రీకాంత్ రెడ్డి (FTL Admin)",
-                    phone = "+919173811009",
-                    email = "alfanews0861@gmail.com",
-                    role = UserRole.ADMIN,
-                    district = "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు",
-                    assignedMandal = "నెల్లూరు అర్బన్"
-                )
-                "REPORTER" -> User(
-                    id = "ftl_reporter",
-                    name = "Test Reporter (FTL)",
-                    role = UserRole.REPORTER,
-                    district = "Guntur"
-                )
-                "AVID_USER" -> User(
-                    id = "ftl_avid_user",
-                    name = "Avid Reader (FTL)",
-                    role = UserRole.SUBSCRIBER,
-                    categoryScores = mapOf("politics" to 100, "cinema" to 80, "sports" to 50),
-                    district = "Nizamabad"
-                )
-                else -> null
-            }
-            if (mockUser != null) {
-                _currentUser.value = mockUser
-                if (!prefs.isRegionSetupDone) {
-                    prefs.selectedState = com.alfanews.telugu.utils.StateCode.AP
-                    prefs.selectedDistrict = mockUser.district ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
-                    prefs.isRegionSetupDone = true
-                    _activeDistrict.value = prefs.getEffectiveDistrict()
-                }
-                _showRegionSetup.value = false
-                _isMandatoryRegionSetup.value = false
-                _showOnboarding.value = false
-            }
-        }
-
         val firebaseAuthUser = FirebaseService.auth.currentUser
         if (firebaseAuthUser != null) {
             val cachedId = firebaseAuthUser.uid
@@ -217,14 +165,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 phone = cachedPhone,
                 email = cachedEmail
             )
-        } else if (!(isTestLab && _currentUser.value?.id?.startsWith("ftl_") == true)) {
+        } else {
             // 🛡️ ZERO FALSE ILLUSION: Do not create fake cached reporter state if no Firebase Auth session exists
             _currentUser.value = null
         }
 
         authStateListener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { auth ->
-            if (isTestLab && _currentUser.value?.id?.startsWith("ftl_") == true) return@AuthStateListener
-
             userListener?.remove() 
             val firebaseUser = auth.currentUser
             if (firebaseUser == null) {

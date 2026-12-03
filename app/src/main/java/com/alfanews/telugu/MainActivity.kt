@@ -377,15 +377,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askNotificationPermission() {
-        val isTestLab = try {
-            Settings.System.getString(contentResolver, "firebase.test.lab") == "true"
-        } catch (_: Throwable) {
-            false
-        }
-        if (isTestLab) {
-            mainViewModel.setNotificationsGranted(true)
-            return
-        }
         val prefs = PreferenceManager.getInstance(this)
         // Android 12 & below (API < 33): No runtime popup needed — notifications work automatically on install!
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
