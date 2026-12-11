@@ -12,6 +12,7 @@ export default {
       fontFamily: {
         mallanna: ['Mallanna', 'sans-serif'],
         ramabhadra: ['Ramabhadra', 'sans-serif'],
+        anek: ['"Anek Telugu"', 'sans-serif'],
         poppins: ['Poppins', 'sans-serif'],
         lato: ['Lato', 'sans-serif'],
         inter: ['Inter', 'sans-serif'],

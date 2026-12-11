@@ -647,15 +647,11 @@ export const ROUTINE_GREETING_INDICATORS = [
 ];
 
 export const STATEMENT_AND_QUOTE_INDICATORS = [
-    "ప్రకటన", "ప్రకటించ", "వ్యాఖ్య", "వ్యాఖ్యానించ", "అన్నారు", "అని అన్నారు", "అంటూ",
-    "తెలిపారు", "స్పష్టం", "స్పందించ", "వెల్లడించ", "ధ్వజమెత్త", "నిలదీశ", "డిమాండ్",
-    "విమర్శించ", "హెచ్చరించ", "ఫైర్", "కౌంటర్", "సవాల్", "ఆగ్రహం", "పిలుపు", "హామీ",
-    "నిర్ణయం", "ఆదేశించ", "ట్వీట్", "పోస్ట్", "ప్రెస్‌మీట్", "సమావేశం", "ప్రసంగం",
-    "ఉటంకిస్తూ", "మాటల్లో", "పేర్కొన్న", "చెప్పిన", "వివరించిన", "స్పష్టత", "ప్రశ్నించ",
-    "ఆరోపణ", "నిప్పులు", "తీవ్రంగా", "విరుచుకుపడ్డ", "మండిపడ్డ",
-    "said", "remarked", "stated", "declared", "slammed", "lashed out", "demanded",
-    "warned", "criticized", "tweeted", "posted", "announced", "reacted", "press meet",
-    "speech", "quoted", "urged", "countered", "alleged", "clarified"
+    "ప్రకటన", "ప్రకటించ", "కీలక", "నిర్ణయం", "ఆదేశించ", "ఆదేశాలు", "హామీ", "మంజూరు",
+    "విడుదల", "రద్దు", "పెంపు", "తగ్గింపు", "సమీక్ష", "కేబినెట్", "పథకం", "నిధులు",
+    "స్పష్టం", "వెల్లడించ", "హెచ్చరించ", "పిలుపు", "ప్రెస్‌మీట్", "ప్రసంగం", "ట్వీట్",
+    "declared", "announced", "ordered", "approved", "launched", "sanctioned", "decision",
+    "policy", "scheme", "cabinet", "press meet", "clarified", "warned", "tweeted"
 ];
 
 export function isTopTeluguLeaderStatement(
@@ -695,32 +691,30 @@ export function detectTopTeluguLeader(
     }
 
     for (const leader of TOP_TELUGU_LEADERS) {
-        // 1. Author / Social Handle match: Leader directly posted
-        const isAuthor = leader.handles.some(rgx => rgx.test(a) || rgx.test(combined)) ||
+        // 1. Author / Social Handle match: Leader directly posted via official handle
+        const isAuthor = leader.handles.some(rgx => rgx.test(a)) ||
                          leader.patterns.some(rgx => rgx.test(a));
 
-        // 2. Headline match: Leader prominently in headline
+        // 2. Headline match: Leader MUST be prominently featured in the headline (never random body mention)
         const inHeadline = leader.patterns.some(rgx => rgx.test(h));
 
-        // 3. Leader mentioned in text
-        const inText = leader.patterns.some(rgx => rgx.test(combined));
-
-        // 4. Statement / Quote / Policy-Action indicator in headline or content
+        // 3. Substantive announcement / policy / direct statement indicator in headline or opening content
+        const openingContent = cLower.slice(0, 260);
         const hasStatementIndicator = STATEMENT_AND_QUOTE_INDICATORS.some(ind => {
             const indLower = ind.toLowerCase();
-            return hLower.includes(indLower) || cLower.includes(indLower);
+            return hLower.includes(indLower) || openingContent.includes(indLower);
         });
 
-        // Require genuine statement/action/decision or direct official post.
-        // A casual headline mention alone (without any statement/quote/decision indicator)
-        // must NOT burn daily breaking notification slots.
-        if (isAuthor || ((inHeadline || inText) && hasStatementIndicator)) {
+        // Strict Breaking Standard:
+        // Only direct official leader posts OR headline-featured leaders making a substantive announcement/decision
+        // qualify. Casual body-text mentions must NEVER burn daily breaking quotas.
+        if ((isAuthor && hasStatementIndicator) || (inHeadline && hasStatementIndicator)) {
             return {
                 isTopLeaderNews: true,
                 leaderName: leader.nameTe,
                 isAuthor,
                 inHeadline,
-                isQuotedOrStatement: isAuthor || hasStatementIndicator
+                isQuotedOrStatement: true
             };
         }
     }

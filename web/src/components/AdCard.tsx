@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
-import AdsterraNativeBanner from './AdsterraNativeBanner';
-import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
+import AdsterraNativeBanner, { getAdsterraStatus } from './AdsterraNativeBanner';
 
 interface AdCardProps {
   onFallbackApply?: () => void;
 }
 
-const AdCard: React.FC<AdCardProps> = ({ onFallbackApply }) => {
-  const [adLoaded, setAdLoaded] = useState(false);
-  const [adFailed, setAdFailed] = useState(false);
+const AdCard: React.FC<AdCardProps> = () => {
+  const [adLoaded, setAdLoaded] = useState(() => getAdsterraStatus().loaded);
+  const [adFailed, setAdFailed] = useState(() => getAdsterraStatus().failed);
 
   if (adFailed) {
-    return <ReporterRecruitmentAdCard onApplyClick={onFallbackApply} />;
+    return null;
   }
 
   return (

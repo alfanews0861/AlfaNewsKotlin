@@ -1704,12 +1704,11 @@ fun SurveyCardContent(
         }
     }
 
-    // Setup real-time listener for votes (DisposableEffect handles lifecycle properly)
-    DisposableEffect(post.id) {
-        val listenerRegistration = FirebaseService.db.collection(surveyCollection).document(post.id)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
-
+    // One-time fetch for latest survey vote counts (replaces persistent addSnapshotListener to prevent massive broadcast read storms)
+    LaunchedEffect(post.id) {
+        try {
+            val snapshot = FirebaseService.db.collection(surveyCollection).document(post.id).get().await()
+            if (snapshot != null && snapshot.exists()) {
                 val vRaw = snapshot.get("votes") as? Map<*, *>
                 if (vRaw != null) {
                     val newVotes = mutableMapOf<String, Int>()
@@ -1723,10 +1722,21 @@ fun SurveyCardContent(
                 val rvc = snapshot.get("realVotesCount")
                 liveRealVotesCount = if (rvc is Number) rvc.toInt() else 0
             }
-
-        onDispose {
-            listenerRegistration.remove()
+        } catch (_: Exception) {
+            // Keep post initial votes
         }
+    }
+
+    val applyLocalSurveyVotes: (Map<String, String>) -> Unit = { submittedAnswers ->
+        val updated = liveVotes.toMutableMap()
+        submittedAnswers.forEach { (qId, optId) ->
+            val compoundKey = "q_${qId}_o_${optId}"
+            updated[compoundKey] = (updated[compoundKey] ?: 0) + 1
+            updated[optId] = (updated[optId] ?: 0) + 1
+        }
+        liveVotes = updated
+        liveRealVotesCount = liveRealVotesCount + 1
+        hasVoted = true
     }
 
     val isDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
@@ -1921,12 +1931,13 @@ fun SurveyCardContent(
                                         selectedAnswers = selectedAnswers + (currentQuestion.id to option.id)
                                         selectedAnswersTexts = selectedAnswersTexts + (currentQuestion.id to option.text)
                                         if (!post.isMultiPage) {
+                                            val singleAnswer = mapOf(currentQuestion.id to option.id)
                                             submitSurveyVotes(
                                                 postId = post.id,
                                                 collectionName = surveyCollection,
                                                 userId = currentUser?.id,
-                                                answers = mapOf(currentQuestion.id to option.id),
-                                                onSuccess = { hasVoted = true },
+                                                answers = singleAnswer,
+                                                onSuccess = { applyLocalSurveyVotes(singleAnswer) },
                                                 onLoginRequired = onProfileClick,
                                                 setIsSubmitting = { isSubmittingVote = it },
                                                 context = context,
@@ -1944,12 +1955,13 @@ fun SurveyCardContent(
                                         selectedAnswers = selectedAnswers + (currentQuestion.id to option.id)
                                         selectedAnswersTexts = selectedAnswersTexts + (currentQuestion.id to option.text)
                                         if (!post.isMultiPage) {
+                                            val singleAnswer = mapOf(currentQuestion.id to option.id)
                                             submitSurveyVotes(
                                                 postId = post.id,
                                                 collectionName = surveyCollection,
                                                 userId = currentUser?.id,
-                                                answers = mapOf(currentQuestion.id to option.id),
-                                                onSuccess = { hasVoted = true },
+                                                answers = singleAnswer,
+                                                onSuccess = { applyLocalSurveyVotes(singleAnswer) },
                                                 onLoginRequired = onProfileClick,
                                                 setIsSubmitting = { isSubmittingVote = it },
                                                 context = context,
@@ -1993,12 +2005,13 @@ fun SurveyCardContent(
                                     val nextQId = selectedOption?.nextQuestionId
                                     
                                     if (nextQId == "END") {
+                                        val finalAnswers = selectedAnswers.toMap()
                                         submitSurveyVotes(
                                             postId = post.id,
                                             collectionName = surveyCollection,
                                             userId = currentUser?.id,
-                                            answers = selectedAnswers,
-                                            onSuccess = { hasVoted = true },
+                                            answers = finalAnswers,
+                                            onSuccess = { applyLocalSurveyVotes(finalAnswers) },
                                             onLoginRequired = onProfileClick,
                                             setIsSubmitting = { isSubmittingVote = it },
                                             context = context,
@@ -2021,12 +2034,13 @@ fun SurveyCardContent(
                                         } else {
                                             if (currentPageIndex < post.surveyQuestions.size - 1) currentPageIndex++
                                             else {
+                                                val finalAnswers = selectedAnswers.toMap()
                                                 submitSurveyVotes(
                                                     postId = post.id,
                                                     collectionName = surveyCollection,
                                                     userId = currentUser?.id,
-                                                    answers = selectedAnswers,
-                                                    onSuccess = { hasVoted = true },
+                                                    answers = finalAnswers,
+                                                    onSuccess = { applyLocalSurveyVotes(finalAnswers) },
                                                     onLoginRequired = onProfileClick,
                                                     setIsSubmitting = { isSubmittingVote = it },
                                                     context = context,
@@ -2038,12 +2052,13 @@ fun SurveyCardContent(
                                         if (currentPageIndex < post.surveyQuestions.size - 1) {
                                             currentPageIndex++
                                         } else {
+                                            val finalAnswers = selectedAnswers.toMap()
                                             submitSurveyVotes(
                                                 postId = post.id,
                                                 collectionName = surveyCollection,
                                                 userId = currentUser?.id,
-                                                answers = selectedAnswers,
-                                                onSuccess = { hasVoted = true },
+                                                answers = finalAnswers,
+                                                onSuccess = { applyLocalSurveyVotes(finalAnswers) },
                                                 onLoginRequired = onProfileClick,
                                                 setIsSubmitting = { isSubmittingVote = it },
                                                 context = context,
@@ -2395,10 +2410,11 @@ fun InlineMicroPoll(
 
     val hasVoted = selectedOptionId != null || isExpired
 
-    DisposableEffect(post.id) {
-        val reg = FirebaseService.db.collection(pollCollection).document(post.id)
-            .addSnapshotListener { snap, err ->
-                if (err != null || snap == null || !snap.exists()) return@addSnapshotListener
+    // One-time fetch for latest poll counts (replaces persistent addSnapshotListener)
+    LaunchedEffect(post.id) {
+        try {
+            val snap = FirebaseService.db.collection(pollCollection).document(post.id).get().await()
+            if (snap != null && snap.exists()) {
                 val vRaw = snap.get("votes") as? Map<*, *>
                 if (vRaw != null) {
                     val map = mutableMapOf<String, Int>()
@@ -2412,7 +2428,9 @@ fun InlineMicroPoll(
                 val rvc = snap.get("realVotesCount")
                 if (rvc is Number) liveRealCount = rvc.toInt()
             }
-        onDispose { reg.remove() }
+        } catch (_: Exception) {
+            // Retain initial post votes
+        }
     }
 
     val totalRealVotes = remember(liveVotes, question) {
@@ -2540,6 +2558,13 @@ fun InlineMicroPoll(
                             isSubmitting = true
                             selectedOptionId = option.id
                             prefs.saveOpinionVote(post.id, option.id)
+                            // Optimistic local count update so percentages reflect immediately without a live snapshot listener
+                            val updatedVotes = liveVotes.toMutableMap()
+                            val compoundKey = "q_${question.id}_o_${option.id}"
+                            updatedVotes[compoundKey] = (updatedVotes[compoundKey] ?: 0) + 1
+                            updatedVotes[option.id] = (updatedVotes[option.id] ?: 0) + 1
+                            liveVotes = updatedVotes
+                            liveRealCount = liveRealCount + 1
 
                             scope.launch {
                                 try {
@@ -3043,6 +3068,9 @@ fun FullStoryBottomSheet(
 fun getOptimizedImageUrl(url: String): String {
     if (url.isBlank()) return url
     if (url.contains("wsrv.nl", ignoreCase = true) ||
+        url.contains("eenadu.net", ignoreCase = true) ||
+        url.contains("ui-avatars.com", ignoreCase = true) ||
+        url.contains("via.placeholder.com", ignoreCase = true) ||
         url.startsWith("file://") ||
         url.startsWith("content://")
     ) {

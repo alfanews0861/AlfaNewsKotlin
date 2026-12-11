@@ -50,6 +50,12 @@ body {
   font-weight: 400 !important;
 }
 
+.font-anek,
+.font-anek-telugu {
+  font-family: 'Anek Telugu', 'Mallanna', sans-serif;
+  font-weight: 400 !important;
+}
+
 .font-headline-hi {
   font-family: 'Baloo 2', sans-serif;
   font-weight: 400 !important;

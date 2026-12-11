@@ -2,7 +2,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import NewsCard from './NewsCard';
 import AdCard from './AdCard';
-import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
+import { preloadAdsterraAds } from './AdsterraNativeBanner';
+import ReporterRecruitmentAdCard, { type ReporterApplyPrefill } from './ReporterRecruitmentAdCard';
+import { preloadDynamicRecruitmentVacancy } from '../services/mandalVacancyService';
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
 import { preloadImages } from '../utils/imageHelper';
@@ -35,7 +37,7 @@ interface LocalNewsFeedProps {
   selectedState?: StateCode | null;
   selectedDistrict?: string | null;
   hideHeader?: boolean;
-  onApplyReporterClick?: () => void;
+  onApplyReporterClick?: (prefill?: ReporterApplyPrefill) => void;
 }
 
 const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
@@ -56,7 +58,7 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
   const [showDownloadPopup, setShowDownloadPopup] = useState(false);
   const seenPostsCountRef = useRef<Set<string>>(new Set());
 
-  // 🎯 3-News Dismissible App Download Popup Trigger:
+  // 🎯 Preload top news images for instant vertical swiping
   useEffect(() => {
     if (!news || news.length === 0) return;
     const mediaUrls = news.slice(0, 8).map(p => p.mediaUrl);
@@ -136,6 +138,17 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
   const effectiveState: StateCode = resolveStateCode(selectedState) || resolveStateCode(activeDistrict) || tempState;
   const targetCollection = getCollectionForEdition(effectiveState, language);
   const userPreferredMandal = (currentUser?.assignedMandal || currentUser?.mandal || localStorage.getItem('user_local_mandal') || '').trim();
+
+  // 🎯 Preload Adsterra native ads & 10th-card dynamic mandal vacancy in background once local feed loads
+  useEffect(() => {
+      if (!news || news.length === 0) return;
+      preloadAdsterraAds();
+      preloadDynamicRecruitmentVacancy({
+          currentUser,
+          selectedState: effectiveState,
+          selectedDistrict: activeDistrict,
+      });
+  }, [news.length > 0, currentUser?.id, currentUser?.district, currentUser?.assignedMandal, effectiveState, activeDistrict]);
 
   const getTimestampValue = (timestamp: any) => {
       if (!timestamp) return Date.now();
@@ -391,22 +404,22 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
                                 <NewsCard post={post} language={language} onProfileClick={onProfileClick} currentUser={currentUser} onCategoryClick={() => {}} onReporterClick={onReporterClick} />
                             </div>
                         ];
-                        // 🎯 Every 5 news articles: Alternate Adsterra Native Ad and Reporter Recruitment Ad Card
-                        if ((index + 1) % 5 === 0) {
-                            const adSlotNumber = Math.floor((index + 1) / 5);
-                            if (adSlotNumber % 2 === 1) {
-                                elements.push(
-                                    <div key={`adsterra-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-zinc-950">
-                                        <AdCard onFallbackApply={onApplyReporterClick} />
-                                    </div>
-                                );
-                            } else {
-                                elements.push(
-                                    <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
-                                        <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
-                                    </div>
-                                );
-                            }
+                        // 🎯 Dynamic Reporter Recruitment Card ONLY after the 10th news card; Adsterra on other 5-card intervals
+                        if (index + 1 === 10) {
+                            elements.push(
+                                <div key={`reporter-recruit-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#08205C]">
+                                    <ReporterRecruitmentAdCard
+                                      currentUser={currentUser}
+                                      selectedState={effectiveState}
+                                      selectedDistrict={activeDistrict}
+                                      onApplyClick={onApplyReporterClick}
+                                    />
+                                </div>
+                            );
+                        } else if ((index + 1) % 5 === 0) {
+                            elements.push(
+                                <AdCard key={`adsterra-${post.id}-${index}`} />
+                            );
                         }
                         return elements;
                     })}

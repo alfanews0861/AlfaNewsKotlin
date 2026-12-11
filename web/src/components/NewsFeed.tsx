@@ -2,7 +2,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import NewsCard from './NewsCard';
 import AdCard from './AdCard';
-import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
+import { preloadAdsterraAds } from './AdsterraNativeBanner';
+import ReporterRecruitmentAdCard, { type ReporterApplyPrefill } from './ReporterRecruitmentAdCard';
+import { preloadDynamicRecruitmentVacancy } from '../services/mandalVacancyService';
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
 import { preloadImages } from '../utils/imageHelper';
@@ -49,7 +51,7 @@ interface NewsFeedProps {
   selectedState?: StateCode | null;
   selectedDistrict?: string | null;
   refreshVersion?: number;
-  onApplyReporterClick?: () => void;
+  onApplyReporterClick?: (prefill?: ReporterApplyPrefill) => void;
 }
 
 const NewsFeed: React.FC<NewsFeedProps> = ({
@@ -143,6 +145,17 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
       () => getCollectionForEdition(effectiveState, language),
       [effectiveState, language]
   );
+
+  // 🎯 Preload Adsterra native ads & 10th-card dynamic mandal vacancy in background once feed loads
+  useEffect(() => {
+      if (!news || news.length === 0) return;
+      preloadAdsterraAds();
+      preloadDynamicRecruitmentVacancy({
+          currentUser,
+          selectedState: effectiveState,
+          selectedDistrict: effectiveDistrict,
+      });
+  }, [news.length > 0, currentUser?.id, currentUser?.district, currentUser?.assignedMandal, effectiveState, effectiveDistrict]);
 
   const getTs = (data: any) => {
       if (!data.timestamp) return Date.now();
@@ -582,22 +595,22 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                 </div>
             ];
             
-            // 🎯 Every 5 news articles: Alternate Adsterra Native Ad and Reporter Recruitment Ad Card
-            if ((index + 1) % 5 === 0) {
-                const adSlotNumber = Math.floor((index + 1) / 5);
-                if (adSlotNumber % 2 === 1) {
-                    elements.push(
-                        <div key={`adsterra-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-zinc-950">
-                            <AdCard onFallbackApply={onApplyReporterClick} />
-                        </div>
-                    );
-                } else {
-                    elements.push(
-                        <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
-                            <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
-                        </div>
-                    );
-                }
+            // 🎯 Dynamic Reporter Recruitment Card ONLY after the 10th news card; Adsterra on other 5-card intervals
+            if (index + 1 === 10) {
+                elements.push(
+                    <div key={`reporter-recruit-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#08205C]">
+                        <ReporterRecruitmentAdCard
+                          currentUser={currentUser}
+                          selectedState={effectiveState}
+                          selectedDistrict={effectiveDistrict}
+                          onApplyClick={onApplyReporterClick}
+                        />
+                    </div>
+                );
+            } else if ((index + 1) % 5 === 0) {
+                elements.push(
+                    <AdCard key={`adsterra-${post.id}-${index}`} />
+                );
             }
             return elements;
         })}

@@ -110,10 +110,13 @@
             android:resource="@xml/gma_ad_services_config"
             tools:replace="android:resource" />
 
-        <!-- Firebase Messaging Defaults (Ensures Hybrid FCM tray notifications use High-Importance channel & AlfaNews icon even when app is killed) -->
+        <!-- Firebase Messaging Defaults (Monochrome white vector icon + brand crimson tint for crisp dark/light headers) -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/app_icon_new" />
+            android:resource="@drawable/ic_notification_small" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notif_accent_brand" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="general_news_v2" />

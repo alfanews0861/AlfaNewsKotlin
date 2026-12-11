@@ -398,7 +398,7 @@ fun UserProfilePageView(
 
                         if (avatarUrl != null) {
                             AsyncImage(
-                                model = avatarUrl,
+                                model = getOptimizedImageUrl(avatarUrl),
                                 contentDescription = effectiveUser.name,
                                 modifier = Modifier
                                     .size(110.dp)
@@ -1226,7 +1226,8 @@ fun UserProfilePageView(
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     AsyncImage(
-                                        model = (reporter.photoUrl ?: "https://ui-avatars.com/api/?name=${URLEncoder.encode(reporter.name, "UTF-8")}&background=random"),
+                                        model = reporter.photoUrl?.takeIf { it.isNotBlank() }?.let { getOptimizedImageUrl(it) }
+                                            ?: "https://ui-avatars.com/api/?name=${URLEncoder.encode(reporter.name, "UTF-8")}&background=random",
                                         contentDescription = null,
                                         modifier = Modifier.size(32.dp).clip(CircleShape),
                                         contentScale = ContentScale.Crop

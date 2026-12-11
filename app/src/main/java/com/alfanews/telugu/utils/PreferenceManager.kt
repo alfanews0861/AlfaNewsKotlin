@@ -954,6 +954,20 @@ class PreferenceManager(context: Context) {
         get() = prefs.getLong("key_last_fcm_synced_time_ms", 0L)
         set(value) = prefs.edit().putLong("key_last_fcm_synced_time_ms", value).apply()
 
+    /**
+     * 5-card rotating notification ID ring (2001..2005).
+     * Keeps up to 5 separate big Way2News-style cards visible independently without bundling;
+     * the 6th card cleanly replaces the oldest one.
+     */
+    @Synchronized
+    fun nextNotificationCardId(): Int {
+        val currentIdx = prefs.getInt("key_notif_card_ring_idx", 0)
+        val safeIdx = ((currentIdx % 5) + 5) % 5
+        val nextIdx = (safeIdx + 1) % 5
+        prefs.edit().putInt("key_notif_card_ring_idx", nextIdx).apply()
+        return 2001 + safeIdx
+    }
+
     private fun saveMandalScores(district: String, scores: Map<String, Int>) {
         val obj = org.json.JSONObject()
         scores.forEach { (k, v) -> obj.put(k, v) }

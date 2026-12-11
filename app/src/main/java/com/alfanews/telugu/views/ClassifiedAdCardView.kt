@@ -65,7 +65,7 @@ fun ClassifiedAdCardView(
                     .height(140.dp)
             ) {
                 AsyncImage(
-                    model = imageUrl.ifEmpty { "https://via.placeholder.com/300x200?text=No+Image" },
+                    model = if (imageUrl.isNotEmpty()) getOptimizedImageUrl(imageUrl) else "https://via.placeholder.com/300x200?text=No+Image",
                     contentDescription = title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,

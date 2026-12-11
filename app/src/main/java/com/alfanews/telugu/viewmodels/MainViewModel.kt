@@ -117,6 +117,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastSyncedFcmUserId: String? = null
     private var lastSyncedFcmTimeMs: Long = 0L
     private val fcmSyncThrottleMs = 15 * 60 * 1000L
+    private var lastWeatherAlertFetchMs: Long = 0L
+    private val weatherAlertThrottleMs = 60 * 60 * 1000L // 1 hour (alerts run 3x/day)
+    private val appConfigThrottleMs = 12 * 60 * 60 * 1000L // 12 hours (force-update config rarely changes)
 
 
     init {
@@ -560,10 +563,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startAppConfigListener() {
         appConfigListener?.remove()
-        appConfigListener = FirebaseService.db.collection("settings").document("android_config")
-            .addSnapshotListener { snapshot, e ->
-                if (e != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
-                
+        appConfigListener = null
+
+        val costPrefs = getApplication<Application>().getSharedPreferences("alfa_cost_opt_prefs", Context.MODE_PRIVATE)
+        val lastFetch = costPrefs.getLong("last_android_config_fetch_ms", 0L)
+        val now = System.currentTimeMillis()
+        if (lastFetch > 0L && (now - lastFetch) < appConfigThrottleMs) {
+            return
+        }
+
+        // One-time fetch (throttled every 12h) instead of persistent real-time listener on every active device
+        FirebaseService.db.collection("settings").document("android_config")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                costPrefs.edit().putLong("last_android_config_fetch_ms", System.currentTimeMillis()).apply()
+                if (snapshot == null || !snapshot.exists()) return@addOnSuccessListener
                 val minCode = (snapshot.get("min_version_code") as? Number)?.toInt() ?: 0
                 if (minCode > 0) {
                     prefs.cachedMinVersionCode = minCode
@@ -611,14 +625,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startWeatherAlertListener() {
         weatherAlertListener?.remove()
-        weatherAlertListener = FirebaseService.db.collection("settings").document("weather_alerts")
-            .addSnapshotListener { snapshot, e ->
-                if (e != null || snapshot == null || !snapshot.exists()) {
+        weatherAlertListener = null
+
+        val now = System.currentTimeMillis()
+        if (cachedWeatherAlertsData != null && (now - lastWeatherAlertFetchMs) < weatherAlertThrottleMs) {
+            updateActiveWeatherAlert()
+            return
+        }
+
+        // One-time fetch (throttled every 1h) instead of persistent real-time listener across all devices
+        FirebaseService.db.collection("settings").document("weather_alerts")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                lastWeatherAlertFetchMs = System.currentTimeMillis()
+                if (snapshot == null || !snapshot.exists()) {
                     cachedWeatherAlertsData = null
                     updateActiveWeatherAlert()
-                    return@addSnapshotListener
+                    return@addOnSuccessListener
                 }
-                
                 cachedWeatherAlertsData = snapshot.data
                 updateActiveWeatherAlert()
             }
@@ -763,6 +787,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _unreadMessagesCount.value = unreadConvCount + unreadUserMsgCount
         }
 
+        val isEditorialOrReporter = isReporter || isAdminStaff || !user.assignedMandal.isNullOrBlank()
+
         // 1. Admin Staff: monitor overall conversations needing admin attention
         if (isAdminStaff && !isReporter) {
             reporterConvListener = FirebaseService.db.collection("reporter_conversations")
@@ -772,8 +798,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     unreadConvCount = snapshot.documents.sumOf { (it.getLong("unreadCountForAdmin") ?: 0L).toInt() }
                     _unreadMessagesCount.value = unreadConvCount + unreadUserMsgCount
                 }
-        } else {
-            // 2. Active Reporters, Former Reporters (మాజీ రిపోర్టర్లు), Applicants, & General Users:
+        } else if (isEditorialOrReporter) {
+            // 2. Active Reporters & Mandal Reporters:
             // A. Listen to reporter_conversations/{user.id} summary
             reporterConvListener = FirebaseService.db.collection("reporter_conversations")
                 .document(user.id)
@@ -793,6 +819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .collection("messages")
                 .whereEqualTo("read", false)
                 .whereEqualTo("senderRole", "ADMIN")
+                .limit(20)
                 .addSnapshotListener { snapshot, e ->
                     if (e != null || snapshot == null) return@addSnapshotListener
                     reporterNoticesList = snapshot.documents.mapNotNull { doc ->
@@ -848,56 +875,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
 
-        // 3. Also listen to users/{userId}/messages for personal messages/notices across all non-admin roles
+        // 3. Personal messages/notices: keep live listener for reporters, use one-time bounded read for regular subscribers
         if (!isAdminStaff) {
-            userMessagesListener = FirebaseService.db.collection("users")
+            val parseUserMessages: (List<com.google.firebase.firestore.DocumentSnapshot>) -> Unit = { unreadDocs ->
+                unreadUserMsgCount = unreadDocs.size
+
+                userNoticesList = unreadDocs.mapNotNull { doc ->
+                    try {
+                        val data = doc.data ?: return@mapNotNull null
+                        val rawType = (data["type"] as? String ?: "NOTICE").trim().uppercase()
+                        val title = data["title"] as? String ?: "ముఖ్య గమనిక"
+                        val body = data["body"] as? String ?: (data["text"] as? String ?: "")
+
+                        // 🛡️ తప్పుడు ఇనాక్టివిటీ / తొలగింపు మెసేజ్‌లను ఫైర్‌స్టోర్ నుండి వెంటనే డిలీట్ చేయి & పాపప్ కాకుండా ఆపు
+                        if (isFalseInactivityNotice(title, body, rawType)) {
+                            try { doc.reference.delete() } catch (_: Exception) {}
+                            return@mapNotNull null
+                        }
+
+                        if (!isManualAdminMessage(data)) return@mapNotNull null
+                        if (body.isBlank() && title.isBlank()) return@mapNotNull null
+
+                        val senderName = data["senderName"] as? String ?: "ఆల్ఫా న్యూస్"
+                        val ts = when (val t = data["timestamp"]) {
+                            is Timestamp -> t.toDate().time
+                            is Number -> t.toLong()
+                            else -> System.currentTimeMillis()
+                        }
+                        AdminNotice(
+                            id = doc.id,
+                            title = title,
+                            text = body,
+                            senderName = senderName,
+                            senderRole = data["senderRole"] as? String ?: "ADMIN",
+                            type = rawType,
+                            isManual = true,
+                            timestamp = ts,
+                            source = "USER_MSG"
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                updateNoticesAndBadge()
+            }
+
+            val userMsgQuery = FirebaseService.db.collection("users")
                 .document(user.id)
                 .collection("messages")
                 .whereEqualTo("read", false)
-                .addSnapshotListener { snapshot, e ->
+                .limit(20)
+
+            if (isEditorialOrReporter) {
+                userMessagesListener = userMsgQuery.addSnapshotListener { snapshot, e ->
                     if (e != null || snapshot == null) return@addSnapshotListener
-                    val unreadDocs = snapshot.documents
-                    unreadUserMsgCount = unreadDocs.size
-
-                    userNoticesList = unreadDocs.mapNotNull { doc ->
-                        try {
-                            val data = doc.data ?: return@mapNotNull null
-                            val rawType = (data["type"] as? String ?: "NOTICE").trim().uppercase()
-                            val title = data["title"] as? String ?: "ముఖ్య గమనిక"
-                            val body = data["body"] as? String ?: (data["text"] as? String ?: "")
-
-                            // 🛡️ తప్పుడు ఇనాక్టివిటీ / తొలగింపు మెసేజ్‌లను ఫైర్‌స్టోర్ నుండి వెంటనే డిలీట్ చేయి & పాపప్ కాకుండా ఆపు
-                            if (isFalseInactivityNotice(title, body, rawType)) {
-                                try { doc.reference.delete() } catch (_: Exception) {}
-                                return@mapNotNull null
-                            }
-
-                            if (!isManualAdminMessage(data)) return@mapNotNull null
-                            if (body.isBlank() && title.isBlank()) return@mapNotNull null
-
-                            val senderName = data["senderName"] as? String ?: "ఆల్ఫా న్యూస్"
-                            val ts = when (val t = data["timestamp"]) {
-                                is Timestamp -> t.toDate().time
-                                is Number -> t.toLong()
-                                else -> System.currentTimeMillis()
-                            }
-                            AdminNotice(
-                                id = doc.id,
-                                title = title,
-                                text = body,
-                                senderName = senderName,
-                                senderRole = data["senderRole"] as? String ?: "ADMIN",
-                                type = rawType,
-                                isManual = true,
-                                timestamp = ts,
-                                source = "USER_MSG"
-                            )
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                    updateNoticesAndBadge()
+                    parseUserMessages(snapshot.documents)
                 }
+            } else {
+                // Regular subscriber: single bounded fetch on session start (0 persistent listeners)
+                userMsgQuery.get().addOnSuccessListener { snapshot ->
+                    if (snapshot != null) {
+                        parseUserMessages(snapshot.documents)
+                    }
+                }
+            }
         }
     }
 
@@ -1061,17 +1102,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun cleanFalseInactivityMessages(userId: String) {
         if (userId.isBlank() || userId == "guest") return
+        val costPrefs = getApplication<Application>().getSharedPreferences("alfa_cost_opt_prefs", Context.MODE_PRIVATE)
+        val cleanedKey = "cleaned_false_inactivity_v1_$userId"
+        if (costPrefs.getBoolean(cleanedKey, false)) {
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // 1. Check and clean reporter_conversations/{userId}/messages
+                // 1. Check and clean reporter_conversations/{userId}/messages (bounded to latest 50)
                 val convMessagesRef = FirebaseService.db.collection("reporter_conversations")
                     .document(userId)
                     .collection("messages")
 
                 val convSnap = try {
-                    convMessagesRef.get().await()
-                } catch (e: Exception) {
-                    null
+                    convMessagesRef.orderBy("timestamp", Query.Direction.DESCENDING).limit(50).get().await()
+                } catch (_: Exception) {
+                    try { convMessagesRef.limit(50).get().await() } catch (_: Exception) { null }
                 }
 
                 var deletedCount = 0
@@ -1097,15 +1143,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                // 2. Check and clean users/{userId}/messages
+                // 2. Check and clean users/{userId}/messages (bounded to latest 50)
                 val userMessagesRef = FirebaseService.db.collection("users")
                     .document(userId)
                     .collection("messages")
 
                 val userSnap = try {
-                    userMessagesRef.get().await()
-                } catch (e: Exception) {
-                    null
+                    userMessagesRef.orderBy("timestamp", Query.Direction.DESCENDING).limit(50).get().await()
+                } catch (_: Exception) {
+                    try { userMessagesRef.limit(50).get().await() } catch (_: Exception) { null }
                 }
 
                 if (userSnap != null && !userSnap.isEmpty) {
@@ -1150,6 +1196,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (e: Exception) {
                     Log.w("MainViewModel", "Failed to update conv doc header: ${e.message}")
                 }
+
+                costPrefs.edit().putBoolean(cleanedKey, true).apply()
             } catch (e: Exception) {
                 Log.w("MainViewModel", "cleanFalseInactivityMessages error: ${e.message}")
             }

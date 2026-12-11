@@ -10,6 +10,7 @@ import CitizenPostPage from './CitizenPostPage';
 import PostNewsPage from './PostNewsPage';
 import PostClassifiedAd from './PostClassifiedAd';
 import JoinReporterPage from './JoinReporterPage';
+import type { ReporterApplyPrefill } from './ReporterRecruitmentAdCard';
 import DistrictPickerModal from './DistrictPickerModal';
 import PreferencesModal from './PreferencesModal';
 import { User, Language, UserRole } from '../types';
@@ -66,6 +67,7 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [preferencesVersion, setPreferencesVersion] = useState(0);
   const [createSubView, setCreateSubView] = useState<'citizen' | 'news' | 'classified' | 'job_application' | null>(null);
+  const [reporterPrefill, setReporterPrefill] = useState<ReporterApplyPrefill | null>(null);
 
   // Keep state & district in sync with currentUser and Edition setup changes
   useEffect(() => {
@@ -176,7 +178,8 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
               onReporterClick={(reporterId) => {
                 navigateTo(`/reporter/${reporterId}`);
               }}
-              onApplyReporterClick={() => {
+              onApplyReporterClick={(prefill) => {
+                setReporterPrefill(prefill || null);
                 setActiveTab('create');
                 setCreateSubView('job_application');
               }}
@@ -197,7 +200,8 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
               onReporterClick={(reporterId) => {
                 navigateTo(`/reporter/${reporterId}`);
               }}
-              onApplyReporterClick={() => {
+              onApplyReporterClick={(prefill) => {
+                setReporterPrefill(prefill || null);
                 setActiveTab('create');
                 setCreateSubView('job_application');
               }}
@@ -255,7 +259,13 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
                 <JoinReporterPage
                   user={currentUser}
                   language={language}
-                  onClose={() => setCreateSubView(null)}
+                  prefillState={reporterPrefill?.stateCode}
+                  prefillDistrict={reporterPrefill?.district}
+                  prefillMandal={reporterPrefill?.mandal}
+                  onClose={() => {
+                    setReporterPrefill(null);
+                    setCreateSubView(null);
+                  }}
                   onLoginRequest={onLoginClick}
                 />
               </div>

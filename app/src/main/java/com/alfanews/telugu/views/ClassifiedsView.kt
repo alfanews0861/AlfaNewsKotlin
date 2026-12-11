@@ -518,7 +518,7 @@ fun ClassifiedAdDetailView(
         // Large Image
         Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
             AsyncImage(
-                model = ad.imageUrl.ifEmpty { "https://via.placeholder.com/600x400?text=No+Image" },
+                model = if (ad.imageUrl.isNotEmpty()) getOptimizedImageUrl(ad.imageUrl) else "https://via.placeholder.com/600x400?text=No+Image",
                 contentDescription = ad.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop

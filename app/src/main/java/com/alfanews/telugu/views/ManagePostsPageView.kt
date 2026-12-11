@@ -468,7 +468,7 @@ fun ManagePostsPageView(
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     AsyncImage(
-                                        model = post.mediaUrl,
+                                        model = getOptimizedImageUrl(post.mediaUrl),
                                         contentDescription = null,
                                         modifier = Modifier
                                             .size(90.dp)

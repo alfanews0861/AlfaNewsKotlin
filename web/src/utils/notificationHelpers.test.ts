@@ -46,9 +46,11 @@ test('buildBroadcastPayload generates valid alfanews://news/{id} deep link and c
   assert.equal(payload.topic, getDistrictTopicName('ఎన్టీఆర్'));
   assert.ok(payload.imageUrl.startsWith('https://wsrv.nl/?url='));
   assert.equal(payload.silent, false);
+  assert.ok(!payload.title.includes('📍'));
+  assert.ok(!payload.title.includes('🔴'));
 });
 
-test('evaluateNotificationHealth detects disabled kill-switches, active pauses, and stuck daily quotas', () => {
+test('evaluateNotificationHealth detects disabled kill-switches, active pauses, slot labels, and stuck daily quotas', () => {
   const now = Date.now();
   const todayIst = getTodayIstDateString(now);
 
@@ -58,7 +60,7 @@ test('evaluateNotificationHealth detects disabled kill-switches, active pauses, 
       breakingNotificationsEnabled: true,
       pauseScheduledUntil: now - 10_000,
       pauseBreakingUntil: 0,
-      lastScheduledSummary: { headline: 'ఉదయం ప్రధాన వార్త', slotHour: 8 },
+      lastScheduledSummary: { headline: 'ఉదయం ప్రధాన వార్త', slotHour: 7, slotMinute: 30, slotLabel: '7:30 AM IST' },
     },
     { date: todayIst, count: 2 },
     now
@@ -66,6 +68,7 @@ test('evaluateNotificationHealth detects disabled kill-switches, active pauses, 
   assert.equal(healthy.needsAttention, false);
   assert.equal(healthy.scheduledPaused, false);
   assert.equal(healthy.dailyBreakingCount, 2);
+  assert.equal(healthy.lastScheduledSlotLabel, '7:30 AM IST');
 
   const stuck = evaluateNotificationHealth(
     {

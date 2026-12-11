@@ -31,6 +31,9 @@ const { getFunctions, httpsCallable } = _functions as any;
 interface JoinReporterPageProps {
     user: User | null;
     language?: Language | LanguageCode;
+    prefillState?: StateCode | null;
+    prefillDistrict?: string | null;
+    prefillMandal?: string | null;
     onClose: () => void;
     onLoginRequest: () => void;
     onOpenChat?: () => void;
@@ -549,6 +552,9 @@ function getFormStrings(lang: LanguageCode): FormStrings {
 const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
     user,
     language,
+    prefillState,
+    prefillDistrict,
+    prefillMandal,
     onClose,
     onLoginRequest,
     onOpenChat,
@@ -558,6 +564,10 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
     const isStateLocked = user?.role !== 'ADMIN' && isRegionSetupDone();
 
     const initialState: StateCode = useMemo(() => {
+        const resolvedPrefill = resolveStateCode(prefillState) || resolveStateCode(prefillDistrict);
+        if (resolvedPrefill && (!isStateLocked || resolvedPrefill === getStoredStateCode())) {
+            return resolvedPrefill;
+        }
         if (isStateLocked) {
             return getStoredStateCode();
         }
@@ -567,14 +577,25 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
             resolveStateCode(user?.district) ||
             getStoredStateCode()
         );
-    }, [isStateLocked, user?.stateCode, user?.state, user?.district]);
+    }, [isStateLocked, prefillState, prefillDistrict, user?.stateCode, user?.state, user?.district]);
 
     const initialDistrict = useMemo(() => {
         const storedDist = typeof localStorage !== 'undefined' ? localStorage.getItem('user_local_district') || '' : '';
-        const candidate = storedDist || user?.district || '';
         const list = EDITIONS[initialState]?.districts || [];
+        if (prefillDistrict && list.includes(prefillDistrict)) {
+            return prefillDistrict;
+        }
+        const candidate = storedDist || user?.district || '';
         return list.includes(candidate) ? candidate : '';
-    }, [initialState, user?.district]);
+    }, [initialState, prefillDistrict, user?.district]);
+
+    const initialMandal = useMemo(() => {
+        const mandals = getMandalsForDistrict(initialDistrict);
+        if (prefillMandal && (mandals.length === 0 || mandals.includes(prefillMandal))) {
+            return prefillMandal;
+        }
+        return getStoredMandal() || '';
+    }, [initialDistrict, prefillMandal]);
 
     const [hasPendingApplication, setHasPendingApplication] = useState(false);
     const [fullName, setFullName] = useState(user?.name || '');
@@ -584,7 +605,7 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
 
     const [selectedState, setSelectedState] = useState<StateCode>(initialState);
     const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
-    const [selectedMandal, setSelectedMandal] = useState(() => getStoredMandal() || '');
+    const [selectedMandal, setSelectedMandal] = useState(initialMandal);
 
     const [interestedArea, setInterestedArea] = useState('');
     const [education, setEducation] = useState('');

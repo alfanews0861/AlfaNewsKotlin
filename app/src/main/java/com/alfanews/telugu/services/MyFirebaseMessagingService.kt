@@ -7,12 +7,23 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.text.Html
-import android.text.TextUtils
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.alfanews.telugu.MainActivity
 import com.alfanews.telugu.R
 import com.alfanews.telugu.utils.NotificationHelper
@@ -22,6 +33,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.alfanews.telugu.services.NotificationActionReceiver
+import java.net.HttpURLConnection
+import java.net.URL
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -74,7 +87,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
 
-        val title = remoteMessage.data["htmlTitle"] ?: remoteMessage.data["title"] ?: remoteMessage.notification?.title
+        val rawCleanHeadline = remoteMessage.data["cleanHeadline"]
+        val title = rawCleanHeadline?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["title"]
+            ?: remoteMessage.data["htmlTitle"]
+            ?: remoteMessage.notification?.title
+        val highlightText = remoteMessage.data["highlightText"]
+        val badgeLabel = remoteMessage.data["badgeLabel"]
         val body = remoteMessage.data["body"] ?: remoteMessage.notification?.body
         val actionUrl = remoteMessage.data["actionUrl"]
         val rawImageUrl = remoteMessage.data["imageUrl"] ?: remoteMessage.data["image"] ?: remoteMessage.notification?.imageUrl?.toString()
@@ -94,10 +113,16 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             "local_news" -> AppNotificationChannel.LOCAL.id
             else -> rawChannelId
         }
+        val isBreakingFlag = remoteMessage.data["isBreaking"] == "true" || channelId == AppNotificationChannel.BREAKING.id
         val isSilent = remoteMessage.data["silent"] == "true"
-        val badgeCount = remoteMessage.data["badge"]?.toIntOrNull() 
-            ?: remoteMessage.data["unreadCount"]?.toIntOrNull() 
-            ?: if (remoteMessage.data["type"] == "REPORTER_MESSAGE" || remoteMessage.data["type"] == "REPORTER_BROADCAST") 1 else 0
+        val isReporterMessage = remoteMessage.data["type"] == "REPORTER_MESSAGE" || remoteMessage.data["type"] == "REPORTER_BROADCAST"
+        val badgeCount = if (isReporterMessage) {
+            remoteMessage.data["badge"]?.toIntOrNull()
+                ?: remoteMessage.data["unreadCount"]?.toIntOrNull()
+                ?: 1
+        } else {
+            0
+        }
 
         try {
             val bundle = android.os.Bundle().apply {
@@ -157,9 +182,23 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        val slotTag = remoteMessage.data["slotTag"]
         val payloadNewsId = remoteMessage.data["newsId"]
-        sendNotification(title ?: "Alfa News", body ?: "", channelId, actionUrl, imageUrl, badgeCount, isSilent, payloadNewsId, slotTag)
+        val resolvedBadgeLabel = badgeLabel?.takeIf { it.isNotBlank() }
+            ?: if (isDistrictNews && !notifDistrict.isNullOrBlank()) notifDistrict else null
+
+        sendNotification(
+            title = title ?: "Alfa News",
+            messageBody = body ?: "",
+            channelId = channelId,
+            actionUrl = actionUrl,
+            imageUrl = imageUrl,
+            badgeCount = badgeCount,
+            isSilent = isSilent,
+            payloadNewsId = payloadNewsId,
+            highlightText = highlightText,
+            badgeLabel = resolvedBadgeLabel,
+            isBreaking = isBreakingFlag
+        )
     }
 
     /**
@@ -481,74 +520,219 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     /**
-     * నోటిఫికేషన్ టైటిల్ మరియు బాడీని HTML కలరింగ్ మరియు రామభద్ర ఫాంట్‌తో ఫార్మాట్ చేస్తుంది.
-     * మొదటి హుక్ లేదా ముఖ్య పదాన్ని ఎరుపు రంగు (#E53935) లో చూపిస్తుంది (బోల్డ్ లేకుండా).
+     * Strips leading emojis, redundant prefixes ("🔴 Breaking:", "☀️ శుభోదయం:", etc.) and HTML tags
+     * so Way2News-style cards render crisp, uncluttered Telugu headlines.
      */
-    private fun formatHtmlNotificationText(rawText: String, isTitle: Boolean = false): CharSequence {
+    private fun cleanNotificationHeadline(rawText: String): String {
         if (rawText.isBlank()) return ""
-
-        val trimmed = rawText.trim()
-
-        // ఇప్పటికే HTML ఉంటే బోల్డ్ ట్యాగ్‌లు తీసేసి నేరుగా పార్స్ చేస్తాం ("bold vaddu")
-        if (trimmed.contains("<font") || trimmed.contains("<span") || trimmed.contains("<b") || trimmed.contains("<strong")) {
-            val withoutBold = trimmed
-                .replace("<b>", "", ignoreCase = true)
-                .replace("</b>", "", ignoreCase = true)
-                .replace("<strong>", "", ignoreCase = true)
-                .replace("</strong>", "", ignoreCase = true)
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                Html.fromHtml(withoutBold, Html.FROM_HTML_MODE_LEGACY)
+        val plain = if (rawText.contains("<") && rawText.contains(">")) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                Html.fromHtml(rawText, Html.FROM_HTML_MODE_LEGACY).toString()
             } else {
                 @Suppress("DEPRECATION")
-                Html.fromHtml(withoutBold)
+                Html.fromHtml(rawText).toString()
+            }
+        } else {
+            rawText
+        }
+        return plain
+            .replace(Regex("^[\\p{So}\\p{Cs}\\uFE0F\\u200D\\s]+"), "")
+            .replace(Regex("^(?:Breaking|Urgent|బ్రేకింగ్|తాజా వార్త|శుభోదయం|సాయంత్రం అప్‌డేట్|రాత్రి వార్తలు)\\s*[:\\-]\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    /**
+     * Way2News-style 2-Color Spannable Headline Builder:
+     * - Primary text adapts automatically to Light (#111827) and Dark (#F8FAFC) shades
+     * - Highlighted punchline uses vibrant adaptive crimson (#D32F2F light / #FF4760 dark)
+     * - Highlights the punchline AFTER `..` / `:` (or explicit highlightText), never splitting emojis or half-words.
+     */
+    private fun buildWay2NewsSpannable(rawHeadline: String, explicitHighlight: String? = null): CharSequence {
+        val clean = cleanNotificationHeadline(rawHeadline)
+        if (clean.isBlank()) return ""
+
+        val highlightColor = ContextCompat.getColor(this, R.color.notif_highlight_red)
+        val spannable = SpannableString(clean)
+
+        // 1. Explicit highlight phrase sent from backend
+        val targetHighlight = explicitHighlight?.trim()?.takeIf { it.length >= 3 }
+        if (targetHighlight != null) {
+            val startIdx = clean.indexOf(targetHighlight)
+            if (startIdx >= 0) {
+                spannable.setSpan(
+                    ForegroundColorSpan(highlightColor),
+                    startIdx,
+                    startIdx + targetHighlight.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                return spannable
             }
         }
 
-        val htmlFormatted = if (isTitle) {
-            // టైటిల్ అయితే: మొదటి హుక్/కీవర్డ్‌ను ఎరుపు రంగులోకి (#E53935) మారుస్తాం, రామభద్ర ఫాంట్, బోల్డ్ లేదు
-            val delimiter = when {
-                trimmed.contains("..") -> ".."
-                trimmed.contains(":") -> ":"
-                trimmed.contains(" - ") -> " - "
-                else -> null
+        // 2. Separator rule: highlight punchline AFTER ".." or ":" (matches Way2News visual rhythm)
+        val sepIndex = when {
+            clean.contains("..") -> clean.indexOf("..") + 2
+            clean.contains(":") -> clean.indexOf(":") + 1
+            clean.contains(" - ") -> clean.indexOf(" - ") + 3
+            else -> -1
+        }
+        if (sepIndex in 1 until clean.length - 2) {
+            var hlStart = sepIndex
+            while (hlStart < clean.length && clean[hlStart].isWhitespace()) hlStart++
+            if (hlStart < clean.length) {
+                spannable.setSpan(
+                    ForegroundColorSpan(highlightColor),
+                    hlStart,
+                    clean.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                return spannable
             }
+        }
 
-            if (delimiter != null) {
-                val idx = trimmed.indexOf(delimiter)
-                val prefix = trimmed.substring(0, idx + delimiter.length)
-                val suffix = trimmed.substring(idx + delimiter.length)
-                "<font color=\"#E53935\" face=\"ramabhadra\">${TextUtils.htmlEncode(prefix)}</font><font face=\"ramabhadra\">${TextUtils.htmlEncode(suffix)}</font>"
-            } else {
-                val words = trimmed.split(Regex("\\s+"))
-                if (words.size > 2) {
-                    val prefix = words.take(2).joinToString(" ")
-                    val suffix = " " + words.drop(2).joinToString(" ")
-                    "<font color=\"#E53935\" face=\"ramabhadra\">${TextUtils.htmlEncode(prefix)}</font><font face=\"ramabhadra\">${TextUtils.htmlEncode(suffix)}</font>"
-                } else {
-                    "<font color=\"#E53935\" face=\"ramabhadra\">${TextUtils.htmlEncode(trimmed)}</font>"
+        // 3. Phrase rule (no separator): highlight the second half / punchline clause
+        val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size >= 4) {
+            val splitWordIndex = words.size / 2
+            val punchline = words.drop(splitWordIndex).joinToString(" ")
+            val hlStart = clean.lastIndexOf(punchline)
+            if (hlStart >= 0) {
+                spannable.setSpan(
+                    ForegroundColorSpan(highlightColor),
+                    hlStart,
+                    clean.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        } else if (words.size >= 2) {
+            val punchline = words.drop(1).joinToString(" ")
+            val hlStart = clean.lastIndexOf(punchline)
+            if (hlStart >= 0) {
+                spannable.setSpan(
+                    ForegroundColorSpan(highlightColor),
+                    hlStart,
+                    clean.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
+        return spannable
+    }
+
+    /**
+     * Cold-start resilient bitmap downloader for background FCM notifications:
+     * Uses fast direct HttpURLConnection (zero Coil cold-start delay when app was killed)
+     * with safe downsampling + Coil fallback, capped at 3.5 seconds total.
+     */
+    private suspend fun fetchNotificationBitmap(imageUrl: String?): Bitmap? {
+        if (imageUrl.isNullOrBlank()) return null
+        return withTimeoutOrNull(3500L) {
+            // Fast path: direct HttpURLConnection (reliable even on OEM-killed cold starts)
+            try {
+                val url = URL(imageUrl)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 2500
+                    readTimeout = 2500
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android; AlfaNews)")
+                    setRequestProperty("Accept", "image/webp,image/jpeg,image/png,*/*")
                 }
+                try {
+                    if (conn.responseCode in 200..299) {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        if (bytes.isNotEmpty()) {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                            var sampleSize = 1
+                            while (bounds.outWidth / sampleSize > 960 || bounds.outHeight / sampleSize > 960) {
+                                sampleSize *= 2
+                            }
+                            val decodeOpts = BitmapFactory.Options().apply {
+                                inSampleSize = sampleSize
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                            if (decoded != null) return@withTimeoutOrNull decoded
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                Log.w("MyFirebaseMsgService", "Direct image fetch failed, trying Coil fallback: ${e.message}")
             }
-        } else {
-            // బాడీ అయితే: పూర్తి టెక్స్ట్‌కు ramabhadra ఫాంట్ మాత్రమే అప్లై చేస్తాం
-            "<font face=\"ramabhadra\">${TextUtils.htmlEncode(trimmed)}</font>"
-        }
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Html.fromHtml(htmlFormatted, Html.FROM_HTML_MODE_LEGACY)
-        } else {
-            @Suppress("DEPRECATION")
-            Html.fromHtml(htmlFormatted)
+            // Secondary path: Coil cache / loader fallback
+            try {
+                val request = ImageRequest.Builder(this@MyFirebaseMessagingService)
+                    .data(imageUrl)
+                    .size(960, 540)
+                    .allowHardware(false)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build()
+                val result = SingletonImageLoader.get(this@MyFirebaseMessagingService).execute(request)
+                if (result is SuccessResult) {
+                    return@withTimeoutOrNull result.image.toBitmap()
+                }
+            } catch (e: Exception) {
+                Log.w("MyFirebaseMsgService", "Coil image fallback failed: ${e.message}")
+            }
+            null
         }
     }
 
     /**
-     * సిస్టమ్ ట్రేలో నోటిఫికేషన్‌ను ప్రదర్శిస్తుంది.
-     * 
-     * @param title నోటిఫికేషన్ శీర్షిక.
-     * @param messageBody నోటిఫికేషన్ సందేశం.
-     * @param channelId ఛానెల్ ID.
-     * @param actionUrl నోటిఫికేషన్ క్లిక్ చేసినప్పుడు తెరవవలసిన URL (ఉంటే).
-     * @param imageUrl నోటిఫికేషన్‌లో చూపించాల్సిన చిత్రం URL.
+     * Center-crops a Bitmap into a crisp rounded square for the Way2News collapsed left thumbnail (72dp).
+     */
+    private fun createRoundedSquareBitmap(source: Bitmap, targetSizePx: Int = 216, radiusPx: Float = 24f): Bitmap {
+        val minDim = minOf(source.width, source.height).coerceAtLeast(1)
+        val cropX = (source.width - minDim) / 2
+        val cropY = ((source.height - minDim) * 0.25f).toInt().coerceAtLeast(0)
+        val srcRect = Rect(cropX, cropY, cropX + minDim, (cropY + minDim).coerceAtMost(source.height))
+
+        val output = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val dstRectF = RectF(0f, 0f, targetSizePx.toFloat(), targetSizePx.toFloat())
+        canvas.drawRoundRect(dstRectF, radiusPx, radiusPx, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(source, srcRect, Rect(0, 0, targetSizePx, targetSizePx), paint)
+        return output
+    }
+
+    /**
+     * Creates a clean 16:9 rounded hero banner for the Way2News expanded card view.
+     */
+    private fun createRoundedHeroBitmap(source: Bitmap, targetWidthPx: Int = 720, targetHeightPx: Int = 380, radiusPx: Float = 24f): Bitmap {
+        val targetRatio = targetWidthPx.toFloat() / targetHeightPx.toFloat()
+        val srcRatio = source.width.toFloat() / source.height.coerceAtLeast(1).toFloat()
+        val srcRect = if (srcRatio > targetRatio) {
+            val cropW = (source.height * targetRatio).toInt().coerceAtLeast(1)
+            val x = (source.width - cropW) / 2
+            Rect(x, 0, x + cropW, source.height)
+        } else {
+            val cropH = (source.width / targetRatio).toInt().coerceAtLeast(1)
+            val y = ((source.height - cropH) * 0.25f).toInt().coerceAtLeast(0)
+            Rect(0, y, source.width, (y + cropH).coerceAtMost(source.height))
+        }
+
+        val output = Bitmap.createBitmap(targetWidthPx, targetHeightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val dstRectF = RectF(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat())
+        canvas.drawRoundRect(dstRectF, radiusPx, radiusPx, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(source, srcRect, Rect(0, 0, targetWidthPx, targetHeightPx), paint)
+        return output
+    }
+
+    /**
+     * సిస్టమ్ ట్రేలో Way2News తరహా పెద్ద రిచ్ కార్డ్ నోటిఫికేషన్‌ను ప్రదర్శిస్తుంది.
+     * - Collapsed: Left 72dp rounded square photo + Large 17sp 2-color bold Telugu headline
+     * - Expanded: Full-width rounded hero image + 18sp 2-color headline + Read/Share buttons
+     * - Anti-Bundling: Up to 5 separate cards (IDs 2001..2005) with unique group keys
      */
     private fun sendNotification(
         title: String,
@@ -559,38 +743,47 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         badgeCount: Int = 0,
         isSilent: Boolean = false,
         payloadNewsId: String? = null,
-        slotTag: String? = null
+        highlightText: String? = null,
+        badgeLabel: String? = null,
+        isBreaking: Boolean = false
     ) {
-        // ✅ FIX: Run synchronously inside onMessageReceived() on IO dispatcher (with strict 2.5s image cap)
+        // ✅ Run synchronously inside onMessageReceived() on IO dispatcher (strict 3.5s image cap)
         // so Android OS / OEM Doze kills NEVER terminate the service before notificationManager.notify() fires.
         runBlocking(Dispatchers.IO) {
             try {
                 // 🌙 Client-side Quiet Hours Guard (11:00 PM - 6:00 AM IST):
                 val currentHour = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).get(java.util.Calendar.HOUR_OF_DAY)
                 val isQuietHours = currentHour >= 23 || currentHour < 6
-                val isEmergency = channelId == AppNotificationChannel.BREAKING.id &&
-                    listOf("భూకంపం", "తుఫాను", "వరదలు", "సునామి", "భారీ విపత్తు", "ఎమర్జెన్సీ").any { title.contains(it) || messageBody.contains(it) }
+                val isEmergency = (isBreaking || channelId == AppNotificationChannel.BREAKING.id) &&
+                    listOf("భూకంపం", "తుఫాను", "వరదలు", "సునామి", "భారీ విపత్తు", "ఎమర్జెన్సీ", "గ్యాస్ లీక్", "విష వాయువు").any {
+                        title.contains(it) || messageBody.contains(it)
+                    }
 
                 if (isQuietHours && !isEmergency && channelId != AppNotificationChannel.ADMIN.id) {
                     Log.d("MyFirebaseMsgService", "Quiet hours active (hour $currentHour). Suppressing late-night notification presentation.")
                     return@runBlocking
                 }
 
-                // 🛡️ ZERO-FLOODING STABLE NOTIFICATION IDs (Way2News Slot Architecture)
-                val notificationId = when (channelId) {
-                    AppNotificationChannel.BREAKING.id -> 1001
-                    AppNotificationChannel.LOCAL.id -> 1002
-                    AppNotificationChannel.WEATHER.id -> 1003
-                    AppNotificationChannel.ADMIN.id -> (System.currentTimeMillis() and 0x7fffffffL).toInt()
-                    else -> 1000
+                val prefs = PreferenceManager.getInstance(applicationContext)
+                // 🛡️ 5 SEPARATE BIG CARDS WITHOUT AUTO-BUNDLING (Ring IDs 2001..2005)
+                val notificationId = if (channelId == AppNotificationChannel.ADMIN.id) {
+                    (System.currentTimeMillis() and 0x7fffffffL).toInt()
+                } else {
+                    prefs.nextNotificationCardId()
                 }
+
                 val newsId = payloadNewsId?.takeIf { it.isNotBlank() }
                     ?: Uri.parse(actionUrl ?: "").lastPathSegment
                     ?: ""
 
-                val styledTitle = formatHtmlNotificationText(title, isTitle = true)
-                val styledBody = formatHtmlNotificationText(messageBody, isTitle = false)
-                val defaultLargeIcon = getDefaultLargeIcon()
+                val cleanHeadline = cleanNotificationHeadline(title).ifBlank {
+                    cleanNotificationHeadline(messageBody).ifBlank { "ఆల్ఫా న్యూస్ తాజా వార్త" }
+                }
+                val styledHeadline = buildWay2NewsSpannable(cleanHeadline, highlightText)
+                val cleanBody = cleanNotificationHeadline(messageBody)
+                val showSeparateBody = cleanBody.isNotBlank() &&
+                    !cleanBody.equals(cleanHeadline, ignoreCase = true) &&
+                    !cleanHeadline.contains(cleanBody.take(24), ignoreCase = true)
 
                 // 1. ప్రధాన క్లిక్ యాక్షన్: వార్తను చదవడం
                 val intent = Intent(this@MyFirebaseMessagingService, MainActivity::class.java).apply {
@@ -627,44 +820,103 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 val chooserIntent = Intent.createChooser(sendIntent, "వార్తను షేర్ చేయండి")
                 val sharePendingIntent = PendingIntent.getActivity(
                     this@MyFirebaseMessagingService,
-                    notificationId + 1,
+                    notificationId + 100,
                     chooserIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
-                // 🖼️ Rich Notification: 2.5s strict timeout so notification posts reliably even on slow cellular
-                var bitmap: Bitmap? = null
-                if (!imageUrl.isNullOrBlank()) {
-                    try {
-                        withTimeoutOrNull(2500L) {
-                            val request = ImageRequest.Builder(this@MyFirebaseMessagingService)
-                                .data(imageUrl)
-                                .size(1024, 512)
-                                .allowHardware(false)
-                                .diskCachePolicy(CachePolicy.ENABLED)
-                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                .build()
-                            val result = SingletonImageLoader.get(this@MyFirebaseMessagingService).execute(request)
-                            if (result is SuccessResult) {
-                                bitmap = result.image.toBitmap()
-                            }
+                // 🖼️ Fetch & style bitmaps cleanly
+                val rawBitmap = fetchNotificationBitmap(imageUrl)
+                val fallbackIcon = if (rawBitmap == null) getDefaultLargeIcon() else null
+                val squareThumbBitmap = try {
+                    (rawBitmap ?: fallbackIcon)?.let { createRoundedSquareBitmap(it) }
+                } catch (_: Exception) {
+                    rawBitmap ?: fallbackIcon
+                }
+                val heroBannerBitmap = try {
+                    rawBitmap?.let { createRoundedHeroBitmap(it) }
+                } catch (_: Exception) {
+                    rawBitmap
+                }
+
+                val cleanBadge = badgeLabel?.trim()?.takeIf { it.isNotBlank() && it.length <= 24 }
+                val hasBadgeRow = isBreaking || cleanBadge != null
+
+                // 🎨 Build Way2News-Style Collapsed RemoteViews (Left 72dp Square Photo + Right 17sp 2-Color Headline)
+                val collapsedViews = RemoteViews(packageName, R.layout.notification_way2news_collapsed).apply {
+                    setTextViewText(R.id.notif_headline, styledHeadline)
+                    if (squareThumbBitmap != null) {
+                        setImageViewBitmap(R.id.notif_thumb, squareThumbBitmap)
+                    } else {
+                        setImageViewResource(R.id.notif_thumb, R.drawable.app_icon_new)
+                    }
+                    if (hasBadgeRow) {
+                        setViewVisibility(R.id.notif_badge_row, View.VISIBLE)
+                        setViewVisibility(R.id.notif_breaking_pill, if (isBreaking) View.VISIBLE else View.GONE)
+                        if (cleanBadge != null) {
+                            setTextViewText(R.id.notif_meta_tag, cleanBadge)
+                            setViewVisibility(R.id.notif_meta_tag, View.VISIBLE)
+                        } else {
+                            setViewVisibility(R.id.notif_meta_tag, View.GONE)
                         }
-                    } catch (e: Exception) {
-                        Log.e("MyFirebaseMsgService", "Coil image load failed, showing text-only notification", e)
+                    } else {
+                        setViewVisibility(R.id.notif_badge_row, View.GONE)
                     }
                 }
 
+                // 🎨 Build Way2News-Style Expanded RemoteViews (Large 18sp 2-Color Headline + Full-Width Hero Image)
+                val expandedViews = RemoteViews(packageName, R.layout.notification_way2news_expanded).apply {
+                    setTextViewText(R.id.notif_expanded_headline, styledHeadline)
+                    if (hasBadgeRow) {
+                        setViewVisibility(R.id.notif_expanded_badge_row, View.VISIBLE)
+                        setViewVisibility(R.id.notif_expanded_breaking_pill, if (isBreaking) View.VISIBLE else View.GONE)
+                        if (cleanBadge != null) {
+                            setTextViewText(R.id.notif_expanded_meta_tag, cleanBadge)
+                            setViewVisibility(R.id.notif_expanded_meta_tag, View.VISIBLE)
+                        } else {
+                            setViewVisibility(R.id.notif_expanded_meta_tag, View.GONE)
+                        }
+                    } else {
+                        setViewVisibility(R.id.notif_expanded_badge_row, View.GONE)
+                    }
+
+                    if (heroBannerBitmap != null) {
+                        setImageViewBitmap(R.id.notif_expanded_image, heroBannerBitmap)
+                        setViewVisibility(R.id.notif_expanded_image, View.VISIBLE)
+                    } else {
+                        setViewVisibility(R.id.notif_expanded_image, View.GONE)
+                    }
+
+                    if (showSeparateBody) {
+                        setTextViewText(R.id.notif_expanded_body, cleanBody)
+                        setViewVisibility(R.id.notif_expanded_body, View.VISIBLE)
+                    } else {
+                        setViewVisibility(R.id.notif_expanded_body, View.GONE)
+                    }
+                }
+
+                val brandAccentColor = ContextCompat.getColor(this@MyFirebaseMessagingService, R.color.notif_accent_brand)
+                val uniqueGroupKey = "alfa_news_card_$notificationId"
+
                 val notificationBuilder = NotificationCompat.Builder(this@MyFirebaseMessagingService, channelId)
-                    .setSmallIcon(R.drawable.app_icon_new)
-                    .setContentTitle(styledTitle)
-                    .setContentText(styledBody)
+                    .setSmallIcon(R.drawable.ic_notification_small)
+                    .setColor(brandAccentColor)
+                    .setContentTitle(styledHeadline)
+                    .setContentText(if (showSeparateBody) cleanBody else cleanHeadline)
+                    .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                    .setCustomContentView(collapsedViews)
+                    .setCustomBigContentView(expandedViews)
                     .setAutoCancel(true)
                     .setContentIntent(pendingIntent)
                     .setShowWhen(true)
                     .setWhen(System.currentTimeMillis())
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setPriority(if (isSilent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-                    .addAction(R.drawable.ic_launcher_foreground, "చదవండి", pendingIntent)
-                    .addAction(R.drawable.ic_launcher_foreground, "షేర్ చేయండి", sharePendingIntent)
+                    // Unique group key per ring slot prevents Samsung One UI & Android from collapsing 2 stories into 1 tiny bundle!
+                    .setGroup(uniqueGroupKey)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
+                    .addAction(0, "చదవండి", pendingIntent)
+                    .addAction(0, "షేర్ చేయండి", sharePendingIntent)
 
                 if (!isSilent) {
                     notificationBuilder.setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -672,46 +924,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     notificationBuilder.setSilent(true)
                 }
 
+                // Only attach numeric badge count for reporter inbox messages (never show confusing "22" count on news cards)
                 if (badgeCount > 0) {
                     notificationBuilder.setNumber(badgeCount)
                 }
 
-                val largeIconBitmap = bitmap ?: defaultLargeIcon
-                if (largeIconBitmap != null) {
-                    notificationBuilder.setLargeIcon(largeIconBitmap)
-                }
-
-                if (bitmap != null) {
-                    notificationBuilder.setStyle(
-                        NotificationCompat.BigPictureStyle()
-                            .bigPicture(bitmap)
-                            .bigLargeIcon(null as Bitmap?)
-                            .setBigContentTitle(styledTitle)
-                            .setSummaryText(styledBody)
-                    )
-                } else {
-                    notificationBuilder.setStyle(
-                        NotificationCompat.BigTextStyle()
-                            .setBigContentTitle(styledTitle)
-                            .bigText(styledBody)
-                    )
-                }
-
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    val priority = if (channelId == AppNotificationChannel.BREAKING.id) {
-                        NotificationCompat.PRIORITY_HIGH
-                    } else {
-                        NotificationCompat.PRIORITY_DEFAULT
-                    }
-                    notificationBuilder.priority = priority
-                }
-
                 val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                if (!slotTag.isNullOrBlank()) {
-                    notificationManager.notify(slotTag, notificationId, notificationBuilder.build())
-                } else {
-                    notificationManager.notify(notificationId, notificationBuilder.build())
-                }
+                notificationManager.notify(notificationId, notificationBuilder.build())
             } catch (t: Throwable) {
                 Log.e("MyFirebaseMsgService", "Error posting notification: ${t.message}", t)
             }

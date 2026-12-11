@@ -37,6 +37,7 @@ import com.alfanews.telugu.viewmodels.NewsFeedViewModel
 import com.alfanews.telugu.views.MainScreen
 import com.alfanews.telugu.views.SplashScreenView
 import com.alfanews.telugu.views.MandatoryUpdateScreen
+import com.alfanews.telugu.views.getOptimizedImageUrl
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -289,8 +290,9 @@ class MainActivity : ComponentActivity() {
                         if (newsLoaded.isNotEmpty()) {
                             newsLoaded.take(5).forEach { post ->
                                 if (post.mediaUrl.isNotEmpty()) {
+                                    val optimizedUrl = getOptimizedImageUrl(post.mediaUrl)
                                     val request = ImageRequest.Builder(this@MainActivity)
-                                        .data(post.mediaUrl)
+                                        .data(optimizedUrl)
                                         .allowHardware(true)
                                         .crossfade(false)
                                         .memoryCachePolicy(CachePolicy.ENABLED)
@@ -303,8 +305,9 @@ class MainActivity : ComponentActivity() {
                         if (localNewsLoaded.isNotEmpty()) {
                             localNewsLoaded.take(5).forEach { post ->
                                 if (post.mediaUrl.isNotEmpty()) {
+                                    val optimizedUrl = getOptimizedImageUrl(post.mediaUrl)
                                     val request = ImageRequest.Builder(this@MainActivity)
-                                        .data(post.mediaUrl)
+                                        .data(optimizedUrl)
                                         .allowHardware(true)
                                         .crossfade(false)
                                         .memoryCachePolicy(CachePolicy.ENABLED)
@@ -316,9 +319,10 @@ class MainActivity : ComponentActivity() {
                         }
                         if (localAds.isNotEmpty()) {
                             localAds.take(2).forEach { ad ->
-                                if (ad.bannerUrl.isNotEmpty()) {
+                                if (ad.bannerUrl.isNotEmpty() && ad.adMediaType == com.alfanews.telugu.models.AdMediaType.IMAGE) {
+                                    val optimizedAdUrl = getOptimizedImageUrl(ad.bannerUrl)
                                     val adRequest = ImageRequest.Builder(this@MainActivity)
-                                        .data(ad.bannerUrl)
+                                        .data(optimizedAdUrl)
                                         .allowHardware(true)
                                         .crossfade(false)
                                         .memoryCachePolicy(CachePolicy.ENABLED)

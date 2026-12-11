@@ -147,7 +147,7 @@ fun LocalAdCardView(
                 when (ad.adMediaType) {
                     AdMediaType.IMAGE -> {
                         AsyncImage(
-                            model = ad.bannerUrl,
+                            model = getOptimizedImageUrl(ad.bannerUrl),
                             contentDescription = "Ad Image",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit

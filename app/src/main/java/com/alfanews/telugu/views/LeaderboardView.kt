@@ -137,7 +137,8 @@ fun LeaderboardEntryCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             AsyncImage(
-                model = reporter.photoUrl ?: "https://ui-avatars.com/api/?name=${reporter.name}&background=random",
+                model = reporter.photoUrl?.takeIf { it.isNotBlank() }?.let { getOptimizedImageUrl(it) }
+                    ?: "https://ui-avatars.com/api/?name=${reporter.name}&background=random",
                 contentDescription = null,
                 modifier = Modifier
                     .size(50.dp)

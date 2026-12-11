@@ -71,7 +71,7 @@ fun InAppNotificationView(
             ) {
                 if (!post.mediaUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = post.mediaUrl,
+                        model = getOptimizedImageUrl(post.mediaUrl),
                         contentDescription = null,
                         modifier = Modifier
                             .size(50.dp)

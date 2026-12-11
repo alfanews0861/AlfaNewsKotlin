@@ -876,13 +876,14 @@ MULTI-STORY RULE:
 - Split into 2-3 separate objects in 'stories' ONLY if the input genuinely covers multiple distinct events/topics (assigning each its matching 'matchedImageIndex'). Otherwise return 1 story.
 
 NOTIFICATION & PRIORITY RULES:
-- isBreaking = true (with tone: "BREAKING", notificationWorthy: true) for:
-  1. Direct statements, speeches, press meets, tweets, or quotes from the 7 top AP/TS leaders: Chandrababu Naidu, Revanth Reddy, Y.S. Jagan Mohan Reddy, KCR, Pawan Kalyan, Nara Lokesh, KTR.
-  2. Major disasters, multi-casualty accidents, severe weather red alerts, major state policy/budget/exam/holiday decisions, or major public-safety emergencies.
-  (Keep false for minor single-vehicle accidents, petty local disputes, or routine meetings.)
-- notificationWorthy = true for the 7 top leaders above, major welfare/policy updates, utility/exam/job alerts, or notable regional developments; false for routine photo-ops, felicitations, or trivial ward complaints.
-- notificationTitle: Crisp 6-9 word Telugu title (no colons, no clickbait) if isBreaking or notificationWorthy; else "".
-- qualityScore (0.0-10.0): 9-10 for top-7 leader statements/major policy/emergencies; 6-8 for standard civic/regional news; 1-4 for low-substance routine filler.
+- isBreaking = true (with tone: "BREAKING", notificationWorthy: true) STRICTLY ONLY for:
+  1. Major disasters, multi-casualty accidents, severe weather red alerts, major public-safety emergencies.
+  2. Major state/central government policy, budget, cabinet, High Court/Supreme Court, exam, or holiday announcements affecting lakhs of citizens.
+  3. Direct major announcements or policy decisions from the 7 top AP/TS leaders (Chandrababu Naidu, Revanth Reddy, Y.S. Jagan Mohan Reddy, KCR, Pawan Kalyan, Nara Lokesh, KTR) where the leader is the main subject of the headline.
+  (STRICTLY keep isBreaking = false for routine political speeches/accusations, casual leader mentions, minor single-vehicle accidents, petty local disputes, or routine meetings!)
+- notificationWorthy = true for important public-interest, welfare, utility, exam, job, cinema, sports, or notable regional stories; false for routine photo-ops, felicitations, or trivial ward complaints.
+- notificationTitle: Crisp 6-10 word Way2News-style Telugu headline (NO emojis, NO "Breaking:" prefix; optionally use ":" or ".." to separate topic from punchline) if isBreaking or notificationWorthy; else "".
+- qualityScore (0.0-10.0): 9-10 for true breaking emergencies/major policy/major leader announcements; 6-8 for solid civic/regional/general news; 1-4 for low-substance routine filler.
 - tone: BREAKING | URGENT | IMPORTANT | NORMAL | SOFT.
 `;
 
@@ -1692,7 +1693,15 @@ async function runNewsPostPipeline(
                     try {
                         updatePayload.pipelineHandled = true;
                         updatePayload.notificationHandled = true;
-                        await dispatchBreakingNotification(targetPostId, updatePayload);
+                        const mergedNotifPayload = {
+                            ...latestData,
+                            ...updatePayload,
+                            id: targetPostId,
+                            mediaUrl: updatePayload.mediaUrl || storyMediaUrl || latestData.mediaUrl || "",
+                            thumbnailUrl: updatePayload.thumbnailUrl || latestData.thumbnailUrl || "",
+                            timestamp: latestData.timestamp || Date.now(),
+                        };
+                        await dispatchBreakingNotification(targetPostId, mergedNotifPayload);
                     } catch (notifErr: any) {
                         console.warn(`[PIPELINE_NOTIF_WARN] Direct breaking notification skipped/failed for ${targetPostId}:`, notifErr?.message || notifErr);
                     }
@@ -2867,10 +2876,25 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
         const items: any[] = [];
 
         for (const colName of ALL_NEWS_COLLECTIONS) {
-            const snapshot = await db.collection(colName)
-                .where('timestamp', '>=', admin.firestore.Timestamp.fromDate(lookbackTime))
-                .limit(150)
-                .get();
+            const lookbackTs = admin.firestore.Timestamp.fromDate(lookbackTime);
+            let snapshot: admin.firestore.QuerySnapshot;
+            try {
+                snapshot = await db.collection(colName)
+                    .where('isReporter', '==', true)
+                    .where('timestamp', '>=', lookbackTs)
+                    .orderBy('timestamp', 'desc')
+                    .limit(60)
+                    .get();
+            } catch (indexErr: any) {
+                // Fallback for collections whose composite index is (isReporter, approved, timestamp)
+                snapshot = await db.collection(colName)
+                    .where('isReporter', '==', true)
+                    .where('approved', '==', false)
+                    .where('timestamp', '>=', lookbackTs)
+                    .orderBy('timestamp', 'desc')
+                    .limit(60)
+                    .get();
+            }
             totalScanned += snapshot.size;
 
             // 0. Auto-recover posts falsely marked REJECTED due to approval remarks
@@ -2993,13 +3017,11 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
 }
 
 export const scheduleReprocessFailedReporterNews = onSchedule({
-    schedule: "*/30 6-23 * * *",
+    schedule: "0 7,9,11,13,15,17,19,21,23 * * *",
     timeZone: "Asia/Kolkata",
-    memory: "512MiB",
-    cpu: 1,
+    memory: "256MiB",
     timeoutSeconds: 180,
-    region: REGION,
-    secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"]
+    region: REGION
 }, async (event) => {
     try {
         await runReprocessFailedAndUnprocessedNews(3);

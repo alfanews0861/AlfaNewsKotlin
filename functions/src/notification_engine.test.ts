@@ -3,8 +3,10 @@ import { slugify, getTopicName, detectTopTeluguLeader } from './utils';
 import {
     buildNewsMessage,
     calculateTrendingScore,
+    DAILY_SCHEDULED_SLOTS,
     dispatchBreakingNotification,
     evaluateBreakingGate,
+    formatWay2NewsStyleTitle,
     getCanonicalDistrict,
     getEdgeProxiedImageUrl,
     getEngagementViews,
@@ -12,6 +14,7 @@ import {
     isMainNews,
     isPauseActive,
     isStatewideOrBroadBreaking,
+    resolveScheduledSlot,
 } from './notification_engine';
 
 jest.mock('firebase-admin', () => {
@@ -126,8 +129,12 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
         expect(msg.android.priority).toBe('high');
         expect(msg.android.directBootOk).toBe(true);
 
-        // Rich Way2News HTML styling & proxied image in data payload
+        // Rich Way2News HTML styling, clean headline + highlight split & proxied image in data payload
         expect(msg.data.title).toContain('ఎన్టీఆర్');
+        expect(msg.data.title).not.toContain('📍');
+        expect(msg.data.cleanHeadline).toBe('ఎన్టీఆర్: భారీ వర్ష సూచన');
+        expect(msg.data.highlightText).toBe('భారీ వర్ష సూచన');
+        expect(msg.data.isBreaking).toBe('false');
         expect(msg.data.htmlTitle).toContain('color="#E53935"');
         expect(msg.data.htmlTitle).toContain('face="ramabhadra"');
         expect(msg.data.channelId).toBe('local_news_v2');
@@ -302,10 +309,70 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
     test('isMainNews and isStatewideOrBroadBreaking protect all_users from local district news leaks', () => {
         const localNews = { id: 'loc1', category: 'జిల్లా వార్త', district: 'వరంగల్', qualityScore: 8.5 };
         const stateNews = { id: 'main1', category: 'జాతీయం', district: 'National', qualityScore: 8.2 };
+        const localCrimeLeak = { id: 'loc_crime', category: 'నేరం', district: 'కడప', qualityScore: 6.5 };
 
         expect(isMainNews(localNews)).toBe(false);
+        expect(isMainNews(localCrimeLeak)).toBe(false);
         expect(isMainNews(stateNews)).toBe(true);
         expect(isStatewideOrBroadBreaking(localNews)).toBe(false);
         expect(isStatewideOrBroadBreaking(stateNews)).toBe(true);
+    });
+
+    test('formatWay2NewsStyleTitle strips leading emojis and highlights punchline instead of first 2 words', () => {
+        const moonCase = formatWay2NewsStyleTitle('🌙 బయో ఆసియా పెట్టుబడులపై ప్రభుత్వం అబద్ధాలు చెబుతోంది: హరీష్ రావు');
+        expect(moonCase.cleanHeadline).not.toContain('🌙');
+        expect(moonCase.highlightText).toBe('హరీష్ రావు');
+        expect(moonCase.htmlTitle).toContain('color="#E53935"');
+
+        const dotCase = formatWay2NewsStyleTitle('📌 గైనెకోమాస్టియా.. యువకులను భయపెడుతున్న సమస్య');
+        expect(dotCase.cleanHeadline).toBe('గైనెకోమాస్టియా.. యువకులను భయపెడుతున్న సమస్య');
+        expect(dotCase.highlightText).toBe('యువకులను భయపెడుతున్న సమస్య');
+
+        const explicitTagCase = formatWay2NewsStyleTitle('ఇదేం <hl>సినిమా టైటిల్</hl> నాయనా..!');
+        expect(explicitTagCase.cleanHeadline).toBe('ఇదేం సినిమా టైటిల్ నాయనా..!');
+        expect(explicitTagCase.highlightText).toBe('సినిమా టైటిల్');
+    });
+
+    test('resolveScheduledSlot supports all 6 daily IST slots and skips off-slot ticks', () => {
+        expect(DAILY_SCHEDULED_SLOTS).toHaveLength(6);
+        expect(resolveScheduledSlot(7, 30)?.type).toBe('GENERAL');
+        expect(resolveScheduledSlot(10, 30)?.type).toBe('GENERAL');
+        expect(resolveScheduledSlot(13, 0)?.type).toBe('DISTRICT');
+        expect(resolveScheduledSlot(16, 0)?.type).toBe('GENERAL');
+        expect(resolveScheduledSlot(18, 30)?.type).toBe('CATEGORY');
+        expect(resolveScheduledSlot(21, 0)?.type).toBe('GENERAL');
+
+        // Unmatched times on the 0,30 schedule must return null cleanly
+        expect(resolveScheduledSlot(7, 0)).toBeNull();
+        expect(resolveScheduledSlot(13, 30)).toBeNull();
+        expect(resolveScheduledSlot(21, 30)).toBeNull();
+    });
+
+    test('evaluateBreakingGate rejects routine tone IMPORTANT articles and body-only leader mentions', () => {
+        const now = Date.now();
+        const routineImportant = evaluateBreakingGate({
+            postId: 'imp_1',
+            after: {
+                headline: { telugu: 'పలు జిల్లాల్లో సాధారణ సమీక్షా సమావేశం' },
+                category: 'రాజకీయం',
+                district: 'ఆంధ్రప్రదేశ్',
+                isBreaking: false,
+                tone: 'IMPORTANT',
+                qualityScore: 8.1,
+                timestamp: now - 5 * 60 * 1000,
+            },
+            settingsData: { breakingNotificationsEnabled: true },
+            nowMs: now,
+            istHour: 11,
+        });
+        expect(routineImportant.allowed).toBe(false);
+        expect(routineImportant.reason).toBe('not_breaking_eligible');
+
+        // Body-only mention of top leader must NOT trigger top leader breaking
+        const bodyOnlyLeader = detectTopTeluguLeader(
+            'బయో ఆసియా పెట్టుబడులపై ప్రభుత్వం అబద్ధాలు చెబుతోంది',
+            'ఈ సమావేశంలో సీఎం రేవంత్ రెడ్డి గురించి హరీష్ రావు కీలక వ్యాఖ్యలు చేశారు.'
+        );
+        expect(bodyOnlyLeader.isTopLeaderNews).toBe(false);
     });
 });

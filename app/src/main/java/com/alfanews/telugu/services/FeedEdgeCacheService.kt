@@ -28,13 +28,18 @@ data class CachedLocalFeedResult(
     val lastTs: Long?
 )
 
+data class CachedVerifiedReportersResult(
+    val ids: Set<String>,
+    val names: Set<String>
+)
+
 /**
  * Server-Side CDN Edge Cache client (/api/feed).
  *
  * - Zero disk cache on user device (no OkHttp Cache directory attached).
  * - Automatic Gzip compression via OkHttp (~20-35 KB per full cold start vs 4.5 MB Firestore SDK).
- * - Strict short timeouts (2.5s connect / 3.0s read) with silent null return so callers seamlessly
- *   fall back to direct Firestore queries if the CDN endpoint is unreachable.
+ * - Balanced timeouts (4.0s connect / 5.0s read) so mobile networks & cold starts hit CDN instead of
+ *   prematurely falling back to 6 parallel direct Firestore queries.
  */
 object FeedEdgeCacheService {
     private const val TAG = "FeedEdgeCacheService"
@@ -45,9 +50,9 @@ object FeedEdgeCacheService {
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(2000L, TimeUnit.MILLISECONDS)
-            .readTimeout(2500L, TimeUnit.MILLISECONDS)
-            .writeTimeout(2000L, TimeUnit.MILLISECONDS)
+            .connectTimeout(4000L, TimeUnit.MILLISECONDS)
+            .readTimeout(5000L, TimeUnit.MILLISECONDS)
+            .writeTimeout(4000L, TimeUnit.MILLISECONDS)
             .cache(null) // Strictly NO local disk cache on phone
             .build()
     }
@@ -155,6 +160,30 @@ object FeedEdgeCacheService {
             )
         } catch (e: Exception) {
             Log.w(TAG, "fetchLocalFeed fallback to Firestore: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchVerifiedReporters(): CachedVerifiedReportersResult? = withContext(Dispatchers.IO) {
+        try {
+            val url = FEED_ENDPOINT.toHttpUrl().newBuilder()
+                .addQueryParameter("type", "verified_reporters")
+                .build()
+                .toString()
+
+            val root = executeGetJson(url) ?: return@withContext null
+            if (root["ok"] != true) return@withContext null
+
+            val rawIds = (root["ids"] as? List<*>) ?: emptyList<Any?>()
+            val rawNames = (root["names"] as? List<*>) ?: emptyList<Any?>()
+
+            val ids = rawIds.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }.toSet()
+            val names = rawNames.mapNotNull { it?.toString()?.trim()?.lowercase()?.takeIf { s -> s.isNotEmpty() } }.toSet()
+
+            if (ids.isEmpty() && names.isEmpty()) return@withContext null
+            CachedVerifiedReportersResult(ids = ids, names = names)
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchVerifiedReporters edge fetch failed: ${e.message}")
             null
         }
     }

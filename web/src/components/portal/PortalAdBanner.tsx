@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import AdsterraNativeBanner from '../AdsterraNativeBanner';
+import AdsterraNativeBanner, { getAdsterraStatus } from '../AdsterraNativeBanner';
 
 interface PortalAdBannerProps {
   slot?: string;
@@ -12,8 +12,8 @@ export const PortalAdBanner: React.FC<PortalAdBannerProps> = ({
   variant = 'under-slider',
   className = '',
 }) => {
-  const [adLoaded, setAdLoaded] = useState(false);
-  const [adFailed, setAdFailed] = useState(false);
+  const [adLoaded, setAdLoaded] = useState(() => getAdsterraStatus().loaded);
+  const [adFailed, setAdFailed] = useState(() => getAdsterraStatus().failed);
 
   // Keep header navigation, sticky sidebar, and mid-article reading 100% unobstructed.
   if (variant === 'header' || variant === 'sidebar' || variant === 'in-article') {

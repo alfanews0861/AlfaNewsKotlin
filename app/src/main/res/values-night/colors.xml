@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rich Notification Adaptive Tokens (Dark Mode - High Luminance for Samsung One UI / Stock Dark Shade) -->
+    <color name="notif_accent_brand">#FF4D63</color>
+    <color name="notif_text_primary">#F8FAFC</color>
+    <color name="notif_text_secondary">#CBD5E1</color>
+    <color name="notif_highlight_red">#FF4760</color>
+    <color name="notif_thumb_bg">#1E293B</color>
+    <color name="notif_tag_bg">#33FF4760</color>
+    <color name="notif_tag_text">#FF8A9A</color>
+</resources>

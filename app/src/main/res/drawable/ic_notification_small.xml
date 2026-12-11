@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure monochrome white AlfaNews 'a' glyph for crisp Android status bar & dark/light notification headers -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M82,26v54h-11v-8c-4.4,5.6-11.2,9.2-19.4,9.2C34.8,81.2,22,68.6,22,53S34.8,24.8,51.6,24.8c8.2,0,15,3.6,19.4,9.2V26H82z M52,70.2c9.8,0,17.8-7.8,17.8-17.2S61.8,35.8,52,35.8S34.2,43.6,34.2,53S42.2,70.2,52,70.2z" />
+</vector>

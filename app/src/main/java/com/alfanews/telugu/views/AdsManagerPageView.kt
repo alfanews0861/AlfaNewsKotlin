@@ -549,7 +549,7 @@ fun AdminAdListItem(ad: LocalAd, onUpdate: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(100.dp, 60.dp).clip(MaterialTheme.shapes.small).background(Color.LightGray)) {
                     if (ad.adMediaType == AdMediaType.IMAGE) {
-                        AsyncImage(model = ad.bannerUrl, contentDescription = "Ad", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        AsyncImage(model = getOptimizedImageUrl(ad.bannerUrl), contentDescription = "Ad", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else {
                         Icon(if(ad.adMediaType == AdMediaType.VIDEO) Icons.Default.PlayCircle else Icons.Default.Html, contentDescription = null, modifier = Modifier.align(Alignment.Center), tint = Color.Gray)
                     }
@@ -598,7 +598,7 @@ private fun AdListItem(ad: LocalAd) {
     Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(120.dp, 75.dp)) {
-                AsyncImage(model = ad.bannerUrl, contentDescription = "Ad", modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small))
+                AsyncImage(model = if (ad.adMediaType == AdMediaType.IMAGE) getOptimizedImageUrl(ad.bannerUrl) else ad.bannerUrl, contentDescription = "Ad", modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small))
                 if (ad.adMediaType != AdMediaType.IMAGE) {
                     Surface(color = Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(4.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
                         Text(ad.adMediaType.name, color = Color.White, fontSize = 8.sp, modifier = Modifier.padding(2.dp))

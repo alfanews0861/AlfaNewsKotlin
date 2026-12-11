@@ -332,8 +332,8 @@ const AdminNotificationsPage: React.FC = () => {
             {/* Scheduled Push Toggle */}
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
               <div>
-                <div className="font-bold text-base text-slate-900">షెడ్యూల్డ్ వార్తలు</div>
-                <div className="text-xs text-slate-500">8 AM • 1 PM • 6 PM • 9 PM IST</div>
+                <div className="font-bold text-base text-slate-900">షెడ్యూల్డ్ వార్తలు (6 స్లాట్లు)</div>
+                <div className="text-xs text-slate-500">7:30 AM • 10:30 AM • 1 PM • 4 PM • 6:30 PM • 9 PM IST</div>
                 {health.scheduledPaused && (
                   <div className="text-xs text-amber-700 font-semibold mt-1">
                     పాజ్‌లో ఉంది ({health.scheduledPauseRemainingHours} గం. మిగిలింది)
@@ -436,13 +436,16 @@ const AdminNotificationsPage: React.FC = () => {
               <div>
                 <span className="font-bold text-slate-800">చివరి షెడ్యూల్డ్: </span>
                 {health.lastScheduledHeadline
-                  ? `${health.lastScheduledSlotHour ? `(${health.lastScheduledSlotHour}:00) ` : ''}${health.lastScheduledHeadline}`
+                  ? `${health.lastScheduledSlotLabel ? `(${health.lastScheduledSlotLabel}) ` : ''}${health.lastScheduledHeadline}`
                   : 'ఇంకా నమోదు కాలేదు'}
               </div>
               <div>
                 <span className="font-bold text-slate-800">చివరి బ్రేకింగ్: </span>
                 {health.lastBreakingHeadline || 'ఇంకా నమోదు కాలేదు'}
               </div>
+            </div>
+            <div className="pt-2 border-t border-slate-100 text-xs text-slate-500">
+              గమనిక: ఆండ్రాయిడ్ రిచ్ కార్డుల కోసం హై-ప్రయారిటీ Data-Only FCM వాడుతున్నందున Firebase Console → Messaging Reports లో <strong>Data</strong> లేదా <strong>All</strong> ట్యాబ్‌లో డెలివరీ గణాంకాలు కనిపిస్తాయి.
             </div>
           </div>
         </div>

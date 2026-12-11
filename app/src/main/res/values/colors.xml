@@ -10,4 +10,13 @@
     <color name="ic_launcher_background">#0D204C</color>
     <color name="google_red">#FFD93025</color>
     <color name="splash_background_color">#020A1A</color>
+
+    <!-- Rich Notification Adaptive Tokens (Light Mode) -->
+    <color name="notif_accent_brand">#E53935</color>
+    <color name="notif_text_primary">#111827</color>
+    <color name="notif_text_secondary">#4B5563</color>
+    <color name="notif_highlight_red">#D32F2F</color>
+    <color name="notif_thumb_bg">#E2E8F0</color>
+    <color name="notif_tag_bg">#1AE53935</color>
+    <color name="notif_tag_text">#C62828</color>
 </resources>

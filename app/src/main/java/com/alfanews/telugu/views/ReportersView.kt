@@ -298,7 +298,8 @@ fun ReporterCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
-                model = reporter.photoUrl ?: "https://ui-avatars.com/api/?name=${reporter.name}&background=random",
+                model = reporter.photoUrl?.takeIf { it.isNotBlank() }?.let { getOptimizedImageUrl(it) }
+                    ?: "https://ui-avatars.com/api/?name=${reporter.name}&background=random",
                 contentDescription = null,
                 modifier = Modifier
                     .size(60.dp)

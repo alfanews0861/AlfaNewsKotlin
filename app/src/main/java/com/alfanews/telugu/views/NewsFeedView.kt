@@ -205,9 +205,10 @@ fun NewsFeedView(
                     val adIndex = futurePage / 6
                     if (adIndex < localAds.size) {
                         val ad = localAds[adIndex]
-                        if (ad.bannerUrl.isNotEmpty()) {
+                        if (ad.bannerUrl.isNotEmpty() && ad.adMediaType == com.alfanews.telugu.models.AdMediaType.IMAGE) {
+                            val optimizedAdUrl = getOptimizedImageUrl(ad.bannerUrl)
                             val request = ImageRequest.Builder(context)
-                                .data(ad.bannerUrl)
+                                .data(optimizedAdUrl)
                                 .allowHardware(true)
                                 .crossfade(false)
                                 .build()

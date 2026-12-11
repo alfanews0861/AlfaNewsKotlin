@@ -191,14 +191,7 @@ export function buildBroadcastPayload(input: BroadcastPayloadInput) {
 
   const post = input.post;
   const headline = (post?.headlineTelugu || '').trim();
-  const titlePrefix =
-    input.channelId === 'breaking_news'
-      ? '🔴 బ్రేకింగ్: '
-      : input.audience === 'district' && canonicalDistrict
-        ? `📍 ${canonicalDistrict}: `
-        : '';
-
-  const title = `${titlePrefix}${headline}`.trim();
+  const title = headline;
   const newsId = post?.id || '';
 
   return {
@@ -227,6 +220,7 @@ export interface NotificationHealthSummary {
   overallStatusLabel: string;
   lastScheduledHeadline: string;
   lastScheduledSlotHour: number | null;
+  lastScheduledSlotLabel: string;
   lastBreakingHeadline: string;
 }
 
@@ -280,6 +274,16 @@ export function evaluateNotificationHealth(
     overallStatusLabel = 'నేటి బ్రేకింగ్ పరిమితి పూర్తయింది';
   }
 
+  const slotHour =
+    typeof s.lastScheduledSummary?.slotHour === 'number' ? s.lastScheduledSummary.slotHour : null;
+  const slotMinute =
+    typeof s.lastScheduledSummary?.slotMinute === 'number' ? s.lastScheduledSummary.slotMinute : 0;
+  const lastScheduledSlotLabel = s.lastScheduledSummary?.slotLabel
+    ? String(s.lastScheduledSummary.slotLabel)
+    : slotHour !== null
+      ? `${slotHour}:${String(slotMinute).padStart(2, '0')}`
+      : '';
+
   return {
     scheduledEnabled,
     breakingEnabled,
@@ -292,8 +296,8 @@ export function evaluateNotificationHealth(
     needsAttention,
     overallStatusLabel,
     lastScheduledHeadline: String(s.lastScheduledSummary?.headline || ''),
-    lastScheduledSlotHour:
-      typeof s.lastScheduledSummary?.slotHour === 'number' ? s.lastScheduledSummary.slotHour : null,
+    lastScheduledSlotHour: slotHour,
+    lastScheduledSlotLabel,
     lastBreakingHeadline: String(s.lastBreakingSummary?.headline || ''),
   };
 }

@@ -29,7 +29,7 @@ interface CacheEntry {
     payload: Record<string, any>;
 }
 
-const INSTANCE_CACHE_TTL_MS = 15 * 1000; // 15 seconds warm instance RAM shield (balances freshness & Firestore cost)
+const INSTANCE_CACHE_TTL_MS = 60 * 1000; // 60 seconds warm instance RAM shield (balances freshness & Firestore cost)
 const VERIFIED_REPORTERS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes RAM shield for verified reporters list
 const INSTANCE_CACHE_MAX_KEYS = 60;
 const instanceCache = new Map<string, CacheEntry>();
@@ -371,7 +371,7 @@ export const getCachedFeed = onRequest(
 
             const cacheControlHeader = isPaginated
                 ? "public, max-age=180, s-maxage=300, stale-while-revalidate=120"
-                : "public, max-age=10, s-maxage=30, stale-while-revalidate=15";
+                : "public, max-age=60, s-maxage=180, stale-while-revalidate=60";
 
             const cached = getFromInstanceCache(cacheKey);
             if (cached) {

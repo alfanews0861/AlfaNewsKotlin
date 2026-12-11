@@ -34,6 +34,7 @@ import {
   requestNotificationPermission,
   syncWebDistrictTopic,
 } from './services/pushNotificationService';
+import { preloadAdsterraAds } from './components/AdsterraNativeBanner';
 
 const { onAuthStateChanged, signOut } = _auth as any;
 const { doc, getDoc, setDoc, serverTimestamp, onSnapshot, collection, query, where, getDocs } = _firestore as any;
@@ -261,6 +262,24 @@ const App: React.FC = () => {
       if (userUnsub) userUnsub();
     };
   }, []);
+
+  // Preload web ads in background after initial news paint (non-blocking)
+  useEffect(() => {
+    if (isBotVisitor || route.type === 'admin' || route.type === 'policy') return;
+    const ric = (window as any).requestIdleCallback as
+      | ((cb: () => void, opts?: { timeout: number }) => number)
+      | undefined;
+    const cancelRic = (window as any).cancelIdleCallback as ((id: number) => void) | undefined;
+
+    if (typeof ric === 'function') {
+      const id = ric(() => preloadAdsterraAds(), { timeout: 1200 });
+      return () => {
+        if (typeof cancelRic === 'function') cancelRic(id);
+      };
+    }
+    const timer = window.setTimeout(() => preloadAdsterraAds(), 700);
+    return () => window.clearTimeout(timer);
+  }, [isBotVisitor, route.type]);
 
   // Policy Pages Router
   if (route.type === 'policy') {

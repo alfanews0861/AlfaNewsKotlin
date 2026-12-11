@@ -14,7 +14,7 @@ const { doc, getDoc, collection, query, where, orderBy, getDocs, Timestamp, limi
 // Unified wsrv.nl proxy helper
 const getProxiedUrl = (url: string) => {
     if (!url) return "";
-    if (url.includes('firebasestorage.googleapis.com') || url.startsWith('data:') || url.includes('wsrv.nl')) return url;
+    if (url.startsWith('data:') || url.includes('wsrv.nl') || url.includes('eenadu.net')) return url;
     let cleanUrl = url.startsWith('//') ? `https:${url}` : url;
     return `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&output=webp&n=-1`;
 };

@@ -5,7 +5,7 @@ import { Award, Download, Share2, Star, Sparkles, MapPin, Newspaper, ShieldCheck
 // Unified wsrv.nl proxy helper for CORS-safe image capture in html2canvas
 const getProxiedUrl = (url?: string) => {
   if (!url) return '';
-  if (url.includes('firebasestorage.googleapis.com') || url.startsWith('data:') || url.includes('wsrv.nl')) return url;
+  if (url.startsWith('data:') || url.includes('wsrv.nl') || url.includes('eenadu.net')) return url;
   let cleanUrl = url.startsWith('//') ? `https:${url}` : url;
   return `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&output=webp&n=-1`;
 };

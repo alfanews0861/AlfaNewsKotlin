@@ -180,7 +180,9 @@ export const triggerPushBroadcast = onCall(async (request) => {
         ? 'alfa_breaking_manual'
         : (resolvedTopic.startsWith('district_') ? `alfa_district_${resolvedTopic}` : 'alfa_manual_broadcast');
 
-    const { plainTitle, htmlTitle } = formatWay2NewsStyleTitle(String(title));
+    const isBreaking = resolvedChannel === 'breaking_news';
+    const badgeLabel = resolvedTopic.startsWith('district_') ? resolvedDistrict : '';
+    const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(String(title));
 
     const message: admin.messaging.Message = {
         android: {
@@ -194,7 +196,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
                 TTL: '7200'
             },
             notification: {
-                title: plainTitle,
+                title: isBreaking ? `BREAKING: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle),
                 body,
                 icon: 'https://alfanews.app/app_icon.png',
                 badge: 'https://alfanews.app/app_icon.png',
@@ -212,7 +214,11 @@ export const triggerPushBroadcast = onCall(async (request) => {
             newsId: resolvedNewsId,
             channelId: resolvedChannel,
             title: plainTitle,
+            cleanHeadline,
+            highlightText,
             htmlTitle,
+            badgeLabel,
+            isBreaking: isBreaking ? 'true' : 'false',
             body,
             silent: isSilent ? 'true' : 'false',
             district: resolvedDistrict,

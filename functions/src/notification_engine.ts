@@ -158,57 +158,107 @@ export function getCanonicalDistrict(raw: string | null | undefined): string | n
 
 
 // ==========================================
-// TIME-BASED ENGAGING TITLES
+// CLEAN HEADLINE BUILDER (Zero Emoji Clutter — Way2News Style)
 // ==========================================
-function getTitleForHour(hour: number, headline: string, curiosityTitle?: string): string {
-    if (curiosityTitle && curiosityTitle.trim().length > 0) {
-        const raw = curiosityTitle.trim();
-        const short = raw.length > 70 ? raw.substring(0, 70).trim() + "..." : raw;
-        if (hour === 8)  return `☀️ ${short}`;
-        if (hour === 13) return `⚡ ${short}`;
-        if (hour === 18) return `🌆 ${short}`;
-        if (hour === 21) return `🌙 ${short}`;
-        return `📰 ${short}`;
-    }
-    const raw = headline.trim();
-    const short = raw.length > 70 ? raw.substring(0, 70).trim() + "..." : raw;
-    if (hour === 8)  return `☀️ శుభోదయం: ${short}`;
-    if (hour === 13) return `🔴 తాజా వార్త: ${short}`;
-    if (hour === 18) return `🌆 సాయంత్రం అప్‌డేట్: ${short}`;
-    if (hour === 21) return `🌙 రాత్రి వార్తలు: ${short}`;
-    return `📰 ${short}`;
+function getCleanNotificationHeadline(headline: string, curiosityTitle?: string): string {
+    const raw = (curiosityTitle && curiosityTitle.trim().length >= 8)
+        ? curiosityTitle.trim()
+        : (headline || '').trim();
+    const stripped = raw
+        .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+        .replace(/^(?:Breaking|Urgent|బ్రేకింగ్|తాజా వార్త|శుభోదయం|సాయంత్రం అప్‌డేట్|రాత్రి వార్తలు)\s*[:\-]\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return stripped.length > 82 ? stripped.substring(0, 80).trim() + "..." : stripped;
 }
 
 // ==========================================
-// WAY2NEWS STYLE TITLE FORMATTING (Red Highlight + Ramabhadra Font, No Bold)
+// WAY2NEWS STYLE 2-COLOR TITLE FORMATTER
+// Highlights the meaningful punchline AFTER ":" / ".." or second half (NEVER emojis or half-words).
+// Emits cleanHeadline + highlightText (for new RemoteViews cards) AND htmlTitle (backward-compatible).
 // ==========================================
-export function formatWay2NewsStyleTitle(rawTitle: string): { plainTitle: string; htmlTitle: string } {
-    const trimmed = rawTitle.trim();
-    let hook = "";
-    let rest = "";
+export function formatWay2NewsStyleTitle(rawTitle: string): {
+    plainTitle: string;
+    cleanHeadline: string;
+    highlightText: string;
+    htmlTitle: string;
+} {
+    const trimmed = String(rawTitle || '').trim();
+    // Support explicit <hl>...</hl> highlight markup if provided by editorial pipeline
+    const explicitMatch = trimmed.match(/<hl>(.*?)<\/hl>/i);
+    let cleanHeadline = trimmed
+        .replace(/<\/?hl>/gi, '')
+        .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+        .replace(/^(?:Breaking|Urgent|బ్రేకింగ్|తాజా వార్త|శుభోదయం|సాయంత్రం అప్‌డేట్|రాత్రి వార్తలు)\s*[:\-]\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
 
-    if (trimmed.includes("..")) {
-        const idx = trimmed.indexOf("..");
-        hook = trimmed.substring(0, idx + 2);
-        rest = trimmed.substring(idx + 2);
-    } else if (trimmed.includes(":")) {
-        const idx = trimmed.indexOf(":");
-        hook = trimmed.substring(0, idx + 1);
-        rest = trimmed.substring(idx + 1);
-    } else {
-        const words = trimmed.split(/\s+/);
-        if (words.length > 2) {
-            hook = words.slice(0, 2).join(" ");
-            rest = " " + words.slice(2).join(" ");
-        } else {
-            hook = trimmed;
-            rest = "";
+    if (!cleanHeadline) cleanHeadline = trimmed;
+
+    let prefix = "";
+    let highlightText = "";
+    let suffix = "";
+
+    if (explicitMatch && explicitMatch[1] && explicitMatch[1].trim().length >= 3) {
+        highlightText = explicitMatch[1].trim();
+        const idx = cleanHeadline.indexOf(highlightText);
+        if (idx >= 0) {
+            prefix = cleanHeadline.substring(0, idx);
+            suffix = cleanHeadline.substring(idx + highlightText.length);
         }
     }
 
-    const escape = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const htmlTitle = `<font color="#E53935" face="ramabhadra">${escape(hook)}</font><font face="ramabhadra">${escape(rest)}</font>`;
-    return { plainTitle: trimmed, htmlTitle };
+    if (!highlightText) {
+        // Separator rule: highlight punchline AFTER ".." or ":" or " - " (exact Way2News rhythm)
+        let sepIdx = -1;
+        let sepLen = 0;
+        if (cleanHeadline.includes("..")) {
+            sepIdx = cleanHeadline.indexOf("..");
+            sepLen = 2;
+        } else if (cleanHeadline.includes(":")) {
+            sepIdx = cleanHeadline.indexOf(":");
+            sepLen = 1;
+        } else if (cleanHeadline.includes(" - ")) {
+            sepIdx = cleanHeadline.indexOf(" - ");
+            sepLen = 3;
+        }
+
+        if (sepIdx > 0 && sepIdx + sepLen < cleanHeadline.length - 2) {
+            const afterSep = cleanHeadline.substring(sepIdx + sepLen);
+            const leadingSpaces = afterSep.match(/^\s*/)?.[0] || "";
+            prefix = cleanHeadline.substring(0, sepIdx + sepLen) + leadingSpaces;
+            highlightText = afterSep.trim();
+            suffix = "";
+        } else {
+            // Phrase rule: highlight the meaningful second half / punchline clause
+            const words = cleanHeadline.split(/\s+/).filter(Boolean);
+            if (words.length >= 4) {
+                const splitIdx = Math.floor(words.length / 2);
+                prefix = words.slice(0, splitIdx).join(" ") + " ";
+                highlightText = words.slice(splitIdx).join(" ");
+            } else if (words.length >= 2) {
+                prefix = words[0] + " ";
+                highlightText = words.slice(1).join(" ");
+            } else {
+                prefix = "";
+                highlightText = cleanHeadline;
+            }
+        }
+    }
+
+    const escape = (str: string) =>
+        str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const htmlTitle =
+        `${prefix ? `<font face="ramabhadra">${escape(prefix)}</font>` : ''}` +
+        `<font color="#E53935" face="ramabhadra">${escape(highlightText)}</font>` +
+        `${suffix ? `<font face="ramabhadra">${escape(suffix)}</font>` : ''}`;
+
+    return {
+        plainTitle: cleanHeadline,
+        cleanHeadline,
+        highlightText,
+        htmlTitle,
+    };
 }
 
 // ==========================================
@@ -263,7 +313,7 @@ export function isPauseActive(pauseUntil: unknown, nowMs: number = Date.now()): 
 }
 
 // ==========================================
-// SHARED: Build HYBRID FCM message (Android System Tray + Foreground Data + WebPush)
+// SHARED: Build High-Priority Data-Only Android FCM + WebPush Payload
 // ==========================================
 export function buildNewsMessage(
     news: any,
@@ -272,12 +322,13 @@ export function buildNewsMessage(
     imageUrl: string,
     ttlMs: number,
     topicOrToken: { topic: string } | { token: string },
-    options: { silent?: boolean; slotTag?: string } = {}
+    options: { silent?: boolean; slotTag?: string; badgeLabel?: string; isBreaking?: boolean } = {}
 ): admin.messaging.Message {
     const isSilent = !!options.silent;
+    const isBreaking = options.isBreaking === true || channelId === 'breaking_news';
     const headline = news.headline?.telugu || news.headline?.english || news.headline || "";
     const body = String(headline).trim().substring(0, 150) || "ఆల్ఫా న్యూస్ తాజా వార్త";
-    const { plainTitle, htmlTitle } = formatWay2NewsStyleTitle(title);
+    const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(title);
 
     // 🛡️ 100% Zero-Cost Rich Notification Architecture via Cloudflare Edge Proxy
     const safeDrawerImageUrl = getEdgeProxiedImageUrl(imageUrl);
@@ -285,14 +336,15 @@ export function buildNewsMessage(
     const isDistrictTopic = topic.startsWith("district_");
     const canonicalDistrict = getCanonicalDistrict(news.district) || "";
     const slotTag = getSlotNotificationTag(channelId, topicOrToken, options.slotTag);
+    const badgeLabel = (options.badgeLabel || (isDistrictTopic ? canonicalDistrict : '')).trim();
     const webLink = `https://alfanews.app/news/${news.id}`;
     const ttlSeconds = Math.max(60, Math.floor(ttlMs / 1000));
 
-    // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News / Inshorts Architecture) + WebPush:
+    // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News RemoteViews Architecture) + WebPush:
     // - Android (Foreground, Background & Killed): Omitting top-level `notification` and `android.notification`
     //   guarantees Google Play Services delivers the high-priority payload directly to
-    //   MyFirebaseMessagingService.onMessageReceived(), rendering Way2News Ramabhadra HTML styling
-    //   (#E53935 red hook), BigPicture hero image (via wsrv.nl edge cache), Read/Share action buttons,
+    //   MyFirebaseMessagingService.onMessageReceived(), rendering Way2News custom RemoteViews cards
+    //   (left 72dp photo + large 17sp 2-color headline, full hero banner on expand, up to 5 separate unbundled cards)
     //   and running the client-side District Gatekeeper.
     // - Web: `webpush` delivers native browser notification with `/app_icon.png`, BigPicture image, and direct link.
     return {
@@ -307,7 +359,7 @@ export function buildNewsMessage(
                 TTL: String(ttlSeconds)
             },
             notification: {
-                title: plainTitle,
+                title: isBreaking ? `BREAKING: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle),
                 body,
                 icon: 'https://alfanews.app/app_icon.png',
                 badge: 'https://alfanews.app/app_icon.png',
@@ -326,7 +378,11 @@ export function buildNewsMessage(
             channelId,
             imageUrl: safeDrawerImageUrl || "",
             title: plainTitle,
+            cleanHeadline,
+            highlightText,
             htmlTitle,
+            badgeLabel,
+            isBreaking: isBreaking ? "true" : "false",
             body,
             silent: isSilent ? "true" : "false",
             // Always send canonical district name so Android District Gatekeeper never mismatches aliases
@@ -385,23 +441,35 @@ export function isMainNews(n: any): boolean {
 
     if (n.isGlobal === true) return true;
     const tone = (n.tone || "").toUpperCase();
-    if (n.isBreaking === true || tone === 'BREAKING' || tone === 'URGENT' || tone === 'IMPORTANT') return true;
-    if (getNormalizedQualityScore(n) >= 75) return true;
-
-    const mainCategories = [
-        "రాజకీయం", "జాతీయం", "ప్రపంచం", "క్రీడలు", "వినోదం",
-        "వ్యాపారం", "టెక్నాలజీ", "ఆరోగ్యం", "విద్య", "వ్యవసాయం"
-    ];
-    if (mainCategories.includes(category)) {
-        return true;
-    }
+    if (n.isBreaking === true || tone === 'BREAKING' || tone === 'URGENT') return true;
 
     const broadDistricts = ["State", "National", "International", "తెలంగాణ", "ఆంధ్రప్రదేశ్", "భారతదేశం", "ప్రపంచం", "General", "AP", "TS"];
-    if (n.district && broadDistricts.some(d => d.toLowerCase() === (n.district + "").toLowerCase())) {
+    const hasBroadDistrict = Boolean(n.district && broadDistricts.some(d => d.toLowerCase() === (n.district + "").toLowerCase()));
+    const hasSpecificDistrict = !hasBroadDistrict && Boolean(getCanonicalDistrict(n.district));
+
+    // Universal categories that always appeal statewide/nationally
+    const universalCategories = [
+        "రాజకీయం", "జాతీయం", "ప్రపంచం", "క్రీడలు", "వినోదం",
+        "వ్యాపారం", "టెక్నాలజీ", "ఆరోగ్యం", "విద్య"
+    ];
+    if (universalCategories.includes(category)) {
+        // If tagged to a single specific district and not high quality/global, keep it local
+        if (hasSpecificDistrict && getNormalizedQualityScore(n) < 75 && category !== "రాజకీయం" && category !== "వినోదం" && category !== "క్రీడలు") {
+            return false;
+        }
         return true;
     }
 
-    return false;
+    if (hasBroadDistrict) {
+        return true;
+    }
+
+    // Purely local mandal/district crime or agriculture stories stay in their district slot unless global/breaking
+    if (hasSpecificDistrict) {
+        return false;
+    }
+
+    return getNormalizedQualityScore(n) >= 75;
 }
 
 // ==========================================
@@ -526,15 +594,46 @@ export function calculateTrendingScore(n: any, nowMs: number = Date.now()): numb
 }
 
 // ==========================================
-// DYNAMIC TTL PER SCHEDULED SLOT
-// Avoids notifications lingering past their relevant time window or waking users at midnight
+// 6 DAILY SCHEDULED SLOTS (IST) & DYNAMIC TTL
+// 07:30 AM (General) | 10:30 AM (General) | 01:00 PM (District)
+// 04:00 PM (General) | 06:30 PM (Category)| 09:00 PM (General Night Roundup)
 // ==========================================
-export function getScheduledTTL(hour: number): number {
-    if (hour === 8)  return 4 * 60 * 60 * 1000;   // 4h (valid till 12 PM)
-    if (hour === 13) return 4 * 60 * 60 * 1000;   // 4h (valid till 5 PM)
-    if (hour === 18) return 2.5 * 60 * 60 * 1000; // 2.5h (valid till 8:30 PM)
-    if (hour === 21) return 1.5 * 60 * 60 * 1000; // 1.5h (valid till 10:30 PM, strictly expires before sleep hours!)
-    return 2 * 60 * 60 * 1000;
+export type ScheduledSlotType = 'GENERAL' | 'DISTRICT' | 'CATEGORY';
+
+export interface ScheduledSlotConfig {
+    id: string;
+    label: string;
+    hour: number;
+    minute: number;
+    type: ScheduledSlotType;
+    ttlMs: number;
+}
+
+export const DAILY_SCHEDULED_SLOTS: ScheduledSlotConfig[] = [
+    { id: 'morning_730',     label: '7:30 AM Morning Top',     hour: 7,  minute: 30, type: 'GENERAL',  ttlMs: 3 * 60 * 60 * 1000 },
+    { id: 'midmorning_1030', label: '10:30 AM Trending',       hour: 10, minute: 30, type: 'GENERAL',  ttlMs: 3 * 60 * 60 * 1000 },
+    { id: 'district_1300',   label: '1:00 PM District Local',  hour: 13, minute: 0,  type: 'DISTRICT', ttlMs: 3 * 60 * 60 * 1000 },
+    { id: 'afternoon_1600',  label: '4:00 PM Afternoon Buzz',  hour: 16, minute: 0,  type: 'GENERAL',  ttlMs: 2.5 * 60 * 60 * 1000 },
+    { id: 'category_1830',   label: '6:30 PM Category Pick',   hour: 18, minute: 30, type: 'CATEGORY', ttlMs: 2.5 * 60 * 60 * 1000 },
+    { id: 'night_2100',      label: '9:00 PM Night Roundup',   hour: 21, minute: 0,  type: 'GENERAL',  ttlMs: 1.5 * 60 * 60 * 1000 },
+];
+
+export function resolveScheduledSlot(istHour: number, istMinute: number): ScheduledSlotConfig | null {
+    const totalMinutes = istHour * 60 + istMinute;
+    for (const slot of DAILY_SCHEDULED_SLOTS) {
+        const slotMinutes = slot.hour * 60 + slot.minute;
+        if (Math.abs(totalMinutes - slotMinutes) <= 10) {
+            return slot;
+        }
+    }
+    return null;
+}
+
+export function getScheduledTTL(hour: number, minute: number = 0): number {
+    const slot = resolveScheduledSlot(hour, minute);
+    if (slot) return slot.ttlMs;
+    if (hour === 21) return 1.5 * 60 * 60 * 1000;
+    return 2.5 * 60 * 60 * 1000;
 }
 
 // ==========================================
@@ -630,15 +729,18 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
 
     const quality100 = getNormalizedQualityScore(after);
     const tone = String(after?.tone || "").toUpperCase();
+    // STRICT BREAKING QUALIFICATION:
+    // Only explicit BREAKING/URGENT, life-threatening emergencies, or genuine direct leader announcements qualify.
+    // Routine `IMPORTANT` articles belong in the 6 daily scheduled slots, NOT the Breaking channel!
     const isExplicitBreaking = after?.isBreaking === true || tone === 'BREAKING' || tone === 'URGENT';
-    const isImportantNews = tone === 'IMPORTANT' && (after?.notificationWorthy === true || quality100 >= 75);
 
-    if (!isExplicitBreaking && !isLeaderBreaking && !isImportantNews) {
+    if (!isExplicitBreaking && !isLeaderBreaking && !isLifeThreatening) {
         return baseFail('not_breaking_eligible', { isLeaderBreaking, tone });
     }
 
-    // Quality floor for breaking: protect users from low-quality spam tagged IMPORTANT/leader
-    if (!isLifeThreatening && after?.isBreaking !== true && quality100 < 70) {
+    // Strict quality floor for breaking: protect users from low-substance spam
+    const minBreakingQuality = after?.isBreaking === true ? 70 : 75;
+    if (!isLifeThreatening && quality100 < minBreakingQuality) {
         return baseFail('below_breaking_quality_floor', { isLeaderBreaking, tone });
     }
 
@@ -724,11 +826,13 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
 }
 
 // ==========================================
-// SCHEDULED NOTIFICATIONS — 4 times/day (8 AM, 1 PM, 6 PM, 9 PM IST)
+// SCHEDULED NOTIFICATIONS — 6 times/day IST
+// 7:30 AM (General) | 10:30 AM (General) | 1:00 PM (District)
+// 4:00 PM (General) | 6:30 PM (Category) | 9:00 PM (Night Roundup)
 // Ranking: Quality-First Trending Score (QualityScore + Real Views + Gentle Freshness + Image Bonus)
 // ==========================================
 export const sendPersonalizedNotification = onSchedule({
-    schedule: "0 8,13,18,21 * * *",
+    schedule: "0,30 7,10,13,16,18,21 * * *",
     timeZone: "Asia/Kolkata",
     timeoutSeconds: 540,
     memory: "1GiB"
@@ -758,13 +862,17 @@ export const sendPersonalizedNotification = onSchedule({
         : [];
     const updatedMap = { ...lastSentMap };
 
-    const istHour = parseInt(new Intl.DateTimeFormat('en-GB', {
+    const nowDate = new Date();
+    const istParts = new Intl.DateTimeFormat('en-GB', {
         hour: 'numeric',
+        minute: 'numeric',
         hour12: false,
         timeZone: 'Asia/Kolkata'
-    }).format(new Date()));
+    }).formatToParts(nowDate);
+    const istHour = parseInt(istParts.find(p => p.type === 'hour')?.value || '0', 10);
+    const istMinute = parseInt(istParts.find(p => p.type === 'minute')?.value || '0', 10);
 
-    logger.log(`[NOTIF] Scheduled run started at IST Hour: ${istHour}`);
+    logger.log(`[NOTIF] Scheduled tick at IST ${String(istHour).padStart(2, '0')}:${String(istMinute).padStart(2, '0')}`);
 
     // 🛡️ NIGHT-TIME SHIELD (10 PM to 7 AM IST):
     if (istHour >= 22 || istHour < 7) {
@@ -772,11 +880,14 @@ export const sendPersonalizedNotification = onSchedule({
         return;
     }
 
-    // Only allow designated slots (8 AM, 1 PM, 6 PM, 9 PM)
-    if (istHour !== 8 && istHour !== 13 && istHour !== 18 && istHour !== 21) {
-        logger.log(`[NOTIF] Off-schedule hour: ${istHour}. Skipping run.`);
+    // Only execute on the exact 6 designated IST slot windows
+    const activeSlot = resolveScheduledSlot(istHour, istMinute);
+    if (!activeSlot) {
+        logger.log(`[NOTIF] Non-slot tick (${istHour}:${String(istMinute).padStart(2, '0')}). Skipping.`);
         return;
     }
+
+    logger.log(`[NOTIF] Active slot matched: ${activeSlot.id} (${activeSlot.label}, type=${activeSlot.type})`);
 
     const windowMillis = 24 * 60 * 60 * 1000;
     const sinceTime = new Date(Date.now() - windowMillis);
@@ -813,8 +924,8 @@ export const sendPersonalizedNotification = onSchedule({
         }
     }
 
-    // At 1 PM District Slot, also fetch bounded local district news (limit 100) so AP & TS districts aren't starved
-    if (istHour === 13) {
+    // At 1:00 PM District Slot, also fetch bounded local district news (limit 100) so AP & TS districts aren't starved
+    if (activeSlot.type === 'DISTRICT') {
         try {
             const districtSnapshot = await db.collection('news')
                 .where('approved', '==', true)
@@ -867,16 +978,17 @@ export const sendPersonalizedNotification = onSchedule({
     let lastSentNewsId = "";
 
     // =========================================================================
-    // 🛡️ SINGLE DEDICATED PURPOSE PER SLOT (Zero Flooding):
-    // 8 AM  -> General Morning News (all_users)
-    // 13 PM -> District Local News (district_*)
-    // 18 PM -> Category News (cat_*)
-    // 21 PM -> General Night Roundup (all_users)
+    // 🛡️ SINGLE DEDICATED PURPOSE PER SLOT (6 Curated Daily IST Slots):
+    // 07:30 AM -> General Morning Top Story (all_users)
+    // 10:30 AM -> General Mid-Morning Trending (all_users)
+    // 01:00 PM -> District Local News (district_*)
+    // 04:00 PM -> General Afternoon Buzz / Utility (all_users)
+    // 06:30 PM -> Personalized Category Pick (cat_*)
+    // 09:00 PM -> General Night Prime Roundup (all_users)
     // =========================================================================
 
-    // --- 1. General Notification — 8 AM & 21 PM Slots ONLY ---
-    const isGeneralSlot = istHour === 8 || istHour === 21;
-    if (isGeneralSlot) {
+    // --- 1. General Notification — 7:30 AM, 10:30 AM, 4:00 PM, 9:00 PM ---
+    if (activeSlot.type === 'GENERAL') {
         let topNews = candidateMainNews.find((n: any) => !recentGeneralIds.includes(n.id) && isFreshFingerprint(n));
         if (!topNews) {
             topNews = candidateMainNews.find((n: any) => !recentGeneralIds.includes(n.id))
@@ -887,6 +999,7 @@ export const sendPersonalizedNotification = onSchedule({
         if (topNews) {
             const headline = topNews.headline?.telugu || topNews.headline?.english || topNews.headline || "నేటి ముఖ్య వార్తలు";
             const curiosityTitle = topNews.notificationTitle || "";
+            const cleanTitle = getCleanNotificationHeadline(headline, curiosityTitle);
             let imageUrl = topNews.thumbnailUrl || "";
             if (!imageUrl && topNews.mediaUrl) {
                 imageUrl = (await createAndSaveThumbnail(topNews.mediaUrl, topNews.id)) || topNews.mediaUrl;
@@ -895,12 +1008,12 @@ export const sendPersonalizedNotification = onSchedule({
             try {
                 const message = buildNewsMessage(
                     topNews,
-                    getTitleForHour(istHour, headline, curiosityTitle),
+                    cleanTitle,
                     "general_news_v2",
                     imageUrl,
-                    getScheduledTTL(istHour),
+                    activeSlot.ttlMs,
                     { topic: 'all_users' },
-                    { slotTag: istHour === 8 ? 'alfa_morning_slot' : 'alfa_night_slot' }
+                    { slotTag: `alfa_${activeSlot.id}` }
                 );
 
                 await admin.messaging().send(message);
@@ -908,17 +1021,17 @@ export const sendPersonalizedNotification = onSchedule({
                 recentGeneralIds.unshift(topNews.id);
                 recordFingerprint(topNews);
                 sentTopicsCount++;
-                lastSentHeadline = String(headline).substring(0, 120);
+                lastSentHeadline = String(cleanTitle).substring(0, 120);
                 lastSentNewsId = topNews.id;
-                logger.log(`[NOTIF] Pradhaana Vaartha (General) sent: newsId=${topNews.id}, quality=${getNormalizedQualityScore(topNews)}, views=${getEngagementViews(topNews)}, hour=${istHour}`);
+                logger.log(`[NOTIF] Pradhaana Vaartha (${activeSlot.id}) sent: newsId=${topNews.id}, quality=${getNormalizedQualityScore(topNews)}, views=${getEngagementViews(topNews)}`);
             } catch (e: any) {
                 logger.error(`[NOTIF] General send failed:`, e.message);
             }
         }
     }
 
-    // --- 2. District Notification — 13 PM Slot ONLY ---
-    if (istHour === 13) {
+    // --- 2. District Notification — 1:00 PM Slot ONLY ---
+    if (activeSlot.type === 'DISTRICT') {
         for (const district of DISTRICTS) {
             const districtNews = rankedPool.find((n: any) => {
                 const canonicalDist = getCanonicalDistrict(n.district);
@@ -935,8 +1048,8 @@ export const sendPersonalizedNotification = onSchedule({
 
             if (!districtNews) continue;
 
-            const notifTitle = districtNews.notificationTitle || districtNews.headline?.telugu || `${district} తాజా వార్త`;
-            const shortTitle = notifTitle.length > 70 ? notifTitle.substring(0, 70).trim() + "..." : notifTitle;
+            const rawNotifTitle = districtNews.notificationTitle || districtNews.headline?.telugu || `${district} తాజా వార్త`;
+            const cleanTitle = getCleanNotificationHeadline(rawNotifTitle);
             let imageUrl = districtNews.thumbnailUrl || "";
             if (!imageUrl && districtNews.mediaUrl) {
                 imageUrl = (await createAndSaveThumbnail(districtNews.mediaUrl, districtNews.id)) || districtNews.mediaUrl;
@@ -947,11 +1060,12 @@ export const sendPersonalizedNotification = onSchedule({
             try {
                 const message = buildNewsMessage(
                     { ...districtNews, district },
-                    `📍 ${district}: ${shortTitle}`,
+                    cleanTitle,
                     "local_news_v2",
                     imageUrl,
-                    getScheduledTTL(istHour),
-                    { topic: topicName }
+                    activeSlot.ttlMs,
+                    { topic: topicName },
+                    { badgeLabel: district }
                 );
 
                 await admin.messaging().send(message);
@@ -959,7 +1073,7 @@ export const sendPersonalizedNotification = onSchedule({
                 recordFingerprint(districtNews);
                 sentTopicsCount++;
                 if (!lastSentHeadline) {
-                    lastSentHeadline = `${district}: ${shortTitle}`;
+                    lastSentHeadline = `${district}: ${cleanTitle}`;
                     lastSentNewsId = districtNews.id;
                 }
                 logger.log(`[NOTIF] District ${district}: newsId=${districtNews.id}, quality=${getNormalizedQualityScore(districtNews)}, views=${getEngagementViews(districtNews)}`);
@@ -969,8 +1083,8 @@ export const sendPersonalizedNotification = onSchedule({
         }
     }
 
-    // --- 3. Category Notification — 18 PM Slot ONLY ---
-    if (istHour === 18) {
+    // --- 3. Category Notification — 6:30 PM Slot ONLY ---
+    if (activeSlot.type === 'CATEGORY') {
         for (const [teluguCat, topicName] of Object.entries(CATEGORY_TOPICS)) {
             const catKey = topicName;
 
@@ -984,25 +1098,26 @@ export const sendPersonalizedNotification = onSchedule({
 
             if (!catNews) continue;
 
-            const notifTitle = catNews.notificationTitle || catNews.headline?.telugu || catNews.headline?.english || "";
-            const shortTitle = notifTitle.length > 70 ? notifTitle.substring(0, 70).trim() + "..." : notifTitle;
+            const rawNotifTitle = catNews.notificationTitle || catNews.headline?.telugu || catNews.headline?.english || "";
+            const cleanTitle = getCleanNotificationHeadline(rawNotifTitle);
             const imageUrl = catNews.thumbnailUrl || catNews.mediaUrl || "";
 
             try {
                 const message = buildNewsMessage(
                     catNews,
-                    `📌 ${teluguCat}: ${shortTitle}`,
+                    cleanTitle,
                     "general_news_v2",
                     imageUrl,
-                    getScheduledTTL(istHour),
-                    { topic: topicName }
+                    activeSlot.ttlMs,
+                    { topic: topicName },
+                    { badgeLabel: teluguCat }
                 );
                 await admin.messaging().send(message);
                 updatedMap[catKey] = catNews.id;
                 recordFingerprint(catNews);
                 sentTopicsCount++;
                 if (!lastSentHeadline) {
-                    lastSentHeadline = `${teluguCat}: ${shortTitle}`;
+                    lastSentHeadline = `${teluguCat}: ${cleanTitle}`;
                     lastSentNewsId = catNews.id;
                 }
                 logger.log(`[NOTIF] Category ${teluguCat}: newsId=${catNews.id}, topic=${topicName}`);
@@ -1038,13 +1153,6 @@ export const sendPersonalizedNotification = onSchedule({
         })
     );
 
-    const EXPANSION_SLOT_PREFIX: Record<string, Record<number, string>> = {
-        hi: { 8: '☀️ सुबह की प्रमुख खबर', 13: '📍 स्थानीय अपडेट', 18: '📌 शाम की बड़ी खबर', 21: '🌙 रात की मुख्य खबर' },
-        pa: { 8: '☀️ ਸਵੇਰ ਦੀ ਮੁੱਖ ਖ਼ਬਰ', 13: '📍 ਸਥਾਨਕ ਅਪਡੇਟ', 18: '📌 ਸ਼ਾਮ ਦੀ ਵੱਡੀ ਖ਼ਬਰ', 21: '🌙 ਰਾਤ ਦੀ ਮੁੱਖ ਖ਼ਬਰ' },
-        gu: { 8: '☀️ સવારના મુખ્ય સમાચાર', 13: '📍 સ્થાનિક અપડેટ', 18: '📌 સાંજના મોટા સમાચાર', 21: '🌙 રાત્રિના મુખ્ય સમાચાર' },
-        en: { 8: '☀️ Morning Top Story', 13: '📍 Local Update', 18: '📌 Evening Highlight', 21: '🌙 Night Roundup' },
-    };
-
     for (const stateCode of expansionStates) {
         const edition = EDITIONS[stateCode];
         for (const targetLang of edition.supportedLanguages) {
@@ -1073,32 +1181,32 @@ export const sendPersonalizedNotification = onSchedule({
             const localizedHeadline = chosen.notificationTitle || getLocalizedField(chosen.headline, targetLang);
             if (!localizedHeadline) continue;
 
-            const shortHeadline = localizedHeadline.length > 72 ? localizedHeadline.substring(0, 72).trim() + '...' : localizedHeadline;
-            const prefix = EXPANSION_SLOT_PREFIX[targetLang]?.[istHour] || '📰';
+            const cleanHeadline = getCleanNotificationHeadline(localizedHeadline);
             const rawImg = String(chosen.thumbnailUrl || chosen.mediaUrl || '').trim();
-            const edgeProxiedImg = rawImg && rawImg.includes('firebasestorage.googleapis.com')
-                ? `https://wsrv.nl/?url=${encodeURIComponent(rawImg)}&w=640&output=webp&q=75`
-                : rawImg;
+            const edgeProxiedImg = getEdgeProxiedImageUrl(rawImg) || '';
 
             try {
                 const message = buildNewsMessage(
                     { ...chosen, stateCode, language: targetLang },
-                    `${prefix}: ${shortHeadline}`,
-                    istHour === 13 ? 'local_news_v2' : 'general_news_v2',
+                    cleanHeadline,
+                    activeSlot.type === 'DISTRICT' ? 'local_news_v2' : 'general_news_v2',
                     edgeProxiedImg,
-                    getScheduledTTL(istHour),
+                    activeSlot.ttlMs,
                     { topic: topicName },
-                    { slotTag: `alfa_${stateCode.toLowerCase()}_${targetLang}_slot_${istHour}` }
+                    {
+                        slotTag: `alfa_${stateCode.toLowerCase()}_${targetLang}_${activeSlot.id}`,
+                        badgeLabel: edition.nameNative || ''
+                    }
                 );
                 await admin.messaging().send(message);
                 updatedMap[dedupKey] = chosen.id;
                 recordFingerprint(chosen);
                 sentTopicsCount++;
                 if (!lastSentHeadline) {
-                    lastSentHeadline = `[${stateCode}/${targetLang}] ${shortHeadline}`;
+                    lastSentHeadline = `[${stateCode}/${targetLang}] ${cleanHeadline}`;
                     lastSentNewsId = chosen.id;
                 }
-                logger.log(`[NOTIF_EDITION] Sent ${topicName}: newsId=${chosen.id}, col=${targetCollection}, hour=${istHour}`);
+                logger.log(`[NOTIF_EDITION] Sent ${topicName}: newsId=${chosen.id}, col=${targetCollection}, slot=${activeSlot.id}`);
             } catch (edErr: any) {
                 logger.error(`[NOTIF_EDITION] Failed topic ${topicName}:`, edErr?.message);
             }
@@ -1120,6 +1228,9 @@ export const sendPersonalizedNotification = onSchedule({
         lastRunAt: admin.firestore.FieldValue.serverTimestamp(),
         lastScheduledSummary: {
             slotHour: istHour,
+            slotMinute: istMinute,
+            slotId: activeSlot.id,
+            slotLabel: activeSlot.label,
             sentTopicsCount,
             candidateCount: allNews.length,
             headline: lastSentHeadline,
@@ -1133,6 +1244,7 @@ export const sendPersonalizedNotification = onSchedule({
     await db.collection('settings').doc('notif_daily_scheduled').set({
         date: today,
         lastRunHour: istHour,
+        lastRunSlotId: activeSlot.id,
         sentTopicsCount,
         lastRunAt: admin.firestore.FieldValue.serverTimestamp()
     }, { merge: true }).catch(() => {});
@@ -1169,15 +1281,9 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
         ? getEditionTopic(resolvedState, after.language)
         : gate.targetTopic;
 
-    const notifTitle = after.notificationTitle || getLocalizedField(after.headline, after.language) || "తాజా వార్త";
-    const shortBreaking = notifTitle.length > 70 ? notifTitle.substring(0, 70).trim() + "..." : notifTitle;
+    const rawNotifTitle = after.notificationTitle || getLocalizedField(after.headline, after.language) || "తాజా వార్త";
+    const cleanBreaking = getCleanNotificationHeadline(rawNotifTitle);
     const imageUrl = after.thumbnailUrl || after.mediaUrl || "";
-
-    const breakingTitle = (gate.tone === 'BREAKING' || after.isBreaking === true || gate.isLeaderBreaking)
-        ? `🔴 Breaking: ${shortBreaking}`
-        : (gate.tone === 'URGENT')
-            ? `⚡ Urgent: ${shortBreaking}`
-            : `📌 ${shortBreaking}`;
 
     try {
         const news = {
@@ -1188,12 +1294,16 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
 
         const message = buildNewsMessage(
             news,
-            breakingTitle,
+            cleanBreaking,
             "breaking_news",
             imageUrl,
             1800000, // 30 min TTL
             { topic: resolvedTopic },
-            { silent: false }
+            {
+                silent: false,
+                isBreaking: true,
+                badgeLabel: !gate.isStatewide && gate.canonicalDistrict ? gate.canonicalDistrict : ''
+            }
         );
         await admin.messaging().send(message);
 
@@ -1244,7 +1354,7 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             ...cooldownUpdate,
             lastBreakingSummary: {
                 newsId: postId,
-                headline: shortBreaking,
+                headline: cleanBreaking,
                 topic: gate.targetTopic,
                 isStatewide: gate.isStatewide,
                 district: gate.canonicalDistrict || "",
@@ -1252,7 +1362,7 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             }
         }, { merge: true });
 
-        logger.log(`[BREAKING] ✅ Sent Hybrid FCM to ${gate.targetTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
+        logger.log(`[BREAKING] ✅ Sent Way2News Rich FCM to ${gate.targetTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
         return true;
     } catch (err: any) {
         if (quotaReserved) {

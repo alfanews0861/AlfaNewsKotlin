@@ -1810,6 +1810,21 @@ let currentModelIndex = 0;
 // MEDIA STORAGE UTILS
 // ============================================================================
 const ALFA_NEWS_LOGO = "https://alfanews.app/logo.png";
+const FORCE_SCRAPER_STORAGE_UPLOAD = process.env.FORCE_SCRAPER_STORAGE_UPLOAD === 'true';
+
+/**
+ * Zero Storage Cost & Zero Egress Policy for scraped external news images:
+ * Routes external news/social image URLs via Cloudflare wsrv.nl edge cache instead of
+ * duplicating them into Firebase Storage (keeps eenadu.net direct because Eenadu returns 404 to wsrv.nl).
+ */
+function buildZeroEgressExternalImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.startsWith('http')) return null;
+    const lower = rawUrl.toLowerCase();
+    if (lower.includes('wsrv.nl') || lower.includes('alfanews.app') || lower.includes('eenadu.net')) {
+        return rawUrl;
+    }
+    return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1080&we&output=webp&q=82`;
+}
 
 async function uploadMediaToStorage(url, folder = 'news-media', preFetched = null) {
     if (!url || !url.startsWith('http')) return null;
@@ -3072,16 +3087,15 @@ async function processSingleWebSource(doc, signal = null) {
                             mediaType = 'video';
                             postFormat = detectedIsWide ? '16:9' : '9:16';
                         } else {
-                            const uploadedUrl = await uploadMediaToStorage(chosenMediaUrl, 'news-media', preFetchedImageForUpload);
-                            if (uploadedUrl) {
-                                finalMediaUrl = uploadedUrl;
-                                postFormat = detectedIsWide ? '16:9' : '9:16';
-                            } else if (chosenMediaUrl.toLowerCase().includes('eenadu.net')) {
-                                // Eenadu CDN returns HTTP 404 to wsrv.nl proxy, so keep direct external Eenadu CDN URL on storage fallback
-                                finalMediaUrl = chosenMediaUrl;
+                            let resolvedUrl = null;
+                            if (FORCE_SCRAPER_STORAGE_UPLOAD) {
+                                resolvedUrl = await uploadMediaToStorage(chosenMediaUrl, 'news-media', preFetchedImageForUpload);
+                            }
+                            if (resolvedUrl) {
+                                finalMediaUrl = resolvedUrl;
                                 postFormat = detectedIsWide ? '16:9' : '9:16';
                             } else {
-                                finalMediaUrl = `https://wsrv.nl/?url=${encodeURIComponent(chosenMediaUrl)}&output=webp`;
+                                finalMediaUrl = buildZeroEgressExternalImageUrl(chosenMediaUrl) || chosenMediaUrl;
                                 postFormat = detectedIsWide ? '16:9' : '9:16';
                             }
                         }
@@ -4152,12 +4166,11 @@ async function processSingleTwitterFeed(doc, signal = null) {
                     }
 
                     if (rawMedia && !isGenericImage(rawMedia)) {
-                        const uploadedUrl = await uploadMediaToStorage(rawMedia);
-                        if (uploadedUrl) {
-                            finalMediaUrl = uploadedUrl;
-                        } else {
-                            finalMediaUrl = `https://wsrv.nl/?url=${encodeURIComponent(rawMedia)}&output=webp`;
+                        let resolvedUrl = null;
+                        if (FORCE_SCRAPER_STORAGE_UPLOAD) {
+                            resolvedUrl = await uploadMediaToStorage(rawMedia);
                         }
+                        finalMediaUrl = resolvedUrl || buildZeroEgressExternalImageUrl(rawMedia) || rawMedia;
                     }
 
                     // Enforce target script purity & Single Paragraph (legacy Telugu path for 'te', native script for 'hi'/'pa'/'gu'/'en')

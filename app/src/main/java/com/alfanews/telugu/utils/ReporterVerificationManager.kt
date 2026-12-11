@@ -14,10 +14,15 @@ import androidx.compose.ui.unit.dp
 import com.alfanews.telugu.R
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.models.UserRole
+import com.alfanews.telugu.services.FeedEdgeCacheService
 import com.alfanews.telugu.services.FirebaseService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * ఏదైనా మండలానికి కేటాయించిన (Assigned Mandal) విలేకరులను గుర్తించి
@@ -38,6 +43,7 @@ object ReporterVerificationManager {
 
     private var isStarted = false
     private var appContext: Context? = null
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private const val PREFS_NAME = "reporter_verification_cache"
     private const val KEY_VERIFIED_IDS = "verified_reporter_ids"
@@ -110,21 +116,41 @@ object ReporterVerificationManager {
     }
 
     private fun fetchFromServer() {
-        try {
-            val roles = listOf("REPORTER", "reporter", "STAFF_REPORTER", "REGIONAL_INCHARGE", 2, 2.0, "2", 3, 3.0, "3")
-            FirebaseService.db.collection("users")
-                .whereIn("role", roles)
-                .limit(200)
-                .get()
-                .addOnSuccessListener { snapshot ->
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        parseAndSaveVerifiedReporters(snapshot.documents)
+        ioScope.launch {
+            try {
+                // ⚡ Primary: CDN-cached /api/feed?type=verified_reporters (0 direct Firestore reads per device)
+                val edgeResult = FeedEdgeCacheService.fetchVerifiedReporters()
+                if (edgeResult != null && (edgeResult.ids.isNotEmpty() || edgeResult.names.isNotEmpty())) {
+                    val filteredNames = edgeResult.names.filterNot { isExcludedAuthorName(it) }.toSet()
+                    saveVerifiedReporters(edgeResult.ids, filteredNames)
+                    return@launch
+                }
+            } catch (e: Exception) {
+                Log.w("ReporterVerif", "Edge fetch failed: ${e.message}")
+            }
+
+            // If local prefs cache already has verified reporters, retain it without hitting Firestore
+            if (_verifiedReporterIds.value.isNotEmpty()) {
+                return@launch
+            }
+
+            // Safe fallback to Firestore ONLY when Edge CDN is unreachable AND local cache is completely empty
+            try {
+                val roles = listOf("REPORTER", "reporter", "STAFF_REPORTER", "REGIONAL_INCHARGE", 2, 2.0, "2", 3, 3.0, "3")
+                FirebaseService.db.collection("users")
+                    .whereIn("role", roles)
+                    .limit(200)
+                    .get()
+                    .addOnSuccessListener { snapshot ->
+                        if (snapshot != null && !snapshot.isEmpty) {
+                            parseAndSaveVerifiedReporters(snapshot.documents)
+                        }
                     }
-                }
-                .addOnFailureListener { e ->
-                    Log.w("ReporterVerif", "Server fetch failed, retained local cache: ${e.message}")
-                }
-        } catch (_: Exception) {}
+                    .addOnFailureListener { e ->
+                        Log.w("ReporterVerif", "Server fetch failed, retained local cache: ${e.message}")
+                    }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun parseAndSaveVerifiedReporters(documents: List<com.google.firebase.firestore.DocumentSnapshot>) {
@@ -152,6 +178,10 @@ object ReporterVerificationManager {
             }
         }
 
+        saveVerifiedReporters(validIds, validNames)
+    }
+
+    private fun saveVerifiedReporters(validIds: Set<String>, validNames: Set<String>) {
         if (validIds.isNotEmpty()) {
             _verifiedReporterIds.value = validIds
         }

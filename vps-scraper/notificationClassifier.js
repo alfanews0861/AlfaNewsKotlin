@@ -2,23 +2,29 @@
 
 const EMERGENCY_BREAKING_KEYWORDS = [
     'భూకంపం', 'తుఫాను', 'భారీ వర్షాలు', 'వరదలు', 'రెడ్ అలర్ట్', 'సునామి',
-    'ప్రమాదం', 'అగ్నిప్రమాదం', 'పేలుడు', 'బంద్', 'సెలవు ప్రకటన', 'సెలవులు ప్రకటన',
+    'భారీ అగ్నిప్రమాదం', 'ఘోర ప్రమాదం', 'పేలుడు', 'రాష్ట్ర బంద్', 'సెలవు ప్రకటన', 'సెలవులు ప్రకటన',
     'ఫలితాలు విడుదల', 'నోటిఫికేషన్ విడుదల', 'బడ్జెట్', 'క్యాబినెట్ నిర్ణయం',
-    'సుప్రీంకోర్టు తీర్పు', 'హైకోర్టు తీర్పు', 'ఎన్నికల షెడ్యూల్', 'బ్రేకింగ్',
+    'సుప్రీంకోర్టు తీర్పు', 'హైకోర్టు తీర్పు', 'ఎన్నికల షెడ్యూల్',
     'red alert', 'earthquake', 'cyclone', 'cabinet decision', 'results released'
 ];
 
 function buildCompactNotificationTitle(rawHeadline, explicitTitle) {
-    const candidate = (explicitTitle && typeof explicitTitle === 'string' && explicitTitle.trim().length >= 8)
+    const raw = (explicitTitle && typeof explicitTitle === 'string' && explicitTitle.trim().length >= 8)
         ? explicitTitle.trim()
         : String(rawHeadline || '').trim();
+    const candidate = raw
+        .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, '')
+        .replace(/^(?:Breaking|Urgent|బ్రేకింగ్|తాజా వార్త)\s*[:\-]\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     if (!candidate) return '';
-    return candidate.length > 72 ? `${candidate.substring(0, 70).trim()}...` : candidate;
+    return candidate.length > 82 ? `${candidate.substring(0, 80).trim()}...` : candidate;
 }
 
 /**
  * Computes notification metadata for VPS-scraped stories so high-quality general/category/district
- * journalism is eligible for scheduled notifications (instead of only top-leader politics).
+ * journalism is eligible for the 6 scheduled slots, while strictly reserving Breaking News
+ * for true disasters, major government/court/exam decisions, or direct major leader announcements.
  */
 function classifyScraperNotification({
     parsed = {},
@@ -39,7 +45,7 @@ function classifyScraperNotification({
     const explicitBreaking = parsed.isBreaking === true || String(parsed.tone || '').toUpperCase() === 'BREAKING';
     const isBreaking = !isPersonalPraise && (
         isTopLeaderNews ||
-        (explicitBreaking && qualityScore >= 8.0) ||
+        (explicitBreaking && qualityScore >= 8.2) ||
         (hasMajorBreakingSignal && qualityScore >= 8.2)
     );
 

@@ -56,3 +56,17 @@ test('blocks personal praise from notifications even if score is high', () => {
     assert.equal(res.isBreaking, false);
     assert.equal(res.tone, 'SOFT');
 });
+
+test('does NOT mark minor accident with generic ప్రమాదం word as BREAKING and strips emojis from notificationTitle', () => {
+    const res = classifyScraperNotification({
+        parsed: { qualityScore: 8.3 },
+        cleanedHeadline: '📌 హైవేపై కారు ప్రమాదం.. ఇద్దరికి స్వల్ప గాయాలు',
+        cleanedContent: 'పోలీసులు ఘటనా స్థలానికి చేరుకుని ట్రాఫిక్ క్లియర్ చేశారు.',
+        isTopLeaderNews: false,
+    });
+
+    assert.equal(res.isBreaking, false);
+    assert.equal(res.notificationWorthy, true);
+    assert.equal(res.tone, 'IMPORTANT');
+    assert.ok(!res.notificationTitle.includes('📌'));
+});
