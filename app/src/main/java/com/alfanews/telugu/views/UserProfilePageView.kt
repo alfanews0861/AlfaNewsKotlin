@@ -823,6 +823,189 @@ fun UserProfilePageView(
             }
 
             
+            // 💬 విలేకరుల WhatsApp గ్రూప్ & సాంకేతిక సహాయం (All joined reporters & staff)
+            if (!isGuest && isStaff) {
+                val whatsappGroupUrl = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi"
+                val supportNumber = "9173811009"
+                val supportWhatsappUrl = "https://wa.me/919173811009"
+                val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+
+                val cardTitle = when (language) {
+                    Language.TELUGU -> "విలేకరుల WhatsApp గ్రూప్ & సహాయం"
+                    Language.HINDI -> "रिपोर्टर WhatsApp ग्रुप और सहायता"
+                    Language.PUNJABI -> "ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਅਤੇ ਸਹਾਇਤਾ"
+                    Language.GUJARATI -> "રિપોર્ટર WhatsApp ગ્રુપ અને સહાય"
+                    Language.ENGLISH -> "Reporters WhatsApp Group & Support"
+                }
+                val groupBtnText = when (language) {
+                    Language.TELUGU -> "విలేకరుల WhatsApp గ్రూప్‌లో చేరండి"
+                    Language.HINDI -> "रिपोर्टर WhatsApp ग्रुप में जुड़ें"
+                    Language.PUNJABI -> "ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ"
+                    Language.GUJARATI -> "રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ"
+                    Language.ENGLISH -> "Join Reporters WhatsApp Group"
+                }
+                val supportText = when (language) {
+                    Language.TELUGU -> "సాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే $supportNumber నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి."
+                    Language.HINDI -> "यदि कोई तकनीकी समस्या हो तो $supportNumber पर WhatsApp संदेश भेजें। कृपया इस नंबर को सेव कर लें।"
+                    Language.PUNJABI -> "ਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਹੋਵੇ ਤਾਂ $supportNumber 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।"
+                    Language.GUJARATI -> "જો કોઈ તકનીકી સમસ્યા હોય તો $supportNumber પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો."
+                    Language.ENGLISH -> "If you face any technical issues, message on WhatsApp to $supportNumber. Please save this number."
+                }
+                val supportBtnText = when (language) {
+                    Language.TELUGU -> "WhatsApp మెసేజ్ ($supportNumber)"
+                    Language.HINDI -> "WhatsApp संदेश ($supportNumber)"
+                    Language.PUNJABI -> "WhatsApp ਸੁਨੇਹਾ ($supportNumber)"
+                    Language.GUJARATI -> "WhatsApp સંદેશ ($supportNumber)"
+                    Language.ENGLISH -> "WhatsApp ($supportNumber)"
+                }
+                val copyToastText = when (language) {
+                    Language.TELUGU -> "$supportNumber కాపీ చేయబడింది. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి."
+                    Language.HINDI -> "$supportNumber कॉपी हो गया। कृपया नंबर सेव करें।"
+                    Language.PUNJABI -> "$supportNumber ਕਾਪੀ ਹੋ ਗਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਨੰਬਰ ਸੇਵ ਕਰੋ।"
+                    Language.GUJARATI -> "$supportNumber કોપી થયો. કૃપા કરીને નંબર સેવ કરો."
+                    Language.ENGLISH -> "$supportNumber copied! Please save this number."
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = Color(0xFF25D366).copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Color(0xFF25D366).copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = Color(0xFF128C7E),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = cardTitle,
+                                fontSize = 16.sp,
+                                fontFamily = Ramabhadra,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF075E54)
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                try {
+                                    val waIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(whatsappGroupUrl)).apply {
+                                        setPackage("com.whatsapp")
+                                    }
+                                    context.startActivity(waIntent)
+                                } catch (_: Exception) {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(whatsappGroupUrl)))
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "WhatsApp లింక్ ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF25D366),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = groupBtnText,
+                                fontFamily = Ramabhadra,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = supportText,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                val waIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(supportWhatsappUrl)).apply {
+                                                    setPackage("com.whatsapp")
+                                                }
+                                                context.startActivity(waIntent)
+                                            } catch (_: Exception) {
+                                                try {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(supportWhatsappUrl)))
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "WhatsApp ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_whatsapp),
+                                            contentDescription = null,
+                                            tint = Color(0xFF128C7E),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = supportBtnText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(supportNumber))
+                                            Toast.makeText(context, copyToastText, Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy $supportNumber",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // ప్రాంతం & భాష (Region & Language) — Locked Edition Settings
             val prefsForRegion = remember { PreferenceManager.getInstance(context) }
             val activeStateCode = prefsForRegion.getEffectiveStateCode()

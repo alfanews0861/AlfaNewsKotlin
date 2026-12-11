@@ -167,8 +167,9 @@ object NotificationHelper {
         if (!prefs.isNotificationsEnabled) return
         val messaging = FirebaseMessaging.getInstance()
         val resolvedState = stateCode ?: prefs.getEffectiveStateCode()
-        val edition = EditionRegistry.EDITIONS[resolvedState] ?: return
-        val primaryTopic = EditionRegistry.getEditionTopic(resolvedState, edition.primaryLanguage)
+        if (EditionRegistry.EDITIONS[resolvedState] == null) return
+        val targetLang = EditionRegistry.validateLanguageForState(resolvedState, language ?: prefs.language)
+        val primaryTopic = EditionRegistry.getEditionTopic(resolvedState, targetLang)
         val prevEditionTopic = prefs.subscribedEditionTopic
 
         try {
@@ -188,7 +189,7 @@ object NotificationHelper {
                 try { messaging.unsubscribeFromTopic("all_users").await() } catch (_: Exception) {}
                 try { messaging.unsubscribeFromTopic("breaking_news").await() } catch (_: Exception) {}
             }
-            android.util.Log.d("NotificationHelper", "Synced edition topic: $primaryTopic (state=${resolvedState.code})")
+            android.util.Log.d("NotificationHelper", "Synced edition topic: $primaryTopic (state=${resolvedState.code}, lang=${targetLang.code})")
         } catch (e: Exception) {
             android.util.Log.e("NotificationHelper", "Error in syncEditionTopic: ${e.message}")
         }

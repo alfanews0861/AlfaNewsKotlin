@@ -1,6 +1,7 @@
 /**
  * Utility functions for AlfaNews Portal
  */
+import { getOptimizedImageUrl } from '../../utils/imageHelper';
 
 const MONTHS_BY_LANG: Record<string, string[]> = {
   te: ['జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'మే', 'జూన్', 'జూలై', 'ఆగస్టు', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్'],
@@ -61,3 +62,17 @@ export function formatRelativeTimeTelugu(timestamp?: number | null): string {
 
 export const FALLBACK_NEWS_IMAGE = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=60';
 export const FALLBACK_SPECIAL_IMAGE = 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=800&auto=format&fit=crop&q=60';
+
+/**
+ * Resolves a portal article image through the Cloudflare wsrv.nl edge cache proxy,
+ * falling back to a non-Firebase-Storage placeholder when no media URL is present.
+ */
+export function getPortalImageUrl(
+  rawUrl?: string | null,
+  width: number = 640,
+  fallback: string = FALLBACK_NEWS_IMAGE
+): string {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) return fallback;
+  return getOptimizedImageUrl(trimmed, width);
+}

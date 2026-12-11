@@ -116,6 +116,7 @@ fun DocumentSnapshot.toUserObject(): User? {
                 signatureUrl = this.getString("signatureUrl"),
                 idCardUrl = this.getString("idCardUrl"),
                 assignedMandal = mandalFallback,
+                assignedState = this.getString("assignedState"),
                 assignedDistricts = (this.get("assignedDistricts") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                 fcmTokens = (this.get("fcmTokens") as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
                 lastTokenUpdate = getAsLongSafe("lastTokenUpdate"),

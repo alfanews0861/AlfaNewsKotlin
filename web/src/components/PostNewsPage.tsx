@@ -109,16 +109,21 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
 
+  const rawAssignedState = String(user.assignedState || '').trim().toUpperCase();
+  const assignedStateResolved = rawAssignedState && rawAssignedState !== 'ALL' ? resolveStateCode(rawAssignedState) : null;
+
   const isMultiStateStaff =
     user.role === UserRole.ADMIN ||
     String(user.role).toUpperCase() === 'NEWS_DESK' ||
     String(user.role).toUpperCase() === 'EDITOR' ||
+    (user.role === UserRole.REGIONAL_INCHARGE && rawAssignedState === 'ALL') ||
     user.email === 'alfanews0861@gmail.com';
   const isStateLocked = !isMultiStateStaff;
 
   const [state, setState] = useState(
     postToEdit?.stateCode ||
       postToEdit?.state ||
+      assignedStateResolved ||
       resolveStateCode((user as any)?.stateCode || user.state, user.district) ||
       getStoredStateCode()
   );

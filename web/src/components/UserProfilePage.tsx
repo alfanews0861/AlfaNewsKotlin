@@ -278,6 +278,99 @@ const UserProfilePage: React.FC<UserProfilePageProps> = ({
           </button>
         </div>
 
+        {/* Reporters WhatsApp Group & Technical Support Card (All joined reporters & staff) */}
+        {isStaff && (() => {
+          const WHATSAPP_GROUP_URL = 'https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi';
+          const SUPPORT_NUMBER = '9173811009';
+          const SUPPORT_WA_URL = 'https://wa.me/919173811009';
+          const langCode = String(language).toLowerCase();
+          const copyMap: Record<string, { title: string; groupBtn: string; supportText: string; waBtn: string; copyBtn: string; copiedAlert: string }> = {
+            hi: {
+              title: 'रिपोर्टर WhatsApp ग्रुप और सहायता',
+              groupBtn: 'रिपोर्टर WhatsApp ग्रुप में जुड़ें',
+              supportText: `यदि कोई तकनीकी समस्या हो तो ${SUPPORT_NUMBER} पर WhatsApp संदेश भेजें। कृपया इस नंबर को सेव कर लें।`,
+              waBtn: `WhatsApp सहायता (${SUPPORT_NUMBER})`,
+              copyBtn: 'कॉपी करें',
+              copiedAlert: `${SUPPORT_NUMBER} कॉपी हो गया! कृपया नंबर सेव करें।`,
+            },
+            pa: {
+              title: 'ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਅਤੇ ਸਹਾਇਤਾ',
+              groupBtn: 'ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ',
+              supportText: `ਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਹੋਵੇ ਤਾਂ ${SUPPORT_NUMBER} 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।`,
+              waBtn: `WhatsApp ਸਹਾਇਤਾ (${SUPPORT_NUMBER})`,
+              copyBtn: 'ਕਾਪੀ ਕਰੋ',
+              copiedAlert: `${SUPPORT_NUMBER} ਕਾਪੀ ਹੋ ਗਿਆ! ਕਿਰਪਾ ਕਰਕੇ ਨੰਬਰ ਸੇਵ ਕਰੋ।`,
+            },
+            gu: {
+              title: 'રિપોર્ટર WhatsApp ગ્રુપ અને સહાય',
+              groupBtn: 'રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ',
+              supportText: `જો કોઈ તકનીકી સમસ્યા હોય તો ${SUPPORT_NUMBER} પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો.`,
+              waBtn: `WhatsApp સહાય (${SUPPORT_NUMBER})`,
+              copyBtn: 'કોપી કરો',
+              copiedAlert: `${SUPPORT_NUMBER} કોપી થયો! કૃપા કરીને નંબર સેવ કરો.`,
+            },
+            en: {
+              title: 'Reporters WhatsApp Group & Support',
+              groupBtn: 'Join Reporters WhatsApp Group',
+              supportText: `If you face any technical issues, send a WhatsApp message to ${SUPPORT_NUMBER}. Please save this number.`,
+              waBtn: `WhatsApp Support (${SUPPORT_NUMBER})`,
+              copyBtn: 'Copy',
+              copiedAlert: `${SUPPORT_NUMBER} copied! Please save this number.`,
+            },
+            te: {
+              title: 'విలేకరుల WhatsApp గ్రూప్ & సాంకేతిక సహాయం',
+              groupBtn: 'విలేకరుల WhatsApp గ్రూప్‌లో చేరండి',
+              supportText: `సాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే ${SUPPORT_NUMBER} నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి.`,
+              waBtn: `WhatsApp మెసేజ్ (${SUPPORT_NUMBER})`,
+              copyBtn: 'నంబర్ కాపీ',
+              copiedAlert: `${SUPPORT_NUMBER} కాపీ చేయబడింది! దయచేసి సేవ్ చేసుకోండి.`,
+            },
+          };
+          const c = copyMap[langCode] || copyMap.te;
+
+          return (
+            <div className="bg-emerald-50/70 rounded-2xl shadow-sm border border-emerald-200 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">💬</span>
+                <h3 className="font-ramabhadra text-base font-bold text-emerald-950">{c.title}</h3>
+              </div>
+
+              <a
+                href={WHATSAPP_GROUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 shadow-sm transition text-sm"
+              >
+                <span>{c.groupBtn}</span>
+              </a>
+
+              <div className="bg-white rounded-xl border border-emerald-200/80 p-3 space-y-2">
+                <p className="text-xs font-bold text-gray-800 leading-relaxed">{c.supportText}</p>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={SUPPORT_WA_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold py-2 px-3 rounded-lg text-xs text-center transition"
+                  >
+                    {c.waBtn}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(SUPPORT_NUMBER);
+                      alert(c.copiedAlert);
+                    }}
+                    className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 px-3 rounded-lg text-xs cursor-pointer transition"
+                  >
+                    {c.copyBtn}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Region & Language Settings Card */}
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
           <div className="flex items-center justify-between mb-4">

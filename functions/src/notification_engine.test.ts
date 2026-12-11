@@ -105,7 +105,7 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
         expect(getEdgeProxiedImageUrl('')).toBeUndefined();
     });
 
-    test('buildNewsMessage constructs a Hybrid FCM payload with Android tray, WebPush, wsrv.nl proxy, and canonical district', () => {
+    test('buildNewsMessage constructs a High-Priority Data-Only Android FCM payload (Way2News Rich Text) with WebPush, wsrv.nl proxy, and canonical district', () => {
         const fbUrl = 'https://firebasestorage.googleapis.com/v0/b/alfa.appspot.com/o/pic.jpg?alt=media';
         const msg: any = buildNewsMessage(
             {
@@ -120,17 +120,21 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
             { topic: 'district_ntr' }
         );
 
-        // Hybrid top-level notification
-        expect(msg.notification.title).toContain('ఎన్టీఆర్');
-        expect(msg.notification.imageUrl).toContain('https://wsrv.nl/?url=');
-
-        // Android system tray notification for OEM reliability (Xiaomi/Vivo/Oppo)
+        // Data-only for Android: omit top-level notification & android.notification so MyFirebaseMessagingService.onMessageReceived always runs
+        expect(msg.notification).toBeUndefined();
+        expect(msg.android.notification).toBeUndefined();
         expect(msg.android.priority).toBe('high');
-        expect(msg.android.notification.channelId).toBe('local_news_v2');
-        expect(msg.android.notification.tag).toBe('alfa_local_district_ntr');
-        expect(msg.android.notification.imageUrl).toContain('https://wsrv.nl/?url=');
+        expect(msg.android.directBootOk).toBe(true);
 
-        // WebPush payload
+        // Rich Way2News HTML styling & proxied image in data payload
+        expect(msg.data.title).toContain('ఎన్టీఆర్');
+        expect(msg.data.htmlTitle).toContain('color="#E53935"');
+        expect(msg.data.htmlTitle).toContain('face="ramabhadra"');
+        expect(msg.data.channelId).toBe('local_news_v2');
+        expect(msg.data.slotTag).toBe('alfa_local_district_ntr');
+        expect(msg.data.imageUrl).toContain('https://wsrv.nl/?url=');
+
+        // WebPush payload preserved
         expect(msg.webpush.notification.icon).toBe('https://alfanews.app/app_icon.png');
         expect(msg.webpush.notification.image).toContain('https://wsrv.nl/?url=');
         expect(msg.webpush.fcmOptions.link).toBe('https://alfanews.app/news/news_123');

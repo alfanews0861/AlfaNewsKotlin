@@ -31,7 +31,14 @@ import { recordApprovedNewsForReporter } from "./reporter_tracking";
 import { areMandalsMatching } from "./location_data";
 import { dispatchBreakingNotification } from "./notification_engine";
 import { dispatchSocialAutoPost } from "./social_auto_post";
-import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS } from "./editions";
+import { assignVideoToGeoPlaylists } from "./youtube_playlists";
+import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS, ALL_NEWS_COLLECTIONS, NewsCollectionName } from "./editions";
+import {
+    buildLanguageSpeechPrompt,
+    getEditorialCopy,
+    performMultiLanguageAIProcessing,
+    resolvePipelineLanguage
+} from "./multilang_ai";
 import { clearFeedInstanceCache } from "./feed_cache_api";
 
 const db = admin.firestore();
@@ -216,8 +223,9 @@ Output JSON only.`,
  */
 export function calculateTextSimilarity(text1: string, text2: string): number {
     if (!text1 || !text2) return 0;
-    const tokens1 = new Set(text1.toLowerCase().replace(/[^\u0C00-\u0C7F0-9a-zA-Z]/g, ' ').split(/\s+/).filter(w => w.length > 2));
-    const tokens2 = new Set(text2.toLowerCase().replace(/[^\u0C00-\u0C7F0-9a-zA-Z]/g, ' ').split(/\s+/).filter(w => w.length > 2));
+    const tokenRegex = /[^\u0C00-\u0C7F\u0900-\u097F\u0A00-\u0A7F\u0A80-\u0AFF0-9a-zA-Z]/g;
+    const tokens1 = new Set(text1.toLowerCase().replace(tokenRegex, ' ').split(/\s+/).filter(w => w.length > 2));
+    const tokens2 = new Set(text2.toLowerCase().replace(tokenRegex, ' ').split(/\s+/).filter(w => w.length > 2));
     if (tokens1.size === 0 || tokens2.size === 0) return 0;
 
     let intersectionCount = 0;
@@ -231,7 +239,11 @@ export function calculateTextSimilarity(text1: string, text2: string): number {
 /**
  * Helper: Fetch approved news in the same mandal/district from the last 6 hours (cost-effective query)
  */
-export async function fetchRecentMandalNews(postData: any, currentPostId?: string): Promise<Array<{ id: string; headline: string; content: string; location: string }>> {
+export async function fetchRecentMandalNews(
+    postData: any,
+    currentPostId?: string,
+    collectionName: NewsCollectionName = 'news'
+): Promise<Array<{ id: string; headline: string; content: string; location: string }>> {
     const targetDistrict = (postData?.district || "").trim();
     const targetLocation = (postData?.location || postData?.mandal || "").trim();
 
@@ -243,7 +255,7 @@ export async function fetchRecentMandalNews(postData: any, currentPostId?: strin
     const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
 
     try {
-        let queryRef: admin.firestore.Query = db.collection('news')
+        let queryRef: admin.firestore.Query = db.collection(collectionName)
             .where('approved', '==', true)
             .where('timestamp', '>=', sixHoursAgo);
 
@@ -256,6 +268,7 @@ export async function fetchRecentMandalNews(postData: any, currentPostId?: strin
 
         const recentList: Array<{ id: string; headline: string; content: string; location: string }> = [];
         const normTargetLoc = targetLocation.toLowerCase().replace(/\s+/g, '');
+        const lang = resolvePipelineLanguage(collectionName, postData);
 
         for (const doc of snapshot.docs) {
             if (currentPostId && doc.id === currentPostId) continue;
@@ -267,8 +280,8 @@ export async function fetchRecentMandalNews(postData: any, currentPostId?: strin
                 (normTargetLoc.length > 2 && docLoc.length > 2 && (docLoc.includes(normTargetLoc) || normTargetLoc.includes(docLoc)));
 
             if (isMandalMatch) {
-                const hl = d.headline?.telugu || d.title || "";
-                const ct = d.content?.telugu || d.summary || "";
+                const hl = getLocalizedField(d.headline, lang) || d.title || "";
+                const ct = getLocalizedField(d.content, lang) || d.summary || "";
                 if (hl || ct) {
                     recentList.push({
                         id: doc.id,
@@ -538,7 +551,7 @@ function normalizeSingleStory(aiRes: any, actualPostData: any): any {
  * - Leaves zero background tasks, terminates cleanly with 15s timeout.
  * - If video has no speech or audio extraction fails, returns empty string gracefully.
  */
-export async function extractVideoAudioSpeechContext(videoUrl: string, postId: string): Promise<string> {
+export async function extractVideoAudioSpeechContext(videoUrl: string, postId: string, language: string = 'te'): Promise<string> {
     if (!videoUrl || typeof videoUrl !== 'string' || videoUrl.length < 5) return "";
     const lowerUrl = videoUrl.toLowerCase();
     const isVideoFile = lowerUrl.includes('.mp4') || lowerUrl.includes('.mov') || lowerUrl.includes('.webm') || lowerUrl.includes('.mkv') || lowerUrl.includes('/videos%2f') || lowerUrl.includes('/video');
@@ -606,8 +619,8 @@ export async function extractVideoAudioSpeechContext(videoUrl: string, postId: s
         const base64Audio = audioBuffer.toString("base64");
         console.log(`[VIDEO_SPEECH] Audio extracted successfully (${audioBuffer.length} bytes). Sending to Gemini for speech comprehension...`);
 
-        // Step 3: Call Gemini Multimodal Audio to comprehend spoken words in Telugu
-        const speechPrompt = `మీరు తెలుగు వార్తా పరిశోధకులు మరియు చీఫ్ ఎడిటర్. ఈ ఆడియో ఒక తెలుగు వార్తా వీడియో నుండి సేకరించబడింది.
+        // Step 3: Call Gemini Multimodal Audio to comprehend spoken words in target language
+        const teluguSpeechPrompt = `మీరు తెలుగు వార్తా పరిశోధకులు మరియు చీఫ్ ఎడిటర్. ఈ ఆడియో ఒక తెలుగు వార్తా వీడియో నుండి సేకరించబడింది.
 ఈ ఆడియోను శ్రద్ధగా విని, మాట్లాడిన మాటలను పరిశీలించండి:
 1. మాట్లాడిన వ్యక్తి ఎవరు? (నాయకుడు, అధికారి, బాధితుడు, రైతు, మహిళ, లేదా విలేకరి?)
 2. వారు మాట్లాడిన అసలు ముఖ్యమైన మాటలు, తీవ్ర ఆరోపణలు, సవాళ్లు లేదా వెల్లడించిన సమస్యలు ఏమిటి?
@@ -616,6 +629,9 @@ export async function extractVideoAudioSpeechContext(videoUrl: string, postId: s
 
 పై అంశాలన్నింటినీ 3-5 ముఖ్యమైన బులెట్ పాయింట్లలో సమగ్రంగా తెలుగులో అందించండి.
 ఒకవేళ ఆడియోలో ఎలాంటి మాటలు లేకపోతే (కేవలం నేపథ్య శబ్దం/ట్రాఫిక్/మ్యూజిక్ ఉంటే లేదా అర్థం కాని శబ్దాలుంటే) కేవలం "NO_SPEECH" అని మాత్రమే సమాధానం ఇవ్వండి.`;
+        const speechPrompt = language && language !== 'te'
+            ? (buildLanguageSpeechPrompt(language as any) || teluguSpeechPrompt)
+            : teluguSpeechPrompt;
 
         const speechResult = await runWithAIFallback(async (ai, modelName) => {
             const timeoutPromise = new Promise<null>((_, reject) =>
@@ -872,12 +888,11 @@ NOTIFICATION & PRIORITY RULES:
 
     // 🆓 Metadata, categorization, safety scan & full news story: FREE TIER KEYS with active non-deprecated fallbacks
     const metadataModels = [
-        "gemini-2.5-flash",         // 1. Primary High-Stability (1,500 RPD, rock solid on Free Tier)
+        "gemini-3.5-flash-lite",    // 1. Primary Free Tier - Maximum Quota (High RPD, 30 RPM)
         "gemini-3.1-flash-lite",    // 2. High-throughput stable lite fallback
-        "gemini-3.5-flash-lite",    // 3. Flash lite tier
-        "gemini-flash-lite-latest", // 4. Direct latest flash-lite alias
-        "gemini-3.8-flash",         // 5. Quality fallback
-        "gemini-3.6-flash"          // 6. Secondary fallback
+        "gemini-flash-lite-latest", // 3. Direct latest flash-lite alias
+        "gemini-3.8-flash",         // 4. Quality fallback
+        "gemini-3.6-flash"          // 5. Secondary fallback
     ];
 
     return await runWithAIFallback(async (ai, modelName) => {
@@ -1233,8 +1248,16 @@ async function runNewsPostPipeline(
     postId: string,
     rawData: any,
     beforeData: any = {},
-    options: { forceReprocess?: boolean; fromQueuePhase?: "VIDEO" | "REPROCESS" } = {}
+    options: { forceReprocess?: boolean; fromQueuePhase?: "VIDEO" | "REPROCESS"; collectionName?: NewsCollectionName } = {}
 ): Promise<void> {
+    const targetCol: NewsCollectionName =
+        options.collectionName && (ALL_NEWS_COLLECTIONS as string[]).includes(options.collectionName)
+            ? options.collectionName
+            : 'news';
+    const isExpansionCol = targetCol !== 'news';
+    const pipelineLang = resolvePipelineLanguage(targetCol, rawData);
+    const edCopy = getEditorialCopy(pipelineLang);
+
     let data: any = { ...rawData };
     if (options.forceReprocess) {
         data.forceReprocess = true;
@@ -1277,7 +1300,7 @@ async function runNewsPostPipeline(
         return;
     }
     // 2. FETCH LATEST: Only now we fetch to handle race conditions for actual content changes
-    const latestDoc = await db.collection('news').doc(postId).get();
+    const latestDoc = await db.collection(targetCol).doc(postId).get();
     const latestData = latestDoc.data();
     if (!latestData) return;
 
@@ -1299,11 +1322,11 @@ async function runNewsPostPipeline(
             return;
         }
 
-        console.log(`[SURVEY_AI_PROCESS] Starting translation for survey: ${postId}`);
+        console.log(`[SURVEY_AI_PROCESS] Starting translation for survey: ${targetCol}/${postId}`);
         try {
-            await db.collection('news').doc(postId).update({
+            await db.collection(targetCol).doc(postId).update({
                 status: "REVIEWING_CONTENT",
-            editorialStatus: "సబ్ ఎడిటర్లు వార్తను సమీక్షిస్తున్నారు...", // Lock it
+            editorialStatus: edCopy.reviewingStatus, // Lock it
             });
 
             // Perform translation
@@ -1328,12 +1351,12 @@ async function runNewsPostPipeline(
                 }
             }
 
-            await db.collection('news').doc(postId).update(updatePayloadSurvey);
-            console.log(`[SURVEY_AI_DONE] Successfully processed survey: ${postId}`);
+            await db.collection(targetCol).doc(postId).update(updatePayloadSurvey);
+            console.log(`[SURVEY_AI_DONE] Successfully processed survey: ${targetCol}/${postId}`);
             return;
         } catch (err: any) {
-            console.error(`[SURVEY_AI_ERR] Failed to process survey ${postId}:`, err.message);
-            await db.collection('news').doc(postId).update({
+            console.error(`[SURVEY_AI_ERR] Failed to process survey ${targetCol}/${postId}:`, err.message);
+            await db.collection(targetCol).doc(postId).update({
                 status: "FAILED",
                 error: err.message
             });
@@ -1345,12 +1368,12 @@ async function runNewsPostPipeline(
     // Trigger if not processed and status is PENDING or missing, or if forceReprocess is set (unless explicitly queued for VIDEO Phase 2 only)
     const isVideoOnlyPhase = options.fromQueuePhase === "VIDEO" && latestData.aiProcessed === true;
     if (!isVideoOnlyPhase && (!latestData.aiProcessed || data.forceReprocess) && (latestStatus === "PENDING" || latestStatus === "" || data.forceReprocess)) {
-        console.log(`[ON_WRITE_PROCEED] AI Start: ${postId}`);
+        console.log(`[ON_WRITE_PROCEED] AI Start (${targetCol}/${pipelineLang}): ${postId}`);
 
         // Loop prevention: If reprocess count exceeds 3, abort to avoid infinite loop
         if ((latestData.reprocessCount || 0) >= 3) {
             console.warn(`[REPROCESS_ABORT] Post ${postId} reached max reprocess limit (3). Aborting to prevent infinite loop.`);
-            await db.collection('news').doc(postId).update({
+            await db.collection(targetCol).doc(postId).update({
                 status: "FAILED",
                 error: "Max reprocess attempts exceeded (infinite loop safeguard)",
                 forceReprocess: admin.firestore.FieldValue.delete()
@@ -1360,26 +1383,54 @@ async function runNewsPostPipeline(
 
         // LOCK immediately with a transaction-like update or at least a check-before-update
         // We use status: "REVIEWING_CONTENT" as the lock and immediately clear forceReprocess
-        await db.collection('news').doc(postId).update({
+        await db.collection(targetCol).doc(postId).update({
             status: "REVIEWING_CONTENT",
-            editorialStatus: "సబ్ ఎడిటర్లు వార్తను సమీక్షిస్తున్నారు...",
+            editorialStatus: edCopy.reviewingStatus,
             forceReprocess: admin.firestore.FieldValue.delete(),
             lastProcessingStart: admin.firestore.FieldValue.serverTimestamp()
         });
 
         try {
-            const headline = latestData.headline?.telugu || (typeof latestData.headline === 'string' ? latestData.headline : "") || "";
-            const content = latestData.content?.telugu || (typeof latestData.content === 'string' ? latestData.content : "") || "";
+            const headline = getLocalizedField(latestData.headline, pipelineLang)
+                || (typeof latestData.title === 'string' ? latestData.title : "")
+                || "";
+            const content = getLocalizedField(latestData.content, pipelineLang)
+                || getLocalizedField(latestData.summary, pipelineLang)
+                || "";
 
             if (!headline || !content) {
-                 await db.collection('news').doc(postId).update({ status: "FAILED", error: "Missing headline or content" });
+                 await db.collection(targetCol).doc(postId).update({ status: "FAILED", error: "Missing headline or content" });
                  return;
             }
 
             // Fetch recent news in the same mandal/district from the last 6 hours (cost-effective)
-            const recentMandalNews = await fetchRecentMandalNews(latestData, postId);
-            const processedStories = await performAIProcessing(headline, content, latestData, recentMandalNews, postId);
-            console.log(`[AI_SPLIT] Post ${postId} processed into ${processedStories.length} distinct stories.`);
+            const recentMandalNews = await fetchRecentMandalNews(latestData, postId, targetCol);
+            let processedStories: any[];
+            if (!isExpansionCol) {
+                processedStories = await performAIProcessing(headline, content, latestData, recentMandalNews, postId);
+            } else {
+                const mTypesExp = (latestData?.mediaTypes || []).map((t: string) => String(t).toUpperCase());
+                const isVideoExp = latestData?.mediaType?.toUpperCase() === 'VIDEO' || mTypesExp.includes('VIDEO');
+                const rawMediaExp = latestData?.mediaUrl || "";
+                const rawUrlsExp = Array.isArray(latestData?.mediaUrls) ? latestData.mediaUrls : [];
+                const videoUrlExp = (isVideoExp && (rawMediaExp || rawUrlsExp.find((u: string) => typeof u === 'string' && (u.includes('.mp4') || u.includes('video'))))) || "";
+                let videoSpeechExp = "";
+                if (isVideoExp && videoUrlExp && !videoUrlExp.includes('youtube.com') && !videoUrlExp.includes('youtu.be')) {
+                    videoSpeechExp = await extractVideoAudioSpeechContext(videoUrlExp, postId, pipelineLang).catch(() => "");
+                }
+                processedStories = await performMultiLanguageAIProcessing({
+                    collectionName: targetCol,
+                    headline,
+                    content,
+                    actualPostData: latestData,
+                    recentStories: recentMandalNews,
+                    postId,
+                    videoSpeechContext: videoSpeechExp,
+                    calculateTextSimilarity,
+                    isApprovalRemark,
+                });
+            }
+            console.log(`[AI_SPLIT] Post ${targetCol}/${postId} processed into ${processedStories.length} distinct stories.`);
 
             const availableMediaUrls: string[] = latestData.mediaUrls && latestData.mediaUrls.length > 0
                 ? latestData.mediaUrls
@@ -1514,7 +1565,7 @@ async function runNewsPostPipeline(
                     reporterId: originalReporterId || latestData.reporterId || latestData.originalReporterId || latestData.reporter?.id || "",
                     status: isRejected ? "REJECTED" : (shouldWaitForVideoUpload ? "PROCESSING_VIDEO" : "PUBLISHED"),
                     approved: isRejected ? false : (shouldWaitForVideoUpload ? false : true),
-                    editorialStatus: isRejected ? "వార్త ఆమోదించబడలేదు" : (shouldWaitForVideoUpload ? "వీడియో ప్రాసెస్ అవుతోంది..." : "వార్త ప్రచురించబడింది"),
+                    editorialStatus: isRejected ? edCopy.rejectedStatus : (shouldWaitForVideoUpload ? edCopy.processingVideoStatus : edCopy.publishedStatus),
                     lastProcessingError: admin.firestore.FieldValue.delete(),
                     error: admin.firestore.FieldValue.delete(),
                     ...(isAlreadyVideoReady ? { videoProcessed: true } : {})
@@ -1542,7 +1593,7 @@ async function runNewsPostPipeline(
                                 isPostRejected = true;
                                 updatePayload.status = "REJECTED";
                                 updatePayload.approved = false;
-                                updatePayload.rejectionReason = optResult.rejectionReason || "అసభ్యకరమైన లేదా చట్టవ్యతిరేక చిత్రం గుర్తించబడింది";
+                                updatePayload.rejectionReason = optResult.rejectionReason || edCopy.unsafeImageRejection;
                                 updatePayload.mediaUrl = "";
                                 updatePayload.mediaUrls = [];
                                 updatePayload.thumbnailUrl = "";
@@ -1563,16 +1614,21 @@ async function runNewsPostPipeline(
                     }
                 }
 
-                console.log(`[AI_DONE] ${targetPostId} (Story ${i+1}/${processedStories.length}). Type: ${finalIsReporter ? 'REPORTER' : 'CITIZEN'}, Status: ${updatePayload.status}, Approved: ${updatePayload.approved}`);
+                console.log(`[AI_DONE] ${targetCol}/${targetPostId} (Story ${i+1}/${processedStories.length}). Type: ${finalIsReporter ? 'REPORTER' : 'CITIZEN'}, Status: ${updatePayload.status}, Approved: ${updatePayload.approved}`);
                 if (isPostRejected) console.log(`[AI_REJECTED] ${targetPostId} Reason: ${updatePayload.rejectionReason || aiProcessedData.rejectionReason}`);
 
+                if ((updatePayload.status || "").toLowerCase() === "published" && !isPostRejected) {
+                    updatePayload.pipelineHandled = true;
+                    updatePayload.notificationHandled = true;
+                }
+
                 if (i === 0) {
-                    await db.collection('news').doc(postId).update(updatePayload);
+                    await db.collection(targetCol).doc(postId).update(updatePayload);
                     // Video Phase 2 Handoff: enqueue deterministic job so onNewsReprocessRequested uploads to YouTube
                     // cleanly without keeping an expensive 2GiB onDocumentWritten trigger on news/{postId}.
                     if (!isPostRejected && updatePayload.status === "PROCESSING_VIDEO" && options.fromQueuePhase !== "VIDEO") {
-                        await enqueueNewsProcessing(postId, "VIDEO", "PHASE_1_VIDEO_HANDOFF", false);
-                        console.log(`[VIDEO_QUEUE_ENQUEUED] Queued Phase 2 YouTube upload for ${postId}.`);
+                        await enqueueNewsProcessing(postId, "VIDEO", "PHASE_1_VIDEO_HANDOFF", false, targetCol);
+                        console.log(`[VIDEO_QUEUE_ENQUEUED] Queued Phase 2 YouTube upload for ${targetCol}/${postId}.`);
                     }
                 } else {
                     const splitDocData = {
@@ -1585,17 +1641,21 @@ async function runNewsPostPipeline(
                         timestamp: latestData.timestamp || admin.firestore.FieldValue.serverTimestamp(),
                         createdAt: latestData.createdAt || admin.firestore.FieldValue.serverTimestamp()
                     };
-                    await db.collection('news').doc(targetPostId).set(splitDocData);
+                    await db.collection(targetCol).doc(targetPostId).set(splitDocData);
                 }
 
                 // Notifications & Rewards (Send to both registered reporters and citizen journalists)
+                const localizedStoryHeadline = getLocalizedField(updatePayload.headline, pipelineLang)
+                    || getLocalizedField(aiProcessedData.headline, pipelineLang)
+                    || getLocalizedField(latestData.headline, pipelineLang)
+                    || "";
                 if (isPostRejected && originalReporterId && i === 0) {
                     const notifyType = isDuplicateStory ? 'DUPLICATE' : (isYouTubeUnsafe ? 'YOUTUBE_POLICY_VIOLATION' : 'POLICY_VIOLATION');
                     const specificReason = updatePayload.rejectionReason || aiProcessedData.rejectionReason || "";
                     await notifyReporter(
                         originalReporterId,
                         targetPostId,
-                        aiProcessedData.headline?.telugu || latestData.headline?.telugu || "",
+                        localizedStoryHeadline,
                         notifyType,
                         "",
                         specificReason
@@ -1608,7 +1668,7 @@ async function runNewsPostPipeline(
                             updatePayload.pointsAwarded = true;
                             const points = calculateIncentivePoints(false, updatePayload.qualitySignals);
                             await awardPointsToReporter(originalReporterId, points);
-                            await db.collection('news').doc(targetPostId).update({ pointsAwarded: true }).catch(() => {});
+                            await db.collection(targetCol).doc(targetPostId).update({ pointsAwarded: true }).catch(() => {});
                         }
                         if (finalIsReporter) {
                             await recordApprovedNewsForReporter(targetPostId, {
@@ -1617,12 +1677,12 @@ async function runNewsPostPipeline(
                                 approved: true,
                                 isReporter: true,
                                 originalReporterId
-                            });
+                            }, targetCol);
                         }
                         await notifyReporter(
                             originalReporterId,
                             targetPostId,
-                            updatePayload.headline?.telugu || aiProcessedData.headline?.telugu || "",
+                            localizedStoryHeadline,
                             'SUCCESS',
                             updatePayload.mediaUrl || storyMediaUrl
                         );
@@ -1659,11 +1719,11 @@ async function runNewsPostPipeline(
                 errStr.includes("timeout");
 
             const friendlyErrorMessage = isServerBusyOrQuota
-                ? "సర్వర్ రద్దీ వల్ల మీ వార్త పబ్లిష్ కాలేదు. ఒక గంట తర్వాత చూడండి, మీ వార్త పబ్లిష్ అయ్యి ఉంటుంది."
-                : "సాంకేతిక అంతరాయం వల్ల ప్రచురణ ప్రక్రియ తాత్కాలికంగా నిలిచింది. డెస్క్ దీనిని మళ్ళీ పరిశీలిస్తుంది.";
+                ? edCopy.serverBusyError
+                : edCopy.genericError;
 
             // AI Failed: NEVER publish without AI processing! Keep approved: false and status: FAILED.
-            await db.collection('news').doc(postId).update({
+            await db.collection(targetCol).doc(postId).update({
                 status: "FAILED",
                 approved: false,
                 aiProcessed: false,
@@ -1678,7 +1738,7 @@ async function runNewsPostPipeline(
                 await notifyReporter(
                     originalReporterId,
                     postId,
-                    latestData.headline?.telugu || "వార్త",
+                    getLocalizedField(latestData.headline, pipelineLang) || edCopy.videoLabel,
                     'INTERNAL_ERROR',
                     "",
                     friendlyErrorMessage
@@ -1709,7 +1769,7 @@ async function runNewsPostPipeline(
             const cleanYtUrl = ytId ? `https://www.youtube.com/watch?v=${ytId}` : rawYtUrl;
             const ytThumb = ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : (data.thumbnailUrl || data.mediaUrl || "");
 
-            await db.collection('news').doc(postId).update({
+            await db.collection(targetCol).doc(postId).update({
                 youtubeUrl: cleanYtUrl,
                 mediaUrl: ytThumb,
                 mediaUrls: [ytThumb],
@@ -1729,15 +1789,15 @@ async function runNewsPostPipeline(
                     status: "published",
                     isReporter: true,
                     originalReporterId
-                });
-                await notifyReporter(originalReporterId, postId, data.headline?.telugu || "", 'SUCCESS');
+                }, targetCol);
+                await notifyReporter(originalReporterId, postId, getLocalizedField(data.headline, pipelineLang) || "", 'SUCCESS');
             }
             return;
         }
 
         if (!videoUrl) {
-            console.error(`[VIDEO_ERR] ${postId}: Missing video URL for PROCESSING_VIDEO post.`);
-            await db.collection('news').doc(postId).update({
+            console.error(`[VIDEO_ERR] ${targetCol}/${postId}: Missing video URL for PROCESSING_VIDEO post.`);
+            await db.collection(targetCol).doc(postId).update({
                 status: "FAILED",
                 approved: false,
                 videoProcessed: false,
@@ -1747,7 +1807,7 @@ async function runNewsPostPipeline(
             return;
         }
         // Double check against DB to avoid race conditions from onDocumentWritten
-        const latestDoc = await db.collection('news').doc(postId).get();
+        const latestDoc = await db.collection(targetCol).doc(postId).get();
         const latestData = latestDoc.data();
         if (!latestData) return;
 
@@ -1773,8 +1833,8 @@ async function runNewsPostPipeline(
                     }
                 } catch (delErr: any) {}
             }
-            const ytRejectionReason = data.rejectionReason || latestData.rejectionReason || "యూట్యూబ్ కమ్యూనిటీ నిబంధనల ప్రకారం తీవ్ర రక్తపాతం లేదా భయానక దృశ్యాలు అనుమతించబడవు.";
-            await db.collection('news').doc(postId).update({
+            const ytRejectionReason = data.rejectionReason || latestData.rejectionReason || edCopy.youtubeSafetyRejection;
+            await db.collection(targetCol).doc(postId).update({
                 status: "REJECTED",
                 approved: false,
                 videoProcessed: false,
@@ -1786,7 +1846,7 @@ async function runNewsPostPipeline(
                 await notifyReporter(
                     originalReporterId,
                     postId,
-                    data.headline?.telugu || "వీడియో వార్త",
+                    getLocalizedField(data.headline, pipelineLang) || edCopy.videoLabel,
                     'YOUTUBE_POLICY_VIOLATION' as any,
                     "",
                     ytRejectionReason
@@ -1795,40 +1855,45 @@ async function runNewsPostPipeline(
             return;
         }
 
-        console.log(`[VIDEO_START] ${postId}. URL: ${videoUrl.substring(0, 50)}...`);
+        console.log(`[VIDEO_START] ${targetCol}/${postId}. URL: ${videoUrl.substring(0, 50)}...`);
 
         // LOCK immediately
-        await db.collection('news').doc(postId).update({ status: "PROCESSING_VIDEO_START" });
+        await db.collection(targetCol).doc(postId).update({ status: "PROCESSING_VIDEO_START" });
 
         let videoPath = "";
         let audioPath = "";
         let outputPath = "";
 
         try {
-            const fullStoryText = data.fullStory?.telugu || data.fullStoryTe || data.content?.telugu || data.headline?.telugu || "";
+            const fullStoryText = getLocalizedField(data.fullStory, pipelineLang)
+                || data.fullStoryTe
+                || getLocalizedField(data.content, pipelineLang)
+                || getLocalizedField(data.headline, pipelineLang)
+                || "";
             const reporterName = data.reporter?.name || "";
 
             // Build enhanced description with hashtags and entities
             const tags: string[] = Array.isArray(data.tags) ? data.tags : [];
-            const baseTags = ["AlfaNews", "TeluguNews", "BreakingNews"];
+            const langBaseTag = pipelineLang === 'hi' ? 'HindiNews' : pipelineLang === 'pa' ? 'PunjabiNews' : pipelineLang === 'gu' ? 'GujaratiNews' : pipelineLang === 'en' ? 'IndiaNews' : 'TeluguNews';
+            const baseTags = ["AlfaNews", langBaseTag, "BreakingNews"];
             const allTags = Array.from(new Set([...tags, ...baseTags]));
             const hashTags = allTags.map(t => `#${t.replace(/\s+/g, '')}`).join(' ');
 
             let description = hashTags ? `${hashTags}\n\n` : "";
-            if (reporterName) description += `రిపోర్టర్: ${reporterName}\n\n`;
+            if (reporterName) description += `${edCopy.reporterLabel}: ${reporterName}\n\n`;
             description += `${fullStoryText}\n\n`;
 
             const people = data.entities?.people || [];
             const organizations = data.entities?.organizations || [];
             const locations = data.entities?.locations || [];
 
-            if (people.length > 0) description += `వ్యక్తులు: ${people.join(', ')}\n`;
-            if (organizations.length > 0) description += `సంస్థలు: ${organizations.join(', ')}\n`;
-            if (locations.length > 0) description += `ప్రాంతాలు: ${locations.join(', ')}\n`;
-            if (data.location) description += `స్థలం: ${data.location}\n`;
+            if (people.length > 0) description += `${edCopy.peopleLabel}: ${people.join(', ')}\n`;
+            if (organizations.length > 0) description += `${edCopy.orgsLabel}: ${organizations.join(', ')}\n`;
+            if (locations.length > 0) description += `${edCopy.areasLabel}: ${locations.join(', ')}\n`;
+            if (data.location) description += `${edCopy.locationLabel}: ${data.location}\n`;
 
             description += `\n${hashTags}\n\n`;
-            description += `మరిన్ని తాజా వార్తల కోసం ఆల్ఫా న్యూస్ అప్ ని ఇప్పుడే డౌన్లోడ్ చేసుకోండి\n`;
+            description += `${edCopy.downloadAppLine}\n`;
             description += `https://play.google.com/store/apps/details?id=com.alfanews.telugu\n\n`;
 
             const tempDir = os.tmpdir();
@@ -1885,8 +1950,8 @@ async function runNewsPostPipeline(
                         } catch (delErr: any) {}
                     }
 
-                    const blockReason = videoSafety.rejectionReason || "వీడియో దృశ్యాలలో యూట్యూబ్ నిబంధనలకు విరుద్ధమైన భయానక/రక్తపాత దృశ్యాలు గుర్తించబడ్డాయి.";
-                    await db.collection('news').doc(postId).update({
+                    const blockReason = videoSafety.rejectionReason || edCopy.youtubeSafetyRejection;
+                    await db.collection(targetCol).doc(postId).update({
                         status: "REJECTED",
                         approved: false,
                         videoProcessed: false,
@@ -1900,7 +1965,7 @@ async function runNewsPostPipeline(
                         await notifyReporter(
                             originalReporterId,
                             postId,
-                            data.headline?.telugu || "వీడియో వార్త",
+                            getLocalizedField(data.headline, pipelineLang) || edCopy.videoLabel,
                             'YOUTUBE_POLICY_VIOLATION' as any,
                             "",
                             blockReason
@@ -1911,10 +1976,10 @@ async function runNewsPostPipeline(
                 }
             }
 
-            let teluguVocal = data.vocalContent || data.content?.telugu || data.headline?.telugu || "";
+            let teluguVocal = data.vocalContent || getLocalizedField(data.content, pipelineLang) || getLocalizedField(data.headline, pipelineLang) || "";
 
             // Filter out intro greetings like "నమస్కారం" so they don't get read in voiceover
-            teluguVocal = teluguVocal.replace(/^(నమస్కారం|నమస్కారమండి|నమస్కారాలు|నమస్తే)[,\s!.]*/gi, '').trim();
+            teluguVocal = teluguVocal.replace(/^(నమస్కారం|నమస్కారమండి|నమస్కారాలు|నమస్తే|नमस्कार|नमस्ते|सत श्री अकाल|નમસ્તે)[,\s!.]*/gi, '').trim();
 
             // 1. PROTECT STRESS TAGS and CLEAN OTHER BRACKETS
             // First, hide the STRESS tags so they don't get destroyed by bracket cleanup
@@ -1991,7 +2056,30 @@ async function runNewsPostPipeline(
                 return chunks.length > 0 ? chunks : [trimmed.substring(0, maxLen)];
             };
 
+            const ttsLocale = pipelineLang === 'hi'
+                ? 'hi-IN'
+                : pipelineLang === 'pa'
+                    ? 'pa-IN'
+                    : pipelineLang === 'gu'
+                        ? 'gu-IN'
+                        : pipelineLang === 'en'
+                            ? 'en-IN'
+                            : 'te-IN';
+            const ttsAnchorLanguageName = pipelineLang === 'hi'
+                ? 'Hindi'
+                : pipelineLang === 'pa'
+                    ? 'Punjabi'
+                    : pipelineLang === 'gu'
+                        ? 'Gujarati'
+                        : pipelineLang === 'en'
+                            ? 'Indian English'
+                            : 'Telugu';
+
             const synthesizeWithSarvam = async (): Promise<Buffer | null> => {
+                if (pipelineLang !== 'te') {
+                    // Telugu speaker presets are for Telugu edition; non-Telugu editions use Gemini 3.8 TTS & Google Cloud TTS.
+                    return null;
+                }
                 if (!sarvamApiKey) {
                     console.log(`[SARVAM_TTS_INFO] SARVAM_API_KEY not configured in environment.`);
                     return null;
@@ -2107,7 +2195,7 @@ async function runNewsPostPipeline(
                                         {
                                             text: textChunk,
                                             speechMetadata: {
-                                                style: "authoritative, professional Telugu news anchor, high emotional depth, serious and engaging broadcast journalism tone, brisk and fast-paced delivery, clear and loud projected voice"
+                                                style: `authoritative, professional ${ttsAnchorLanguageName} news anchor, high emotional depth, serious and engaging broadcast journalism tone, brisk and fast-paced delivery, clear and loud projected voice`
                                             }
                                         }
                                     ]
@@ -2116,7 +2204,7 @@ async function runNewsPostPipeline(
                             config: {
                                 responseModalities: ["AUDIO"],
                                 speechConfig: {
-                                    languageCode: "te-IN",
+                                    languageCode: ttsLocale,
                                     voiceConfig: {
                                         prebuiltVoiceConfig: {
                                             voiceName: voice
@@ -2211,33 +2299,42 @@ async function runNewsPostPipeline(
                                            .replace(/\[\[STRESS\]\](.*?)\[\[\/STRESS\]\]/g, '$1');
 
                 // Pitch shift (-1.8st), rate 1.30, volume +6dB for authoritative news tone
-                let selectedVoice = data.voiceModel || 'te-IN-Chirp3-HD-Kore';
+                const voiceCandidatesByLocale: Record<string, [string, string, string]> = {
+                    'te-IN': ['te-IN-Chirp3-HD-Kore', 'te-IN-Neural2-A', 'te-IN-Standard-A'],
+                    'hi-IN': ['hi-IN-Chirp3-HD-Kore', 'hi-IN-Neural2-A', 'hi-IN-Standard-A'],
+                    'pa-IN': ['pa-IN-Chirp3-HD-Kore', 'pa-IN-Standard-A', 'pa-IN-Standard-C'],
+                    'gu-IN': ['gu-IN-Chirp3-HD-Kore', 'gu-IN-Standard-A', 'gu-IN-Standard-C'],
+                    'en-IN': ['en-IN-Chirp3-HD-Kore', 'en-IN-Neural2-A', 'en-IN-Standard-A'],
+                };
+                const [primaryCloudVoice, secondaryCloudVoice, standardCloudVoice] =
+                    voiceCandidatesByLocale[ttsLocale] || voiceCandidatesByLocale['te-IN'];
+                let selectedVoice = data.voiceModel || primaryCloudVoice;
                 const ssml = `<speak><prosody rate="1.30" pitch="-1.8st" volume="+6dB">${processedText}</prosody></speak>`;
 
-                console.log(`[TTS_CHIRP_REQUEST] postId: ${postId}, voice: ${selectedVoice}`);
+                console.log(`[TTS_CHIRP_REQUEST] postId: ${postId}, locale: ${ttsLocale}, voice: ${selectedVoice}`);
 
                 let ttsRes = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${accessToken}` },
                     body: JSON.stringify({
                         input: { ssml: ssml },
-                        voice: { languageCode: 'te-IN', name: selectedVoice },
+                        voice: { languageCode: ttsLocale, name: selectedVoice },
                         audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 48000 }
                     })
                 });
 
                 let ttsData: any = await ttsRes.json();
 
-                // Fallback to Neural2 Female (te-IN-Neural2-A)
+                // Fallback to secondary voice
                 if (!ttsData.audioContent) {
-                    console.warn(`[TTS_WARNING] Voice ${selectedVoice} failed. Trying Neural2 Female (te-IN-Neural2-A)...`);
-                    selectedVoice = 'te-IN-Neural2-A';
+                    console.warn(`[TTS_WARNING] Voice ${selectedVoice} failed. Trying secondary voice (${secondaryCloudVoice})...`);
+                    selectedVoice = secondaryCloudVoice;
                     ttsRes = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${accessToken}` },
                         body: JSON.stringify({
                             input: { ssml: ssml },
-                            voice: { languageCode: 'te-IN', name: selectedVoice },
+                            voice: { languageCode: ttsLocale, name: selectedVoice },
                             audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 48000 }
                         })
                     });
@@ -2245,14 +2342,14 @@ async function runNewsPostPipeline(
                 }
 
                 if (!ttsData.audioContent) {
-                    console.warn(`[TTS_WARNING] Neural2-A failed. Trying Standard Female (te-IN-Standard-A)...`);
-                    selectedVoice = 'te-IN-Standard-A';
+                    console.warn(`[TTS_WARNING] ${secondaryCloudVoice} failed. Trying Standard voice (${standardCloudVoice})...`);
+                    selectedVoice = standardCloudVoice;
                     ttsRes = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${accessToken}` },
                         body: JSON.stringify({
                             input: { ssml: ssml },
-                            voice: { languageCode: 'te-IN', name: selectedVoice },
+                            voice: { languageCode: ttsLocale, name: selectedVoice },
                             audioConfig: { audioEncoding: 'MP3' }
                         })
                     });
@@ -2532,7 +2629,7 @@ async function runNewsPostPipeline(
             }
 
             if (appliedBlurRanges.length > 0) {
-                description += `[గమనిక: ఈ వీడియోలోని సున్నితమైన ప్రమాద దృశ్యాలు నిబంధనల ప్రకారం బ్లర్ చేయబడ్డాయి / Sensitive scenes blurred]\n\n`;
+                description += `${edCopy.blurredNote}\n\n`;
             }
 
             const ytSettings = await db.collection('settings').doc('youtube').get();
@@ -2545,12 +2642,46 @@ async function runNewsPostPipeline(
             const youtube = google.youtube({ version: 'v3', auth: ytAuth });
             const ytRes = await youtube.videos.insert({
                 part: ['snippet', 'status'],
-                requestBody: { snippet: { title: (data.headline?.telugu || "Alfa News").substring(0, 100), description, categoryId: '25' }, status: { privacyStatus: 'public' } },
+                notifySubscribers: false,
+                requestBody: { snippet: { title: (getLocalizedField(data.headline, pipelineLang) || "Alfa News").substring(0, 100), description, categoryId: '25' }, status: { privacyStatus: 'public' } },
                 media: { body: fs.createReadStream(outputPath) },
             });
 
             const ytVideoId = ytRes.data.id;
             const ytThumbnail = `https://img.youtube.com/vi/${ytVideoId}/hqdefault.jpg`;
+
+            // 📂 Organize uploaded video into State+Language and District playlists (non-blocking)
+            let playlistAssignRes: Awaited<ReturnType<typeof assignVideoToGeoPlaylists>> | null = null;
+            if (ytVideoId) {
+                try {
+                    const mergedPostData = { ...data, ...latestData };
+                    let reporterProfileForPlaylist: any = null;
+                    if (((!mergedPostData.state && !mergedPostData.stateCode) || !mergedPostData.district) &&
+                        originalReporterId && originalReporterId !== 'ALFA_DESK' && !String(originalReporterId).startsWith('BOT_')) {
+                        const repSnap = await db.collection('users').doc(String(originalReporterId)).get().catch(() => null);
+                        if (repSnap?.exists) reporterProfileForPlaylist = repSnap.data();
+                    }
+                    playlistAssignRes = await assignVideoToGeoPlaylists({
+                        youtube,
+                        videoId: ytVideoId,
+                        postData: mergedPostData,
+                        fallbackLang: pipelineLang,
+                        collectionName: targetCol,
+                        reporterProfile: reporterProfileForPlaylist,
+                        existingPlaylistIds: mergedPostData.youtubePlaylistIds,
+                        db
+                    });
+                    if (playlistAssignRes.insufficientPermissions) {
+                        console.warn(`[YOUTUBE_PLAYLIST_SCOPE_WARN] ${targetCol}/${postId}: OAuth token missing playlist scope. Re-authorize via youtubeAuthStart.`);
+                    } else if (playlistAssignRes.errors.length > 0) {
+                        console.warn(`[YOUTUBE_PLAYLIST_WARN] ${targetCol}/${postId}:`, playlistAssignRes.errors.join('; '));
+                    } else if (playlistAssignRes.playlistNames.length > 0) {
+                        console.log(`[YOUTUBE_PLAYLIST_OK] ${targetCol}/${postId} (${ytVideoId}) -> [${playlistAssignRes.playlistNames.join(', ')}]`);
+                    }
+                } catch (plErr: any) {
+                    console.warn(`[YOUTUBE_PLAYLIST_ERR] ${targetCol}/${postId}: ${plErr?.message || plErr}`);
+                }
+            }
 
             // ✅ CRITICAL COST OPTIMIZATION: Delete raw heavy MP4 from Firebase Storage
             if (videoUrl && videoUrl.includes('firebasestorage.googleapis.com')) {
@@ -2574,17 +2705,22 @@ async function runNewsPostPipeline(
                 thumbnailUrl: ytThumbnail,
                 videoProcessed: true,
                 status: "published",
-                approved: true
+                approved: true,
+                ...(playlistAssignRes && playlistAssignRes.playlistIds.length > 0 ? {
+                    youtubePlaylistsAssigned: playlistAssignRes.assigned,
+                    youtubePlaylistIds: playlistAssignRes.playlistIds,
+                    youtubePlaylistNames: playlistAssignRes.playlistNames
+                } : {})
             };
             if (appliedBlurRanges.length > 0) {
                 updateDocPayload.videoBlurred = true;
                 updateDocPayload.blurRanges = appliedBlurRanges;
             }
-            await db.collection('news').doc(postId).update(updateDocPayload);
+            await db.collection(targetCol).doc(postId).update(updateDocPayload);
 
             // Award points to ORIGINAL reporter for video publication
             if (isReporter && originalReporterId) {
-                const freshDoc = await db.collection('news').doc(postId).get();
+                const freshDoc = await db.collection(targetCol).doc(postId).get();
                 const freshData = freshDoc.data();
                 const points = calculateIncentivePoints(true, freshData?.qualitySignals);
 
@@ -2595,14 +2731,14 @@ async function runNewsPostPipeline(
                     status: "published",
                     isReporter: true,
                     originalReporterId
-                });
-                await notifyReporter(originalReporterId, postId, data.headline?.telugu || "", 'SUCCESS');
+                }, targetCol);
+                await notifyReporter(originalReporterId, postId, getLocalizedField(data.headline, pipelineLang) || "", 'SUCCESS');
             }
         } catch (err: any) {
             const currentVideoRetries = (latestData?.videoRetryCount || 0) + 1;
             const canRetry = currentVideoRetries < 2;
 
-            console.error(`[VIDEO_ERR] ${postId}: ${err.message}. Video retry attempt: ${currentVideoRetries}/2.`);
+            console.error(`[VIDEO_ERR] ${targetCol}/${postId}: ${err.message}. Video retry attempt: ${currentVideoRetries}/2.`);
             
             // Clean up raw storage file on permanent failure to prevent storage accumulation
             if (!canRetry && videoUrl && videoUrl.includes('firebasestorage.googleapis.com')) {
@@ -2616,7 +2752,7 @@ async function runNewsPostPipeline(
                 } catch (delErr: any) {}
             }
 
-            await db.collection('news').doc(postId).update({
+            await db.collection(targetCol).doc(postId).update({
                 status: canRetry ? "PENDING_YOUTUBE_RETRY" : "FAILED_YOUTUBE_UPLOAD",
                 approved: false,
                 videoProcessed: false,
@@ -2629,10 +2765,10 @@ async function runNewsPostPipeline(
                 await notifyReporter(
                     originalReporterId,
                     postId,
-                    data.headline?.telugu || "వీడియో వార్త",
+                    getLocalizedField(data.headline, pipelineLang) || edCopy.videoLabel,
                     'INTERNAL_ERROR',
                     "",
-                    `వీడియో అప్‌లోడ్ సాంకేతిక లోపం: ${err.message}`
+                    `${edCopy.genericError} (${err.message})`
                 );
             }
         } finally {
@@ -2652,7 +2788,8 @@ export const onNewsPostCreated = onDocumentCreated({
     document: "news/{postId}",
     region: REGION,
     secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"],
-    memory: "2GiB",
+    memory: "1GiB",
+    cpu: 1,
     timeoutSeconds: 540,
     maxInstances: 5
 }, async (event) => {
@@ -2688,19 +2825,24 @@ export const onNewsReprocessRequested = onDocumentCreated({
 
     const jobData: any = jobSnap.data() || {};
     const postId = String(jobData.postId || "").trim();
+    const rawCol = String(jobData.collectionName || "news").trim();
+    const targetCol: NewsCollectionName = (ALL_NEWS_COLLECTIONS as readonly string[]).includes(rawCol)
+        ? (rawCol as NewsCollectionName)
+        : "news";
     const phase = (jobData.phase === "VIDEO" ? "VIDEO" : "REPROCESS") as "VIDEO" | "REPROCESS";
     const forceReprocess = jobData.forceReprocess === true;
 
     try {
         if (!postId) return;
-        const newsSnap = await db.collection('news').doc(postId).get();
+        const newsSnap = await db.collection(targetCol).doc(postId).get();
         if (!newsSnap.exists) {
-            console.log(`[QUEUE_SKIP] News post ${postId} no longer exists.`);
+            console.log(`[QUEUE_SKIP] News post ${targetCol}/${postId} no longer exists.`);
             return;
         }
         await runNewsPostPipeline(postId, newsSnap.data(), {}, {
             forceReprocess,
-            fromQueuePhase: phase
+            fromQueuePhase: phase,
+            collectionName: targetCol
         });
     } finally {
         // Always clean up queue doc so collection stays empty and retries can enqueue cleanly later
@@ -2720,117 +2862,128 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
     const lookbackTime = new Date(Date.now() - hoursLookback * 60 * 60 * 1000);
 
     try {
-        const snapshot = await db.collection('news')
-            .where('timestamp', '>=', admin.firestore.Timestamp.fromDate(lookbackTime))
-            .get();
+        let totalScanned = 0;
+        let totalReprocessed = 0;
+        const items: any[] = [];
 
-        // 0. Auto-recover posts falsely marked REJECTED due to approval remarks
-        for (const doc of snapshot.docs) {
-            const d = doc.data();
-            const status = (d.status || "").toUpperCase();
-            if (status === "REJECTED" && isApprovalRemark(d.rejectionReason)) {
-                console.log(`[AUTO_RETRY] Recovering falsely rejected post: ${doc.id} ("${d.headline?.telugu || 'Untitled'}"). Old reason: ${d.rejectionReason}`);
-                const mTypes = (d.mediaTypes || []).map((t: string) => t.toUpperCase());
-                const hasVideo = mTypes.includes('VIDEO') || d.mediaType?.toUpperCase() === 'VIDEO';
-                const targetStatus = hasVideo && !d.videoProcessed ? "PROCESSING_VIDEO" : "PUBLISHED";
-                const targetApproved = targetStatus === "PUBLISHED";
+        for (const colName of ALL_NEWS_COLLECTIONS) {
+            const snapshot = await db.collection(colName)
+                .where('timestamp', '>=', admin.firestore.Timestamp.fromDate(lookbackTime))
+                .limit(150)
+                .get();
+            totalScanned += snapshot.size;
 
-                await db.collection('news').doc(doc.id).update({
-                    status: targetStatus,
-                    approved: targetApproved,
-                    rejectionReason: admin.firestore.FieldValue.delete(),
-                    recoveredAt: admin.firestore.FieldValue.serverTimestamp()
-                });
-                if (targetStatus === "PROCESSING_VIDEO") {
-                    await enqueueNewsProcessing(doc.id, "VIDEO", "RECOVERED_VIDEO", false);
-                }
+            // 0. Auto-recover posts falsely marked REJECTED due to approval remarks
+            for (const doc of snapshot.docs) {
+                const d = doc.data();
+                const status = (d.status || "").toUpperCase();
+                if (status === "REJECTED" && isApprovalRemark(d.rejectionReason)) {
+                    const hlPreview = d.headline?.telugu || d.headline?.local || d.headline?.hi || d.headline?.pa || d.headline?.gu || d.headline?.english || 'Untitled';
+                    console.log(`[AUTO_RETRY] Recovering falsely rejected post: ${colName}/${doc.id} ("${hlPreview}"). Old reason: ${d.rejectionReason}`);
+                    const mTypes = (d.mediaTypes || []).map((t: string) => t.toUpperCase());
+                    const hasVideo = mTypes.includes('VIDEO') || d.mediaType?.toUpperCase() === 'VIDEO';
+                    const targetStatus = hasVideo && !d.videoProcessed ? "PROCESSING_VIDEO" : "PUBLISHED";
+                    const targetApproved = targetStatus === "PUBLISHED";
 
-                if (targetApproved && d.reporter?.id && !d.pointsAwarded && !d.isCitizen && d.reporter?.name !== "సిటిజెన్ పోస్ట్") {
-                    try {
-                        await db.collection('users').doc(d.reporter.id).update({
-                            points: admin.firestore.FieldValue.increment(10)
-                        });
-                        await db.collection('news').doc(doc.id).update({ pointsAwarded: true });
-                        console.log(`[RECOVER_POINTS] Credited 10 points to reporter ${d.reporter.id} for post ${doc.id}`);
-                    } catch (pe: any) {
-                        console.warn(`[RECOVER_POINTS_ERR] Could not credit points: ${pe.message}`);
+                    await db.collection(colName).doc(doc.id).update({
+                        status: targetStatus,
+                        approved: targetApproved,
+                        rejectionReason: admin.firestore.FieldValue.delete(),
+                        recoveredAt: admin.firestore.FieldValue.serverTimestamp()
+                    });
+                    if (targetStatus === "PROCESSING_VIDEO") {
+                        await enqueueNewsProcessing(doc.id, "VIDEO", "RECOVERED_VIDEO", false, colName);
+                    }
+
+                    if (targetApproved && d.reporter?.id && !d.pointsAwarded && !d.isCitizen && d.reporter?.name !== "సిటిజెన్ పోస్ట్") {
+                        try {
+                            await db.collection('users').doc(d.reporter.id).update({
+                                points: admin.firestore.FieldValue.increment(10)
+                            });
+                            await db.collection(colName).doc(doc.id).update({ pointsAwarded: true });
+                            console.log(`[RECOVER_POINTS] Credited 10 points to reporter ${d.reporter.id} for post ${colName}/${doc.id}`);
+                        } catch (pe: any) {
+                            console.warn(`[RECOVER_POINTS_ERR] Could not credit points: ${pe.message}`);
+                        }
                     }
                 }
             }
-        }
 
-        const retryCandidates = snapshot.docs.filter(doc => {
-            const d = doc.data();
-            const status = (d.status || "").toUpperCase();
-            const isReporter = d.isReporter === true || (d.reporter?.id && !d.isCitizen && d.reporter?.name !== "సిటిజెన్ పోస్ట్");
-            if (!isReporter) return false;
+            const retryCandidates = snapshot.docs.filter(doc => {
+                const d = doc.data();
+                const status = (d.status || "").toUpperCase();
+                const isReporter = d.isReporter === true || (d.reporter?.id && !d.isCitizen && d.reporter?.name !== "సిటిజెన్ పోస్ట్");
+                if (!isReporter) return false;
 
-            // If already processed by AI successfully and approved, do NOT retry!
-            if (d.approved === true && d.aiProcessed === true) return false;
+                // If already processed by AI successfully and approved, do NOT retry!
+                if (d.approved === true && d.aiProcessed === true) return false;
 
-            // 1. Loop prevention: Strictly retry at most ONCE (reprocessCount >= 1 prevents any endless loop)
-            if ((d.reprocessCount || 0) >= 1) return false;
+                // 1. Loop prevention: Strictly retry at most ONCE (reprocessCount >= 1 prevents any endless loop)
+                if ((d.reprocessCount || 0) >= 1) return false;
 
-            // 2. Filter real policy rejections and verified duplicates
-            const isRealPolicyRejection = status === "REJECTED" && !d.isDuplicate && !isApprovalRemark(d.rejectionReason);
-            const isRealDuplicate = d.isDuplicate === true && !!d.duplicateOfPostId;
-            if (isRealPolicyRejection || isRealDuplicate) return false;
+                // 2. Filter real policy rejections and verified duplicates
+                const isRealPolicyRejection = status === "REJECTED" && !d.isDuplicate && !isApprovalRemark(d.rejectionReason);
+                const isRealDuplicate = d.isDuplicate === true && !!d.duplicateOfPostId;
+                if (isRealPolicyRejection || isRealDuplicate) return false;
 
-            // 3. 30-Minute Grace Period: Wait at least 30 minutes after failure/creation before auto-retrying
-            const failedTime = d.failedAt?.toMillis ? d.failedAt.toMillis() : (d.lastUpdated?.toMillis ? d.lastUpdated.toMillis() : (d.timestamp?.toMillis ? d.timestamp.toMillis() : 0));
-            const ageMinutes = failedTime > 0 ? (Date.now() - failedTime) / (60 * 1000) : 999;
-            if (status === "FAILED" && ageMinutes < 30) {
-                // Must wait at least 30 minutes before automatic retry
-                return false;
+                // 3. 30-Minute Grace Period: Wait at least 30 minutes after failure/creation before auto-retrying
+                const failedTime = d.failedAt?.toMillis ? d.failedAt.toMillis() : (d.lastUpdated?.toMillis ? d.lastUpdated.toMillis() : (d.timestamp?.toMillis ? d.timestamp.toMillis() : 0));
+                const ageMinutes = failedTime > 0 ? (Date.now() - failedTime) / (60 * 1000) : 999;
+                if (status === "FAILED" && ageMinutes < 30) {
+                    // Must wait at least 30 minutes before automatic retry
+                    return false;
+                }
+
+                // 4. Check for AI failure, stuck pending, false duplicate, or published raw without AI (fallback)
+                const isFallbackPublished = (status === "PUBLISHED" || d.approved === true) && d.aiProcessed !== true;
+                const isFalseDuplicate = (status === "REJECTED" || d.isDuplicate === true) && !d.duplicateOfPostId;
+                const isFailedOrPendingAI = (status === "FAILED" || (status === "PENDING" && d.aiProcessed !== true) || status === "REVIEWING_CONTENT" || isFalseDuplicate || isFallbackPublished);
+
+                // 5. Check for stuck video posts (PENDING_YOUTUBE_RETRY or interrupted video processing)
+                const mTypes = (d.mediaTypes || []).map((t: string) => t.toUpperCase());
+                const hasVideo = mTypes.includes('VIDEO') || d.mediaType?.toUpperCase() === 'VIDEO';
+                const isStuckVideo = hasVideo && (status === "PENDING_YOUTUBE_RETRY" || status === "PROCESSING_VIDEO" || status === "PROCESSING_VIDEO_START") && d.videoProcessed !== true;
+
+                return isFailedOrPendingAI || isStuckVideo;
+            });
+
+            console.log(`[AUTO_RETRY] Collection ${colName}: found ${retryCandidates.length} failed/unprocessed reporter posts to retry.`);
+            totalReprocessed += retryCandidates.length;
+
+            for (const doc of retryCandidates) {
+                const postId = doc.id;
+                const data = doc.data();
+                const mTypes = (data.mediaTypes || []).map((t: string) => t.toUpperCase());
+                const hasVideo = mTypes.includes('VIDEO') || data.mediaType?.toUpperCase() === 'VIDEO';
+                const targetStatus = (data.aiProcessed && hasVideo) ? "PROCESSING_VIDEO" : "PENDING";
+                const hlText = data.headline?.telugu || data.headline?.local || data.headline?.hi || data.headline?.pa || data.headline?.gu || data.headline?.english || (typeof data.headline === 'string' ? data.headline : 'Untitled');
+
+                console.log(`[AUTO_RETRY] Retrying post: ${colName}/${postId} (${hlText}) -> Target: ${targetStatus}, Attempts: ${(data.reprocessCount || 0) + 1}/3`);
+
+                await db.collection(colName).doc(postId).update({
+                    status: targetStatus,
+                    forceReprocess: true,
+                    reprocessCount: admin.firestore.FieldValue.increment(1),
+                    lastReprocessAttempt: admin.firestore.FieldValue.serverTimestamp()
+                });
+                const queuePhase = (data.aiProcessed && targetStatus === "PROCESSING_VIDEO") ? "VIDEO" : "REPROCESS";
+                await enqueueNewsProcessing(postId, queuePhase, "AUTO_RETRY", true, colName);
+
+                items.push({
+                    id: postId,
+                    collectionName: colName,
+                    headline: hlText,
+                    previousStatus: data.status,
+                    aiProcessed: data.aiProcessed,
+                    targetStatus,
+                    attempts: (data.reprocessCount || 0) + 1
+                });
             }
-
-            // 4. Check for AI failure, stuck pending, false duplicate, or published raw without AI (fallback)
-            const isFallbackPublished = (status === "PUBLISHED" || d.approved === true) && d.aiProcessed !== true;
-            const isFalseDuplicate = (status === "REJECTED" || d.isDuplicate === true) && !d.duplicateOfPostId;
-            const isFailedOrPendingAI = (status === "FAILED" || (status === "PENDING" && d.aiProcessed !== true) || status === "REVIEWING_CONTENT" || isFalseDuplicate || isFallbackPublished);
-
-            // 5. Check for stuck video posts (PENDING_YOUTUBE_RETRY or interrupted video processing)
-            const mTypes = (d.mediaTypes || []).map((t: string) => t.toUpperCase());
-            const hasVideo = mTypes.includes('VIDEO') || d.mediaType?.toUpperCase() === 'VIDEO';
-            const isStuckVideo = hasVideo && (status === "PENDING_YOUTUBE_RETRY" || status === "PROCESSING_VIDEO" || status === "PROCESSING_VIDEO_START") && d.videoProcessed !== true;
-
-            return isFailedOrPendingAI || isStuckVideo;
-        });
-
-        console.log(`[AUTO_RETRY] Found ${retryCandidates.length} failed/unprocessed reporter posts from the last ${hoursLookback} hours to retry.`);
-
-        const items: any[] = [];
-        for (const doc of retryCandidates) {
-            const postId = doc.id;
-            const data = doc.data();
-            const mTypes = (data.mediaTypes || []).map((t: string) => t.toUpperCase());
-            const hasVideo = mTypes.includes('VIDEO') || data.mediaType?.toUpperCase() === 'VIDEO';
-            const targetStatus = (data.aiProcessed && hasVideo) ? "PROCESSING_VIDEO" : "PENDING";
-
-            console.log(`[AUTO_RETRY] Retrying post: ${postId} (${data.headline?.telugu || 'Untitled'}) -> Target: ${targetStatus}, Attempts: ${(data.reprocessCount || 0) + 1}/3`);
-            
-            await db.collection('news').doc(postId).update({
-                status: targetStatus,
-                forceReprocess: true,
-                reprocessCount: admin.firestore.FieldValue.increment(1),
-                lastReprocessAttempt: admin.firestore.FieldValue.serverTimestamp()
-            });
-            const queuePhase = (data.aiProcessed && targetStatus === "PROCESSING_VIDEO") ? "VIDEO" : "REPROCESS";
-            await enqueueNewsProcessing(postId, queuePhase, "AUTO_RETRY", true);
-
-            items.push({
-                id: postId,
-                headline: data.headline?.telugu || (typeof data.headline === 'string' ? data.headline : 'Untitled'),
-                previousStatus: data.status,
-                aiProcessed: data.aiProcessed,
-                targetStatus,
-                attempts: (data.reprocessCount || 0) + 1
-            });
         }
 
         return {
-            totalScanned: snapshot.size,
-            reprocessedCount: retryCandidates.length,
+            totalScanned,
+            reprocessedCount: totalReprocessed,
             items
         };
     } catch (err: any) {
@@ -2842,7 +2995,8 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
 export const scheduleReprocessFailedReporterNews = onSchedule({
     schedule: "*/30 6-23 * * *",
     timeZone: "Asia/Kolkata",
-    memory: "256MiB",
+    memory: "512MiB",
+    cpu: 1,
     timeoutSeconds: 180,
     region: REGION,
     secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"]
@@ -3078,20 +3232,25 @@ async function handleEditionApprovalTransition(
         creditReporterId !== 'ALFA_DESK'
     );
 
-    if (isRealReporter) {
+    if (isRealReporter && after.activityCounted !== true) {
         try {
             await awardPointsToReporter(creditReporterId, 10);
-            await recordApprovedNewsForReporter(creditReporterId, postId);
+            await recordApprovedNewsForReporter(postId, after, collectionName);
             await db.collection(collectionName).doc(postId).update({ pointsAwarded: true }).catch(() => {});
         } catch (err: any) {
             console.warn(`[EDITION_REWARD_WARN] ${collectionName}/${postId}:`, err?.message);
         }
     }
 
-    // 3. Dispatch breaking notification to edition-scoped topic (respects quiet hours & caps inside notification_engine)
-    if (after.isBreaking === true || after.tone === 'BREAKING' || after.tone === 'URGENT') {
-        await dispatchBreakingNotification(postId, after, before).catch((err: any) => {
-            console.warn(`[EDITION_BREAKING_WARN] ${collectionName}/${postId}:`, err?.message);
+    // 3. Dispatch breaking notification & social auto-post unless runNewsPostPipeline already handled them
+    if (after.pipelineHandled !== true && after.notificationHandled !== true) {
+        if (after.isBreaking === true || after.tone === 'BREAKING' || after.tone === 'URGENT') {
+            await dispatchBreakingNotification(postId, after, before).catch((err: any) => {
+                console.warn(`[EDITION_BREAKING_WARN] ${collectionName}/${postId}:`, err?.message);
+            });
+        }
+        await dispatchSocialAutoPost(postId, after, before).catch((err: any) => {
+            console.warn(`[EDITION_SOCIAL_WARN] ${collectionName}/${postId}:`, err?.message);
         });
     }
 }
@@ -3100,13 +3259,25 @@ function createEditionCreatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'ne
     return onDocumentCreated({
         document: `${collectionName}/{postId}`,
         region: REGION,
-        memory: "256MiB",
-        timeoutSeconds: 60,
+        secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"],
+        memory: "1GiB",
+        cpu: 1,
+        timeoutSeconds: 540,
         maxInstances: 3
     }, async (event) => {
         const snapshot = event.data;
         if (!snapshot || !snapshot.exists) return;
-        await handleEditionApprovalTransition(collectionName, event.params.postId, undefined, snapshot.data());
+        const postId = event.params.postId;
+        const data: any = snapshot.data();
+
+        // Pre-approved creations (e.g., direct scraper publish): dispatch approval side-effects once and exit.
+        if (data?.approved === true && !data?.forceReprocess) {
+            await handleEditionApprovalTransition(collectionName, postId, undefined, data);
+            return;
+        }
+
+        // Full multi-language AI, safety, and video/YouTube pipeline for reporter & citizen posts
+        await runNewsPostPipeline(postId, data, {}, { collectionName });
     });
 }
 

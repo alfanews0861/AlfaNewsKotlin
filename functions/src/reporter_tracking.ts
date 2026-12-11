@@ -6,6 +6,7 @@ import {
     ReporterTrackingConfig,
     UserRole
 } from "./types";
+import { ALL_NEWS_COLLECTIONS, NewsCollectionName } from "./editions";
 
 if (Array.isArray(admin.apps) && admin.apps.length === 0) {
     admin.initializeApp();
@@ -488,11 +489,16 @@ export async function saveReporterTrackingConfig(
  */
 export async function recordApprovedNewsForReporter(
     postId: string,
-    fallbackPostData?: any
+    fallbackPostData?: any,
+    collectionName?: string
 ): Promise<{ counted: boolean; reporterId?: string; reason?: string }> {
     if (!postId) return { counted: false, reason: "missing_post_id" };
 
-    const postRef = db.collection("news").doc(postId);
+    const targetCol: NewsCollectionName =
+        collectionName && (ALL_NEWS_COLLECTIONS as string[]).includes(collectionName)
+            ? (collectionName as NewsCollectionName)
+            : "news";
+    const postRef = db.collection(targetCol).doc(postId);
 
     try {
         return await db.runTransaction(async (tx) => {
@@ -634,57 +640,71 @@ export async function syncAllReporterActivityStats(options?: {
     }
 
     let scanned = 0;
-    let lastDoc: admin.firestore.QueryDocumentSnapshot | null = null;
     let truncated = false;
     const pageSize = 500;
+    const perCollectionLimit = Math.max(500, Math.floor(maxNewsScan / ALL_NEWS_COLLECTIONS.length));
 
-    while (scanned < maxNewsScan) {
-        let q: admin.firestore.Query = db
-            .collection("news")
-            .where("approved", "==", true)
-            .where("isReporter", "==", true)
-            .orderBy("timestamp", "desc")
-            .limit(Math.min(pageSize, maxNewsScan - scanned));
-
-        if (lastDoc) {
-            q = q.startAfter(lastDoc);
-        }
-
-        const pageSnap = await q.get();
-        if (pageSnap.empty) break;
-
-        for (const doc of pageSnap.docs) {
-            scanned++;
-            const data = doc.data();
-            const rId = resolveCanonicalReporterId(data);
-            if (!rId || !statsByReporter.has(rId)) continue;
-
-            const bucket = statsByReporter.get(rId)!;
-            bucket.total += 1;
-
-            const postMs =
-                parseEpochMs(data.timestamp) ??
-                parseEpochMs(data.publishedAt) ??
-                parseEpochMs(data.createdAt);
-
-            if (postMs !== null) {
-                if (bucket.lastPostMs === null || postMs > bucket.lastPostMs) {
-                    bucket.lastPostMs = postMs;
-                }
-                const key = getIstDateKey(postMs);
-                if (key >= cutoffKey) {
-                    bucket.dailyCounts[key] = (bucket.dailyCounts[key] || 0) + 1;
-                }
-            }
-        }
-
-        lastDoc = pageSnap.docs[pageSnap.docs.length - 1];
-        if (pageSnap.size < Math.min(pageSize, maxNewsScan - scanned + pageSnap.size)) {
-            break;
-        }
+    for (const collectionName of ALL_NEWS_COLLECTIONS) {
         if (scanned >= maxNewsScan) {
             truncated = true;
             break;
+        }
+        let colScanned = 0;
+        let lastDoc: admin.firestore.QueryDocumentSnapshot | null = null;
+        const colCap = collectionName === "news"
+            ? Math.max(perCollectionLimit, maxNewsScan - (ALL_NEWS_COLLECTIONS.length - 1) * perCollectionLimit)
+            : perCollectionLimit;
+
+        while (scanned < maxNewsScan && colScanned < colCap) {
+            const remaining = Math.min(pageSize, maxNewsScan - scanned, colCap - colScanned);
+            let q: admin.firestore.Query = db
+                .collection(collectionName)
+                .where("approved", "==", true)
+                .where("isReporter", "==", true)
+                .orderBy("timestamp", "desc")
+                .limit(remaining);
+
+            if (lastDoc) {
+                q = q.startAfter(lastDoc);
+            }
+
+            const pageSnap = await q.get();
+            if (pageSnap.empty) break;
+
+            for (const doc of pageSnap.docs) {
+                scanned++;
+                colScanned++;
+                const data = doc.data();
+                const rId = resolveCanonicalReporterId(data);
+                if (!rId || !statsByReporter.has(rId)) continue;
+
+                const bucket = statsByReporter.get(rId)!;
+                bucket.total += 1;
+
+                const postMs =
+                    parseEpochMs(data.timestamp) ??
+                    parseEpochMs(data.publishedAt) ??
+                    parseEpochMs(data.createdAt);
+
+                if (postMs !== null) {
+                    if (bucket.lastPostMs === null || postMs > bucket.lastPostMs) {
+                        bucket.lastPostMs = postMs;
+                    }
+                    const key = getIstDateKey(postMs);
+                    if (key >= cutoffKey) {
+                        bucket.dailyCounts[key] = (bucket.dailyCounts[key] || 0) + 1;
+                    }
+                }
+            }
+
+            lastDoc = pageSnap.docs[pageSnap.docs.length - 1];
+            if (pageSnap.size < remaining) {
+                break;
+            }
+            if (scanned >= maxNewsScan) {
+                truncated = true;
+                break;
+            }
         }
     }
 

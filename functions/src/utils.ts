@@ -7,9 +7,9 @@ import * as os from 'os';
 import { execSync } from 'child_process';
 const sharp = require('sharp');
 export const REGION = "asia-south1";
-export const SCHEDULED_MODEL = "gemini-2.5-flash";
-export const PRO_MODEL = "gemini-2.5-flash";
-export const FLASH_MODEL = "gemini-2.5-flash";
+export const SCHEDULED_MODEL = "gemini-3.5-flash-lite";
+export const PRO_MODEL = "gemini-3.5-flash-lite";
+export const FLASH_MODEL = "gemini-3.5-flash-lite";
 export const IMAGEN_MODEL = "gemini-3.1-flash-lite-image";
 export const IMAGEN_FAST_MODEL = "gemini-3.1-flash-lite-image";
 export const SAFETY_SCAN_MAX_OUTPUT_TOKENS = 2048;
@@ -40,20 +40,18 @@ export function getTopicName(prefix: string, value: string): string {
 }
 
 export const TEXT_MODELS = [
-    "gemini-2.5-flash",         // 1. Primary High-Stability (1,500 RPD, tested 200 OK across active keys)
+    "gemini-3.5-flash-lite",    // 1. Primary Free Tier - Maximum Quota (High RPD, 30 RPM)
     "gemini-3.1-flash-lite",    // 2. High-throughput stable lite fallback (tested 200 OK)
-    "gemini-3.5-flash-lite",    // 3. Flash lite tier
-    "gemini-flash-lite-latest", // 4. Direct latest flash-lite alias
-    "gemini-3.8-flash",         // 5. Quality fallback
-    "gemini-3.6-flash"          // 6. Secondary fallback
+    "gemini-flash-lite-latest", // 3. Direct latest flash-lite alias
+    "gemini-3.8-flash",         // 4. Quality fallback
+    "gemini-3.6-flash"          // 5. Secondary fallback
 ];
 
 const IMAGE_ANALYSIS_MODELS = [
-    "gemini-2.5-flash",       // 1. Primary for Vision/Scan: 1,500 RPD, rock solid multimodal
+    "gemini-3.5-flash-lite",  // 1. Primary for Vision/Scan: 1,500 RPD, 30 RPM, super fast image parsing
     "gemini-3.1-flash-lite",  // 2. Secondary high-throughput vision
-    "gemini-3.5-flash-lite",  // 3. Fallback
-    "gemini-3.6-flash",       // 4. Fallback
-    "gemini-3.7-flash"        // 5. Ultimate fallback
+    "gemini-3.6-flash",       // 3. Fallback
+    "gemini-3.7-flash"        // 4. Ultimate fallback
 ];
 
 function getApiKeys(): string[] {
@@ -84,12 +82,74 @@ function getApiKeys(): string[] {
  */
 const isPaidFallbackEnabled = () => process.env.PAID_FALLBACK_ENABLED === "true";
 
+// Instance-scoped circuit breakers to avoid burning Cloud Run CPU on repeated 402/503/hangs
+const PAID_KEY_COOLDOWN_MS = 30 * 60 * 1000;
+const MODEL_OVERLOAD_COOLDOWN_MS = 3 * 60 * 1000;
+const MODEL_RATELIMIT_COOLDOWN_MS = 60 * 1000;
+const DEFAULT_AI_ATTEMPT_TIMEOUT_MS = 45000;
+const MEDIA_AI_ATTEMPT_TIMEOUT_MS = 90000;
+
+let paidKeyDepletedUntil = 0;
+const modelCooldownUntil = new Map<string, number>();
+
+export function isPaidKeyDepleted(): boolean {
+    return Date.now() < paidKeyDepletedUntil;
+}
+
+export function markPaidKeyDepleted(): void {
+    if (!isPaidKeyDepleted()) {
+        console.warn(`[PAID-KEY-COOLDOWN] Marking PAID_GEMINI_API_KEY depleted/unavailable for 30 minutes.`);
+    }
+    paidKeyDepletedUntil = Date.now() + PAID_KEY_COOLDOWN_MS;
+}
+
+export function isPaidDepletionError(err: any): boolean {
+    const status = extractErrorStatus(err);
+    if (status === 402 || status === 403 || status === 401) return true;
+    const msg = String(err?.message || err || "").toLowerCase();
+    return msg.includes("depleted") || msg.includes("prepayment") || msg.includes("dunning") || msg.includes("permission_denied");
+}
+
+function getModelCooldownExpiry(keyLabel: string, modelName: string): number {
+    const globalExp = modelCooldownUntil.get(`global:${modelName}`) || 0;
+    const keyExp = modelCooldownUntil.get(`${keyLabel}:${modelName}`) || 0;
+    return Math.max(globalExp, keyExp);
+}
+
+function setModelCooldown(scopeKey: string, durationMs: number): void {
+    const expiresAt = Date.now() + durationMs;
+    modelCooldownUntil.set(scopeKey, expiresAt);
+    if (modelCooldownUntil.size > 100) {
+        const now = Date.now();
+        for (const [k, v] of modelCooldownUntil.entries()) {
+            if (v <= now) modelCooldownUntil.delete(k);
+        }
+    }
+}
+
+async function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise<T>((_, reject) => {
+                timer = setTimeout(() => {
+                    reject(new Error(`AI request timeout after ${timeoutMs}ms (${label})`));
+                }, timeoutMs);
+            })
+        ]);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 /**
  * Internal helper to get a specific AI instance
  */
-const getAIInstanceInternal = (apiKey: string) => new GoogleGenAI({
+const getAIInstanceInternal = (apiKey: string, timeoutMs: number = DEFAULT_AI_ATTEMPT_TIMEOUT_MS) => new GoogleGenAI({
     apiKey,
-    apiVersion: "v1beta"
+    apiVersion: "v1beta",
+    httpOptions: { timeout: timeoutMs }
 });
 
 /**
@@ -111,6 +171,7 @@ function extractErrorStatus(err: any): number {
     const msg = String(err.message || "").toLowerCase();
     const fullSearch = msg + " " + errStr;
 
+    if (fullSearch.includes("402") || fullSearch.includes("depleted") || fullSearch.includes("prepayment")) return 402;
     if (fullSearch.includes("429") || fullSearch.includes("quota") || fullSearch.includes("limit") || fullSearch.includes("exhausted")) return 429;
     if (fullSearch.includes("503") || fullSearch.includes("unavailable") || fullSearch.includes("demand") || fullSearch.includes("overloaded")) return 503;
     if (fullSearch.includes("404") || fullSearch.includes("not found")) return 404;
@@ -126,7 +187,8 @@ function extractErrorStatus(err: any): number {
  * Core wrapper to run AI operations with automatic fallback across models AND keys.
  * Rules:
  * - If a model fails or hits quota (429/404), immediately switch to the next model.
- * - Total attempts capped at MAX_TOTAL_ATTEMPTS (3) to prevent loops and excess quota usage.
+ * - Healthy (non-cooled-down) models are prioritized ahead of recently overloaded (503) models.
+ * - Each attempt is bounded by a strict HTTP + promise timeout to avoid 540s Cloud Run hangs.
  */
 export async function runWithAIFallback<T>(
     operation: (ai: any, modelName: string) => Promise<T>,
@@ -135,11 +197,13 @@ export async function runWithAIFallback<T>(
 ): Promise<T> {
     const modelsToTry = customModels || TEXT_MODELS;
     const isImageOperation = modelsToTry.some(m => m.includes("image"));
+    const isTtsOrMedia = isImageOperation || modelsToTry.some(m => m.includes("tts"));
+    const attemptTimeoutMs = isTtsOrMedia ? MEDIA_AI_ATTEMPT_TIMEOUT_MS : DEFAULT_AI_ATTEMPT_TIMEOUT_MS;
     const apiKeys = getApiKeys();
     let keysToTry = apiKeys.length > 0 ? [...apiKeys] : [process.env.GEMINI_API_KEY || process.env.API_KEY || ""];
     
     const paidKeyClean = (process.env.PAID_GEMINI_API_KEY || '').replace(/^["']|["']$/g, '').trim();
-    if ((isImageOperation || preferPaidKey) && paidKeyClean) {
+    if ((isImageOperation || preferPaidKey) && paidKeyClean && !isPaidKeyDepleted()) {
         keysToTry = [paidKeyClean, ...keysToTry.filter(k => k !== paidKeyClean)];
     }
 
@@ -151,27 +215,42 @@ export async function runWithAIFallback<T>(
         const currentKey = keysToTry[k];
         const isPaidKey = !!paidKeyClean && currentKey === paidKeyClean;
 
+        if (isPaidKey && isPaidKeyDepleted()) {
+            continue;
+        }
+
         if (isPaidKey && !isPaidFallbackEnabled() && !preferPaidKey && !isImageOperation) {
             console.warn(`[AI-SKIP] Paid key detected but PAID_FALLBACK_ENABLED is false. Skipping.`);
             continue;
         }
 
         const keyLabel = isPaidKey ? "PAID" : `KEY_${k + 1}`;
-        const ai = getAIInstanceInternal(currentKey);
+        const ai = getAIInstanceInternal(currentKey, attemptTimeoutMs);
         let consecutiveKeyErrors = 0;
 
-        for (let m = 0; m < modelsToTry.length; m++) {
+        // Prioritize models not currently in overload/rate-limit cooldown while keeping all as fallback
+        const now = Date.now();
+        const orderedModels = [
+            ...modelsToTry.filter(m => getModelCooldownExpiry(keyLabel, m) <= now),
+            ...modelsToTry.filter(m => getModelCooldownExpiry(keyLabel, m) > now)
+        ];
+
+        for (let m = 0; m < orderedModels.length; m++) {
             if (totalAttempts >= MAX_TOTAL_ATTEMPTS) {
                 console.warn(`[AI-STOP] Reached maximum ${MAX_TOTAL_ATTEMPTS} total attempts. Stopping.`);
                 break;
             }
 
-            const currentModelName = modelsToTry[m];
+            const currentModelName = orderedModels[m];
             totalAttempts++;
 
             try {
-                const result = await operation(ai, currentModelName);
-                if (m > 0 || k > 0 || totalAttempts > 1) {
+                const result = await runWithTimeout(
+                    operation(ai, currentModelName),
+                    attemptTimeoutMs,
+                    `${currentModelName}/${keyLabel}`
+                );
+                if (m > 0 || k > 0 || totalAttempts > 1 || currentModelName !== modelsToTry[0]) {
                     console.log(`[AI-SUCCESS] Model ${currentModelName} (${keyLabel}) succeeded on attempt ${totalAttempts}.`);
                 }
                 return result;
@@ -184,6 +263,9 @@ export async function runWithAIFallback<T>(
 
                 // If key is totally unauthorized/invalid (401/403) or depleted credits (402), jump to next key immediately
                 if (status === 401 || status === 403 || status === 402) {
+                    if (isPaidKey) {
+                        markPaidKeyDepleted();
+                    }
                     console.warn(`[KEY-EXHAUSTED] Key ${keyLabel} invalid or depleted (Status: ${status}). Moving to next key.`);
                     break;
                 }
@@ -194,8 +276,14 @@ export async function runWithAIFallback<T>(
                     continue;
                 }
 
-                // If 429 (rate/quota limit) or 503/504 (server overload)
+                // If 429 (rate/quota limit) or 503/504 (server overload / timeout)
                 if (status === 429 || status === 503 || status === 504) {
+                    if (status === 429) {
+                        setModelCooldown(`${keyLabel}:${currentModelName}`, MODEL_RATELIMIT_COOLDOWN_MS);
+                    } else {
+                        setModelCooldown(`global:${currentModelName}`, MODEL_OVERLOAD_COOLDOWN_MS);
+                    }
+
                     consecutiveKeyErrors++;
                     const isStrictDailyLimit = errMsg.toLowerCase().includes("per_day") || errMsg.toLowerCase().includes("daily limit");
                     
@@ -207,10 +295,10 @@ export async function runWithAIFallback<T>(
 
                     if (status === 429) {
                         console.warn(`[MODEL-429] Model ${currentModelName} (${keyLabel}) hit rate limit. Trying next model...`);
-                        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
+                        await new Promise(resolve => setTimeout(resolve, 250 + Math.random() * 150));
                     } else {
-                        console.warn(`[MODEL-OVERLOAD] Model ${currentModelName} (${keyLabel}) overloaded (503/504). Waiting briefly before next model...`);
-                        await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 400));
+                        console.warn(`[MODEL-OVERLOAD] Model ${currentModelName} (${keyLabel}) overloaded (${status}). Waiting briefly before next model...`);
+                        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
                     }
                 }
             }
@@ -1626,13 +1714,16 @@ export async function enqueueNewsProcessing(
     postId: string,
     phase: "VIDEO" | "REPROCESS",
     reason: string,
-    forceReprocess: boolean = false
+    forceReprocess: boolean = false,
+    collectionName: string = "news"
 ): Promise<boolean> {
     if (!postId || !postId.trim()) return false;
     const cleanPostId = postId.trim();
+    const cleanCol = (collectionName || "news").trim() || "news";
     const queueCol = admin.firestore().collection(NEWS_PROCESSING_QUEUE_COLLECTION);
     const payload = {
         postId: cleanPostId,
+        collectionName: cleanCol,
         phase,
         reason,
         forceReprocess,
@@ -1640,7 +1731,8 @@ export async function enqueueNewsProcessing(
     };
 
     if (phase === "VIDEO") {
-        const docRef = queueCol.doc(`video_${cleanPostId}`);
+        const jobKey = cleanCol === "news" ? `video_${cleanPostId}` : `video_${cleanCol}_${cleanPostId}`;
+        const docRef = queueCol.doc(jobKey);
         try {
             await docRef.create(payload);
             return true;

@@ -13,7 +13,7 @@ import PortalAdBanner from './PortalAdBanner';
 import PortalFooter from './PortalFooter';
 import Classifieds from '../Classifieds';
 import { Search, Loader2, MapPin, ArrowLeft, Hash } from 'lucide-react';
-import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import {
   filterPostsByCategory,
   AP_DISTRICTS,
@@ -466,13 +466,14 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory(currentRoute.topic);
       updatePageSeo({
-        title: `${currentRoute.topic} తాజా వార్తలు, కథనాలు`,
-        description: `${currentRoute.topic} కు సంబంధించిన సమగ్ర తాజా వార్తలు, బ్రేకింగ్ అప్‌డేట్స్ మరియు విశ్లేషణలు - ఆల్ఫా న్యూస్ తెలుగు.`,
+        title: `${currentRoute.topic}`,
+        description: `${currentRoute.topic} - Alfa News`,
         url: `https://alfanews.app/topic/${encodeURIComponent(currentRoute.topic)}`,
         type: 'website',
+        language: langCode,
         category: currentRoute.topic,
         breadcrumbs: [
-          { name: 'హోమ్', url: 'https://alfanews.app/' },
+          { name: t(langCode, 'home_tab'), url: 'https://alfanews.app/' },
           { name: `#${currentRoute.topic}`, url: `https://alfanews.app/topic/${encodeURIComponent(currentRoute.topic)}` },
         ],
       });
@@ -488,11 +489,12 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory('classifieds');
       updatePageSeo({
-        title: 'ఆల్ఫా క్లాసిఫైడ్స్ - వర్గీకృత ప్రకటనలు',
-        description: 'ఆల్ఫా క్లాసిఫైడ్స్ - ఉద్యోగాలు, స్థిరాస్తి, వాహనాలు, ఎలక్ట్రానిక్స్ మరియు సేవల ప్రకటనలు.',
+        title: 'Alfa Classifieds',
+        description: 'Alfa Classifieds - Jobs, Real Estate, Vehicles, Electronics & Local Services.',
         url: 'https://alfanews.app/classifieds',
         type: 'website',
-        category: 'క్లాసిఫైడ్స్',
+        language: langCode,
+        category: 'classifieds',
       });
     } else if (currentRoute.type === 'home') {
       if (selectedPost) setSelectedPost(null);
@@ -1219,7 +1221,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                       const postLang = langCode;
                       const hLine = getLocalizedText(post.headline, postLang);
                       const bodySnippet = getLocalizedText(post.content, postLang) || getLocalizedText(post.fullStory, postLang);
-                      const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+                      const img = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 640, FALLBACK_NEWS_IMAGE);
                       return (
                         <div
                           key={post.id}
@@ -1379,14 +1381,6 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                     onViewMore={handleSelectCategory}
                   />
                 )}
-
-                {/* Homepage In-Feed Responsive AdSense Banner */}
-                <PortalAdBanner
-                  slot="7964147976"
-                  format="auto"
-                  variant="in-feed"
-                  className="my-4"
-                />
 
                 {/* Politics & National */}
                 <CategorySection

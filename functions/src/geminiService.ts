@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
-import { runWithAIFallback, parseAIJson, PRO_MODEL, sanitizeTeluguText, cleanTeluguHeadline, formatIntoParagraphs, isEditorialVerdictOrFlattery, isTeluguScript } from "./utils";
+import { runWithAIFallback, parseAIJson, PRO_MODEL, sanitizeTeluguText, cleanTeluguHeadline, formatIntoParagraphs, isEditorialVerdictOrFlattery, isTeluguScript, isPaidKeyDepleted, markPaidKeyDepleted, isPaidDepletionError } from "./utils";
 
 const PRIMARY_MODEL = PRO_MODEL;
 export const PAID_REFINEMENT_MAX_OUTPUT_TOKENS = 2048;
@@ -112,7 +112,7 @@ export async function refineHeadlineWithPaidAI(
 ): Promise<{ headline: string; headlineEn: string }> {
     const paidKey = (process.env.PAID_GEMINI_API_KEY || '').replace(/^["']|["']$/g, '').trim();
 
-    if (!paidKey || paidKey.length < 10) {
+    if (!paidKey || paidKey.length < 10 || isPaidKeyDepleted()) {
         return {
             headline: fallbackHeadline,
             headlineEn: fallbackHeadlineEn || fallbackHeadline
@@ -122,7 +122,8 @@ export async function refineHeadlineWithPaidAI(
     try {
         const ai = new GoogleGenAI({
             apiKey: paidKey,
-            apiVersion: "v1beta"
+            apiVersion: "v1beta",
+            httpOptions: { timeout: 15000 }
         });
 
         const headlineSchema = {
@@ -178,8 +179,8 @@ export async function refineHeadlineWithPaidAI(
                 }
             } catch (err: any) {
                 console.warn(`[PAID-HEADLINE-ATTEMPT-FAIL] Model ${modelName} with paid key: ${err?.message || err}`);
-                const errMsg = String(err?.message || err || "");
-                if (errMsg.includes("dunning") || errMsg.includes("PERMISSION_DENIED") || err?.status === 403 || err?.code === 403) {
+                if (isPaidDepletionError(err)) {
+                    markPaidKeyDepleted();
                     console.warn(`[PAID-KEY-AUTH-FAIL] Paid API key quota or billing issue detected. Skipping remaining paid models immediately.`);
                     break;
                 }
@@ -208,14 +209,15 @@ export async function refineVocalScriptWithPaidAI(
 ): Promise<string> {
     const paidKey = (process.env.PAID_GEMINI_API_KEY || '').replace(/^["']|["']$/g, '').trim();
 
-    if (!paidKey || paidKey.length < 10) {
+    if (!paidKey || paidKey.length < 10 || isPaidKeyDepleted()) {
         return fallbackVocal || content;
     }
 
     try {
         const ai = new GoogleGenAI({
             apiKey: paidKey,
-            apiVersion: "v1beta"
+            apiVersion: "v1beta",
+            httpOptions: { timeout: 15000 }
         });
 
         const vocalSchema = {
@@ -254,6 +256,9 @@ export async function refineVocalScriptWithPaidAI(
             }
         }
     } catch (err: any) {
+        if (isPaidDepletionError(err)) {
+            markPaidKeyDepleted();
+        }
         console.warn(`[PAID-VOCAL-FAIL] Paid vocal script generation failed: ${err?.message || err}`);
     }
 

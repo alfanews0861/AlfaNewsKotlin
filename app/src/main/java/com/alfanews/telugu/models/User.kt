@@ -82,6 +82,7 @@ data class User(
     val state: String? = null,
     val district: String? = null,
     val assignedMandal: String? = null, // రిపోర్టర్ కోసం కేటాయించిన మండలం
+    val assignedState: String? = null, // Regional Incharge / Editor కోసం కేటాయించిన రాష్ట్ర కోడ్ (e.g. UP, PB, GJ)
     val assignedDistricts: List<String> = emptyList(), // Regional Incharge కోసం కేటాయించిన జిల్లాలు
     val pushEnabled: Boolean = true,
     val fcmTokens: List<String> = emptyList(),

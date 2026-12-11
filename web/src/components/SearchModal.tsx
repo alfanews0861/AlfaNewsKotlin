@@ -4,16 +4,37 @@ import { logAnalyticsEvent } from '../services/analyticsService';
 import { AnalyticsEventType, NewsPost } from '../types';
 import { db } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
+import {
+    getBodyFontClass,
+    getCollectionForEdition,
+    getHeadlineFontClass,
+    getLocalizedText,
+    getStoredStateCode,
+    validateLanguageForState,
+    type LanguageCode,
+    type StateCode,
+} from '../data/editions';
+import { t } from '../utils/translations';
 
-const { collection, query, where, getDocs, limit } = _firestore as any;
+const { collection, query, orderBy, getDocs, limit } = _firestore as any;
 
 interface SearchModalProps {
     onClose: () => void;
     onPostClick: (postId: string) => void;
     currentUser: any;
+    language?: string;
+    stateCode?: StateCode;
 }
 
-const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, currentUser }) => {
+const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, currentUser, language, stateCode }) => {
+    const activeState = stateCode || getStoredStateCode();
+    const activeLang = validateLanguageForState(
+        activeState,
+        language || (typeof window !== 'undefined' ? localStorage.getItem('app_language') : null)
+    ) as LanguageCode;
+    const bodyFontClass = getBodyFontClass(activeLang);
+    const headlineFontClass = getHeadlineFontClass(activeLang);
+    const targetCollection = getCollectionForEdition(activeState, activeLang);
     const [queryText, setQueryText] = useState('');
     const [results, setResults] = useState<NewsPost[]>([]);
     const [loading, setLoading] = useState(false);
@@ -32,18 +53,23 @@ const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, current
         logAnalyticsEvent(AnalyticsEventType.SEARCH, { id: 'search', categories: [] } as any, currentUser?.id, 0, { query: q });
         
         try {
-            const newsRef = collection(db, 'news');
-            // Simple search implementation (Firestore doesn't support full-text search natively well)
-            // We search by category or district as a fallback, or just fetch recent
-            const snap = await getDocs(query(newsRef, limit(20)));
+            const newsRef = collection(db, targetCollection);
+            const snap = await getDocs(query(newsRef, orderBy('timestamp', 'desc'), limit(40)));
             const all = snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as NewsPost));
-            
-            const filtered = all.filter((p: NewsPost) => 
-                p.headline.telugu.includes(q) || 
-                p.content.telugu.includes(q) ||
-                p.keywords?.some((k: string) => k.includes(q))
-            );
-            
+            const qLower = q.toLowerCase();
+
+            const filtered = all.filter((p: NewsPost) => {
+                const h = getLocalizedText(p.headline, activeLang).toLowerCase();
+                const c = getLocalizedText(p.content, activeLang).toLowerCase();
+                const d = (p.district || '').toLowerCase();
+                return (
+                    h.includes(qLower) ||
+                    c.includes(qLower) ||
+                    d.includes(qLower) ||
+                    p.keywords?.some((k: string) => k.toLowerCase().includes(qLower))
+                );
+            });
+
             setResults(filtered);
         } catch (e) {
             console.error(e);
@@ -53,7 +79,7 @@ const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, current
     };
 
     return (
-        <div className="fixed inset-0 z-[100] bg-black flex flex-col animate-fade-in font-mallanna">
+        <div className={`fixed inset-0 z-[100] bg-black flex flex-col animate-fade-in ${bodyFontClass}`}>
             <div className="p-4 flex items-center gap-3 border-b border-white/10">
                 <button onClick={onClose} className="p-2 text-gray-400">
                     <X className="w-6 h-6" />
@@ -66,7 +92,7 @@ const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, current
                         value={queryText}
                         onChange={(e) => setQueryText(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleSearch(queryText)}
-                        placeholder="వార్తల కోసం వెతకండి..."
+                        placeholder={t(activeLang, 'search_placeholder')}
                         className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-white outline-none focus:border-red-500 transition-colors"
                     />
                 </div>
@@ -108,8 +134,8 @@ const SearchModal: React.FC<SearchModalProps> = ({ onClose, onPostClick, current
                             >
                                 <img src={post.mediaUrl} className="w-20 h-20 rounded-xl object-cover shrink-0" alt="" />
                                 <div className="flex-1 min-w-0">
-                                    <h4 className="text-white font-bold line-clamp-2 leading-tight mb-1">{post.headline.telugu}</h4>
-                                    <p className="text-xs text-gray-500">{post.reporter.name} • {new Date(post.timestamp).toLocaleDateString('te-IN')}</p>
+                                    <h4 className={`text-white ${headlineFontClass} line-clamp-2 leading-tight mb-1`}>{getLocalizedText(post.headline, activeLang)}</h4>
+                                    <p className="text-xs text-gray-500">{post.reporter?.name || 'Alfa News Desk'} • {new Date(post.timestamp).toLocaleDateString(activeLang === 'en' ? 'en-IN' : `${activeLang}-IN`)}</p>
                                 </div>
                             </div>
                         ))}

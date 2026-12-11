@@ -17,6 +17,9 @@ import {
   isRegionSetupDone,
   getStoredStateCode,
   getStoredMandal,
+  isRegionalInchargeRole,
+  getInchargeCollections,
+  doesRecordMatchAssignedScope,
 } from '../data/editions.ts';
 import { isPostAllowedForHomeFeed } from './newsFeedBlender.ts';
 import { isPostAllowedForState } from './newsFilter.ts';
@@ -226,4 +229,24 @@ test('Shared link cross-language fallback never renders empty headline or story'
   assert.equal(getLocalizedText({ hi: 'लखनऊ की ताज़ा खबर' }, 'te'), 'लखनऊ की ताज़ा खबर');
   assert.equal(getLocalizedText({ telugu: 'అమరావతి వార్త' }, 'hi'), 'అమరావతి వార్త');
   assert.equal(getLocalizedText({ pa: 'ਪੰਜਾਬ ਦੀ ਖ਼ਬਰ' }, 'gu'), 'ਪੰਜਾਬ ਦੀ ਖ਼ਬਰ');
+});
+
+test('State In-Charge assignedState scoping filters collections & records cleanly', () => {
+  assert.equal(isRegionalInchargeRole('REGIONAL_INCHARGE'), true);
+  assert.equal(isRegionalInchargeRole('REPORTER'), false);
+
+  const upIncharge = { role: 'REGIONAL_INCHARGE', assignedState: 'UP', assignedDistricts: [] };
+  assert.deepEqual(getInchargeCollections(upIncharge), ['news_hi']);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'UP', district: 'Lucknow' }, upIncharge), true);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'UK', district: 'Dehradun' }, upIncharge), false);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'AP', district: 'Guntur' }, upIncharge), false);
+
+  const allIncharge = { role: 'REGIONAL_INCHARGE', assignedState: 'ALL', assignedDistricts: [] };
+  assert.equal(getInchargeCollections(allIncharge).length, 5);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'GJ', district: 'Ahmedabad' }, allIncharge), true);
+
+  const districtOnlyIncharge = { role: 'REGIONAL_INCHARGE', assignedDistricts: ['Amritsar'] };
+  assert.deepEqual(getInchargeCollections(districtOnlyIncharge), ['news_pa']);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'PB', district: 'Amritsar' }, districtOnlyIncharge), true);
+  assert.equal(doesRecordMatchAssignedScope({ stateCode: 'PB', district: 'Ludhiana' }, districtOnlyIncharge), false);
 });

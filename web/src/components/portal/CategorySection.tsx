@@ -1,7 +1,7 @@
 import React from 'react';
 import { NewsPost, Language } from '../../types';
 import { Clock, MapPin, ChevronRight } from 'lucide-react';
-import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
 
@@ -78,7 +78,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
               {/* Medium-sized 16:9 Thumbnail */}
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-gray-100">
                 <img
-                  src={leadPost.mediaUrl || leadPost.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE}
+                  src={getPortalImageUrl(leadPost.mediaUrl || leadPost.mediaUrls?.[0], 640, FALLBACK_NEWS_IMAGE)}
                   alt={leadHeadline}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
@@ -149,7 +149,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
         <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {sidePosts.map((post) => {
             const hLine = getLocalizedText(post.headline, langCode);
-            const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+            const img = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 480, FALLBACK_NEWS_IMAGE);
             return (
               <div
                 key={post.id}

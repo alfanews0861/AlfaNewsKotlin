@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { REGION } from "./utils";
 import { TELUGU_DISTRICT_ALIASES } from "./location_data";
+import { ALL_NEWS_COLLECTIONS, getCollectionForEdition, NewsCollectionName, resolveStateCode } from "./editions";
 import { DistrictSocialConfig, SocialAutoPostLog, SocialAutoPostSettings, UserRole } from "./types";
 
 const db = admin.firestore();
@@ -606,10 +607,14 @@ export async function dispatchSocialAutoPost(postId: string, data: any, beforeDa
     }
 
     // 6. Atomic Locking via Firestore Transaction (Guarantees Exactly-Once Execution & Prevents Race Conditions)
+    const inferredState = resolveStateCode(data.stateCode || data.state, data.district);
+    const targetCollection: NewsCollectionName = inferredState
+        ? getCollectionForEdition(inferredState, data.language)
+        : "news";
     let lockAcquired = false;
     try {
         await db.runTransaction(async (t) => {
-            const docRef = db.collection('news').doc(postId);
+            const docRef = db.collection(targetCollection).doc(postId);
             const docSnap = await t.get(docRef);
             if (!docSnap.exists) return;
             const currentData = docSnap.data();
@@ -634,12 +639,12 @@ export async function dispatchSocialAutoPost(postId: string, data: any, beforeDa
         return;
     }
 
-    console.log(`[SOCIAL_AUTO_POST_TRIGGER] Starting social post for: ${postId} in district: ${district}`);
+    console.log(`[SOCIAL_AUTO_POST_TRIGGER] Starting social post for: ${targetCollection}/${postId} in district: ${district}`);
 
     try {
         const result = await executeSocialPostForNews(postId, data, district);
 
-        await db.collection('news').doc(postId).update({
+        await db.collection(targetCollection).doc(postId).update({
             socialAutoPostStatus: {
                 facebookStatus: result.facebookStatus,
                 facebookPostId: result.facebookPostId || null,
@@ -765,13 +770,27 @@ export const manuallyTriggerSocialPost = onCall({
         throw new HttpsError('permission-denied', 'ఈ ఆపరేషన్ కేవలం అడ్మిన్లకు మాత్రమే అందుబాటులో ఉంది.');
     }
 
-    const { postId, districtId } = request.data || {};
+    const { postId, districtId, collectionName: requestedCol } = request.data || {};
     if (!postId) {
         throw new HttpsError('invalid-argument', 'Post ID is required.');
     }
 
-    const postDoc = await db.collection('news').doc(postId).get();
-    if (!postDoc.exists) {
+    const searchCols: NewsCollectionName[] =
+        requestedCol && (ALL_NEWS_COLLECTIONS as string[]).includes(requestedCol)
+            ? [requestedCol as NewsCollectionName, ...ALL_NEWS_COLLECTIONS.filter((c) => c !== requestedCol)]
+            : ALL_NEWS_COLLECTIONS;
+
+    let postDoc: admin.firestore.DocumentSnapshot | null = null;
+    let foundCol: NewsCollectionName = 'news';
+    for (const col of searchCols) {
+        const snap = await db.collection(col).doc(postId).get();
+        if (snap.exists) {
+            postDoc = snap;
+            foundCol = col;
+            break;
+        }
+    }
+    if (!postDoc || !postDoc.exists) {
         throw new HttpsError('not-found', 'News post not found.');
     }
 
@@ -784,7 +803,7 @@ export const manuallyTriggerSocialPost = onCall({
 
     const result = await executeSocialPostForNews(postId, postData, targetDistrict);
 
-    await db.collection('news').doc(postId).update({
+    await db.collection(foundCol).doc(postId).update({
         socialAutoPosted: true,
         socialAutoPostTime: admin.firestore.FieldValue.serverTimestamp(),
         socialAutoPostDistrict: targetDistrict,

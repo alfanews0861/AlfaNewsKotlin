@@ -3,6 +3,7 @@ import { FacebookFeed, AP_DISTRICTS, TS_DISTRICTS } from '../types';
 import { db, app } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import * as _functions from 'firebase/functions';
+import { ALL_EDITIONS_LIST, EDITIONS, type StateCode } from '../data/editions';
 
 const { collection, getDocs, addDoc, doc, updateDoc, deleteDoc, query, orderBy, Timestamp } = _firestore as any;
 const { getFunctions, httpsCallable } = _functions as any;
@@ -165,8 +166,9 @@ const FacebookScrapingPage: React.FC = () => {
                                 setMandal('');
                             }} className="w-full border p-4 rounded-2xl text-lg font-bold bg-gray-50 outline-none" required>
                                 <option value="">రాష్ట్రాన్ని ఎంచుకోండి</option>
-                                <option value="AP">ఆంధ్ర ప్రదేశ్</option>
-                                <option value="TS">తెలంగాణ</option>
+                                {ALL_EDITIONS_LIST.map(ed => (
+                                    <option key={ed.code} value={ed.code}>{ed.nativeName} ({ed.code})</option>
+                                ))}
                             </select>
                         </div>
                     )}
@@ -178,7 +180,7 @@ const FacebookScrapingPage: React.FC = () => {
                             <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-2">జిల్లా</label>
                             <select value={district} onChange={e => setDistrict(e.target.value)} className="w-full border p-4 rounded-2xl text-lg font-bold bg-gray-50 outline-none" required>
                                 <option value="">జిల్లాను ఎంచుకోండి</option>
-                                {(stateSelection === 'AP' ? AP_DISTRICTS : TS_DISTRICTS).map(d => (
+                                {(EDITIONS[stateSelection as StateCode]?.districts || (stateSelection === 'AP' ? AP_DISTRICTS : TS_DISTRICTS)).map(d => (
                                     <option key={d} value={d}>{d}</option>
                                 ))}
                             </select>

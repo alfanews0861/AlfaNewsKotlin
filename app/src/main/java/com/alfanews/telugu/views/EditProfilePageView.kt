@@ -33,6 +33,8 @@ import com.alfanews.telugu.services.FirebaseService
 import com.alfanews.telugu.ui.theme.Poppins
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.alfanews.telugu.utils.Constants
+import com.alfanews.telugu.utils.EditionRegistry
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.utils.glassmorphism
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,8 +63,14 @@ fun EditProfilePageView(
     val context = LocalContext.current
 
     val isAdmin = user.role == UserRole.ADMIN
-    val allDistricts = remember {
-        (Constants.TS_DISTRICTS + Constants.AP_DISTRICTS).sorted()
+    var selectedStateCode by remember {
+        mutableStateOf(
+            EditionRegistry.resolveStateCode(user.state, user.district)
+        )
+    }
+    val allDistricts = remember(selectedStateCode) {
+        val stateEd = selectedStateCode?.let { EditionRegistry.EDITIONS[it] }
+        (stateEd?.districts ?: EditionRegistry.getAllDistricts()).distinct().sorted()
     }
 
     LaunchedEffect(Unit) {
@@ -213,6 +221,43 @@ fun EditProfilePageView(
                     )
                 }
 
+                // State Selection (9 States Edition)
+                var stateExpanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
+                    expanded = stateExpanded,
+                    onExpandedChange = { stateExpanded = !stateExpanded },
+                ) {
+                    val activeEd = selectedStateCode?.let { EditionRegistry.EDITIONS[it] }
+                    OutlinedTextField(
+                        value = activeEd?.let { "${it.nameNative} (${it.nameEn})" } ?: stringResource(R.string.select_state),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.state)) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(),
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
+                    )
+                    ExposedDropdownMenu(
+                        expanded = stateExpanded,
+                        onDismissRequest = { stateExpanded = false },
+                    ) {
+                        EditionRegistry.ALL_EDITIONS_LIST.forEach { ed ->
+                            DropdownMenuItem(
+                                text = { Text("${ed.nameNative} (${ed.nameEn})") },
+                                onClick = {
+                                    if (selectedStateCode != ed.stateCode) {
+                                        selectedStateCode = ed.stateCode
+                                        editDistrict = ""
+                                        editMandal = ""
+                                        conflictMessage = null
+                                    }
+                                    stateExpanded = false
+                                },
+                                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                            )
+                        }
+                    }
+                }
+
                 // District Selection
                 var districtExpanded by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(
@@ -248,10 +293,10 @@ fun EditProfilePageView(
                     }
                 }
 
-                // Mandal Selection (విలేకరి కేటాయించిన మండలం)
+                // Mandal / Sub-district Selection (విలేకరి కేటాయించిన మండలం / తహసీల్)
                 val mandalsList = remember(editDistrict) {
                     if (editDistrict.isBlank()) emptyList()
-                    else Constants.MANDAL_DATA[editDistrict] ?: emptyList()
+                    else Constants.MANDAL_DATA[editDistrict] ?: EditionRegistry.getSubDistrictsForDistrict(editDistrict)
                 }
                 var mandalExpanded by remember { mutableStateOf(false) }
 
@@ -289,7 +334,7 @@ fun EditProfilePageView(
                                 value = editMandal,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text(if (mandalsList.isEmpty()) "మండలాలు అందుబాటులో లేవు" else "మండలాన్ని ఎంచుకోండి (Select Mandal)") },
+                                label = { Text(if (mandalsList.isEmpty()) stringResource(R.string.no_mandals_available) else stringResource(R.string.select_mandal)) },
                                 modifier = Modifier.fillMaxWidth().menuAnchor(),
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = mandalExpanded) },
                                 isError = conflictMessage != null,
@@ -306,7 +351,7 @@ fun EditProfilePageView(
                             ) {
                                 if (mandalsList.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("మండలాలు అందుబాటులో లేవు") },
+                                        text = { Text(stringResource(R.string.no_mandals_available)) },
                                         onClick = { mandalExpanded = false }
                                     )
                                 } else {

@@ -5,7 +5,11 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as nodemailer from "nodemailer";
 import { REGION, enqueueNewsProcessing } from "./utils";
 import { extractDistrictAndMandal, areMandalsMatching } from "./location_data";
-import { recordApprovedNewsForReporter } from "./reporter_tracking";
+import {
+    recordApprovedNewsForReporter,
+    calculateIstCalendarDaysInactive,
+    DAY_MS
+} from "./reporter_tracking";
 import { EDITIONS, StateCode, LanguageCode, resolveStateCode, validateLanguageForState, getCollectionForEdition, resolveExpansionDistrict } from "./editions";
 
 const db = admin.firestore();
@@ -983,9 +987,7 @@ export const processReporterSubmission = onCall(async (request) => {
                     timestamp: existingData.timestamp || admin.firestore.FieldValue.serverTimestamp()
                 };
                 await postRef.update(updatePayload);
-                if (targetCollection === 'news') {
-                    await enqueueNewsProcessing(postId, "REPROCESS", "REPORTER_EDIT_PENDING", true);
-                }
+                await enqueueNewsProcessing(postId, "REPROCESS", "REPORTER_EDIT_PENDING", true, targetCollection);
                 console.log(`[REPORTER_EDIT_PENDING] Post ${postId} in ${targetCollection} updated and queued for editorial review.`);
                 return { success: true, postId: postId, collection: targetCollection, message: "వార్త అప్‌డేట్ అవుతోంది (నేపథ్యంలో)..." };
             }
@@ -999,8 +1001,20 @@ export const processReporterSubmission = onCall(async (request) => {
     }
 });
 
+export interface InactiveExistingReporterInfo {
+    id: string;
+    name: string;
+    phone: string;
+    district: string;
+    mandal: string;
+    stateCode?: StateCode | null;
+    language?: LanguageCode | string | null;
+    daysInactive: number;
+}
+
 export interface MandalVacancyResult {
     vacant: boolean;
+    canApproveDueToInactivity?: boolean;
     existingReporter?: {
         id: string;
         name: string;
@@ -1009,6 +1023,7 @@ export interface MandalVacancyResult {
         mandal: string;
         stateCode?: StateCode | null;
     };
+    inactiveExistingReporters?: InactiveExistingReporterInfo[];
 }
 
 export interface ReporterApplicationLocale {
@@ -1032,6 +1047,9 @@ export interface ReporterApplicationLocale {
     conflictDeskMsg: (name: string, area: string, existingRepName: string) => string;
     conflictTitle: string;
     conflictPushBody: (area: string) => string;
+    inactiveCoAssignedTitle: string;
+    inactiveCoAssignedDeskMsg: (existingRepName: string, newRepName: string, area: string, daysInactive: number) => string;
+    inactiveCoAssignedPushBody: (newRepName: string, area: string, daysInactive: number) => string;
     defaultReporterLabel: string;
 }
 
@@ -1040,6 +1058,7 @@ export interface ReporterApplicationLocale {
  * AP & TS default to Telugu (exact legacy strings preserved). Expansion states use their state-bound language.
  */
 const WHATSAPP_REPORTERS_GROUP_URL = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi";
+const SUPPORT_WHATSAPP_NUMBER = "9173811009";
 
 export function getReporterApplicationLocale(
     rawState?: string | null,
@@ -1082,13 +1101,18 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'कृपया वर्तमान संस्था या व्यवसाय दर्ज करें।',
             incompleteReason: `आवश्यक विवरण (पूरा नाम, मान्य 10 अंकों का फोन नंबर, जिला, ${unit}) अधूरे हैं।`,
             welcomeDeskMsg: (name, area) =>
-                `नमस्कार ${name || 'मित्र'}, अल्फा न्यूज़ रिपोर्टर टीम में आपका हार्दिक स्वागत है! 🎉\n\nआपको ${area} ${unit} का रिपोर्टर नियुक्त किया गया है। कृपया प्रतिदिन अपने क्षेत्र की कम से कम एक ताज़ा खबर ऐप पर भेजें। किसी भी सहायता के लिए आप सीधे यहाँ एडिटोरियल डेस्क को संदेश भेज सकते हैं।\n\nहमारे आधिकारिक रिपोर्टर WhatsApp ग्रुप में जुड़ें:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nशुभकामनाएं!`,
+                `नमस्कार ${name || 'मित्र'}, अल्फा न्यूज़ रिपोर्टर टीम में आपका हार्दिक स्वागत है! 🎉\n\nआपको ${area} ${unit} का रिपोर्टर नियुक्त किया गया है। कृपया प्रतिदिन अपने क्षेत्र की कम से कम एक ताज़ा खबर ऐप पर भेजें। किसी भी सहायता के लिए आप सीधे यहाँ एडिटोरियल डेस्क को संदेश भेज सकते हैं।\n\nहमारे आधिकारिक रिपोर्टर WhatsApp ग्रुप में जुड़ें:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nयदि कोई तकनीकी समस्या हो तो ${SUPPORT_WHATSAPP_NUMBER} नंबर पर WhatsApp मैसेज भेजें। कृपया इस नंबर को सेव कर लें।\n\nशुभकामनाएं!`,
             welcomePushTitle: 'अल्फा न्यूज़ रिपोर्टर टीम में स्वागत है! 🎉',
             welcomePushBody: (area) => `आपको ${area} ${unit} का रिपोर्टर स्वीकृत किया गया है। आज से ही खबरें पोस्ट करना शुरू करें!`,
             conflictDeskMsg: (name, area, existingRepName) =>
                 `नमस्कार ${name || 'मित्र'}, आपके चुने हुए ${area} ${unit} के लिए पहले से ही एक सक्रिय रिपोर्टर (${existingRepName || 'अन्य'}) नियुक्त हैं।\n\nइसलिए आपका आवेदन एडमिन विशेष समीक्षा (प्रतिस्पर्धा / प्रोबेशन) के लिए भेजा गया है। हमारी एडिटोरियल टीम शीघ्र ही इसकी जांच कर आपसे संपर्क करेगी। आप सीधे यहाँ एडमिन डेस्क को संदेश भेज सकते हैं। धन्यवाद!`,
             conflictTitle: 'आपका आवेदन समीक्षा में है ⏳',
             conflictPushBody: (area) => `${area} ${unit} में पहले से सक्रिय रिपोर्टर होने के कारण आपका आवेदन एडमिन समीक्षा के लिए भेजा गया है। विवरण के लिए डेस्क संदेश देखें।`,
+            inactiveCoAssignedTitle: `आपके ${unit} में अतिरिक्त रिपोर्टर की नियुक्ति ℹ️`,
+            inactiveCoAssignedDeskMsg: (existingRepName, newRepName, area, daysInactive) =>
+                `नमस्कार ${existingRepName || 'मित्र'}, पिछले ${daysInactive} दिनों से आपके ${area} ${unit} से कोई नई खबर अपलोड न होने के कारण, क्षेत्र की खबरों की निरंतरता बनाए रखने के लिए '${newRepName}' को भी ${area} ${unit} का रिपोर्टर स्वीकृत किया गया है।\n\nआप भी अल्फा न्यूज़ के रिपोर्टर के रूप में बने रहेंगे और नियमित रूप से अपने क्षेत्र की ताज़ा खबरें भेज सकते हैं। किसी भी सहायता के लिए यहाँ एडिटोरियल डेस्क को संदेश भेजें। धन्यवाद!`,
+            inactiveCoAssignedPushBody: (newRepName, area, daysInactive) =>
+                `पिछले ${daysInactive} दिनों से ${area} ${unit} में खबरें न आने के कारण '${newRepName}' को भी अतिरिक्त रिपोर्टर स्वीकृत किया गया है। आप भी खबरें भेजना जारी रख सकते हैं।`,
             defaultReporterLabel: 'रिपोर्टर'
         };
     }
@@ -1110,13 +1134,18 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'ਕਿਰਪਾ ਕਰਕੇ ਮੌਜੂਦਾ ਸੰਸਥਾ ਜਾਂ ਕਿੱਤਾ ਦਰਜ ਕਰੋ।',
             incompleteReason: `ਜ਼ਰੂਰੀ ਵੇਰਵੇ (ਪੂਰਾ ਨਾਮ, ਸਹੀ 10 ਅੰਕਾਂ ਦਾ ਫ਼ੋਨ, ਜ਼ਿਲ੍ਹਾ, ${unit}) ਅਧੂਰੇ ਹਨ।`,
             welcomeDeskMsg: (name, area) =>
-                `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${name || 'ਦੋਸਤ'}, ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਤੁਹਾਡਾ ਨਿੱਘਾ ਸਵਾਗਤ ਹੈ! 🎉\n\nਤੁਹਾਨੂੰ ${area} ${unit} ਦਾ ਰਿਪੋਰਟਰ ਨਿਯੁਕਤ ਕੀਤਾ ਗਿਆ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਰੋਜ਼ਾਨਾ ਆਪਣੇ ਇਲਾਕੇ ਦੀ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਤਾਜ਼ਾ ਖ਼ਬਰ ਐਪ ਵਿੱਚ ਪੋਸਟ ਕਰੋ। ਕਿਸੇ ਵੀ ਮਦਦ ਲਈ ਤੁਸੀਂ ਸਿੱਧਾ ਇੱਥੇ ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜ ਸਕਦੇ ਹੋ।\n\nਸਾਡੇ ਅਧਿਕਾਰਤ ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nਸ਼ੁਭਕਾਮਨਾਵਾਂ!`,
+                `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${name || 'ਦੋਸਤ'}, ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਤੁਹਾਡਾ ਨਿੱਘਾ ਸਵਾਗਤ ਹੈ! 🎉\n\nਤੁਹਾਨੂੰ ${area} ${unit} ਦਾ ਰਿਪੋਰਟਰ ਨਿਯੁਕਤ ਕੀਤਾ ਗਿਆ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਰੋਜ਼ਾਨਾ ਆਪਣੇ ਇਲਾਕੇ ਦੀ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਤਾਜ਼ਾ ਖ਼ਬਰ ਐਪ ਵਿੱਚ ਪੋਸਟ ਕਰੋ। ਕਿਸੇ ਵੀ ਮਦਦ ਲਈ ਤੁਸੀਂ ਸਿੱਧਾ ਇੱਥੇ ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜ ਸਕਦੇ ਹੋ।\n\nਸਾਡੇ ਅਧਿਕਾਰਤ ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਆਵੇ ਤਾਂ ${SUPPORT_WHATSAPP_NUMBER} ਨੰਬਰ 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।\n\nਸ਼ੁਭਕਾਮਨਾਵਾਂ!`,
             welcomePushTitle: 'ਅਲਫ਼ਾ ਨਿਊਜ਼ ਰਿਪੋਰਟਰ ਟੀਮ ਵਿੱਚ ਸਵਾਗਤ ਹੈ! 🎉',
             welcomePushBody: (area) => `ਤੁਹਾਨੂੰ ${area} ${unit} ਦੇ ਰਿਪੋਰਟਰ ਵਜੋਂ ਮਨਜ਼ੂਰੀ ਮਿਲ ਗਈ ਹੈ। ਅੱਜ ਤੋਂ ਹੀ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰਨਾ ਸ਼ੁਰੂ ਕਰੋ!`,
             conflictDeskMsg: (name, area, existingRepName) =>
                 `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${name || 'ਦੋਸਤ'}, ਤੁਹਾਡੇ ਚੁਣੇ ਹੋਏ ${area} ${unit} ਲਈ ਪਹਿਲਾਂ ਹੀ ਇੱਕ ਸਰਗਰਮ ਰਿਪੋਰਟਰ (${existingRepName || 'ਹੋਰ'}) ਮੌਜੂਦ ਹਨ।\n\nਇਸ ਲਈ ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਐਡਮਿਨ ਦੀ ਵਿਸ਼ੇਸ਼ ਸਮੀਖਿਆ ਲਈ ਭੇਜੀ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਜਲਦੀ ਹੀ ਤੁਹਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰੇਗੀ। ਤੁਸੀਂ ਸਿੱਧਾ ਇੱਥੇ ਐਡਮਿਨ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜ ਸਕਦੇ ਹੋ। ਧੰਨਵਾਦ!`,
             conflictTitle: 'ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਸਮੀਖਿਆ ਅਧੀਨ ਹੈ ⏳',
             conflictPushBody: (area) => `${area} ${unit} ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਰਿਪੋਰਟਰ ਹੋਣ ਕਰਕੇ ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਐਡਮਿਨ ਸਮੀਖਿਆ ਲਈ ਭੇਜੀ ਗਈ ਹੈ। ਵੇਰਵਿਆਂ ਲਈ ਡੈਸਕ ਸੁਨੇਹਾ ਵੇਖੋ।`,
+            inactiveCoAssignedTitle: `ਤੁਹਾਡੇ ${unit} ਵਿੱਚ ਵਾਧੂ ਰਿਪੋਰਟਰ ਦੀ ਨਿਯੁਕਤੀ ℹ️`,
+            inactiveCoAssignedDeskMsg: (existingRepName, newRepName, area, daysInactive) =>
+                `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ${existingRepName || 'ਦੋਸਤ'}, ਪਿਛਲੇ ${daysInactive} ਦਿਨਾਂ ਤੋਂ ਤੁਹਾਡੇ ${area} ${unit} ਤੋਂ ਕੋਈ ਨਵੀਂ ਖ਼ਬਰ ਅੱਪਲੋਡ ਨਾ ਹੋਣ ਕਾਰਨ, ਇਲਾਕੇ ਦੀਆਂ ਖ਼ਬਰਾਂ ਦੀ ਨਿਰੰਤਰਤਾ ਲਈ '${newRepName}' ਨੂੰ ਵੀ ${area} ${unit} ਦਾ ਰਿਪੋਰਟਰ ਮਨਜ਼ੂਰ ਕੀਤਾ ਗਿਆ ਹੈ।\n\nਤੁਸੀਂ ਵੀ ਅਲਫ਼ਾ ਨਿਊਜ਼ ਦੇ ਰਿਪੋਰਟਰ ਵਜੋਂ ਬਣੇ ਰਹੋਗੇ ਅਤੇ ਆਪਣੇ ਇਲਾਕੇ ਦੀਆਂ ਤਾਜ਼ਾ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰ ਸਕਦੇ ਹੋ। ਕਿਸੇ ਵੀ ਮਦਦ ਲਈ ਇੱਥੇ ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ। ਧੰਨਵਾਦ!`,
+            inactiveCoAssignedPushBody: (newRepName, area, daysInactive) =>
+                `ਪਿਛਲੇ ${daysInactive} ਦਿਨਾਂ ਤੋਂ ${area} ${unit} ਵਿੱਚ ਖ਼ਬਰਾਂ ਨਾ ਆਉਣ ਕਾਰਨ '${newRepName}' ਨੂੰ ਵੀ ਵਾਧੂ ਰਿਪੋਰਟਰ ਮਨਜ਼ੂਰ ਕੀਤਾ ਗਿਆ ਹੈ। ਤੁਸੀਂ ਵੀ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰਨਾ ਜਾਰੀ ਰੱਖ ਸਕਦੇ ਹੋ।`,
             defaultReporterLabel: 'ਰਿਪੋਰਟਰ'
         };
     }
@@ -1138,13 +1167,18 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'કૃપા કરીને વર્તમાન સંસ્થા અથવા વ્યવસાય દાખલ કરો.',
             incompleteReason: `જરૂરી વિગતો (પૂરું નામ, માન્ય 10 અંકનો ફોન, જિલ્લો, ${unit}) અધૂરી છે.`,
             welcomeDeskMsg: (name, area) =>
-                `નમસ્કાર ${name || 'મિત્ર'}, આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં તમારું હાર્દિક સ્વાગત છે! 🎉\n\nતમને ${area} ${unit}ના રિપોર્ટર તરીકે નિયુક્ત કરવામાં આવ્યા છે. કૃપા કરીને દરરોજ તમારા વિસ્તારના ઓછામાં ઓછા એક તાજા સમાચાર એપમાં પોસ્ટ કરો. કોઈપણ મદદ માટે તમે સીધો અહીં એડિટોરિયલ ડેસ્કને સંદેશ મોકલી શકો છો.\n\nઅમારા સત્તાવાર રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nશુભેચ્છાઓ!`,
+                `નમસ્કાર ${name || 'મિત્ર'}, આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં તમારું હાર્દિક સ્વાગત છે! 🎉\n\nતમને ${area} ${unit}ના રિપોર્ટર તરીકે નિયુક્ત કરવામાં આવ્યા છે. કૃપા કરીને દરરોજ તમારા વિસ્તારના ઓછામાં ઓછા એક તાજા સમાચાર એપમાં પોસ્ટ કરો. કોઈપણ મદદ માટે તમે સીધો અહીં એડિટોરિયલ ડેસ્કને સંદેશ મોકલી શકો છો.\n\nઅમારા સત્તાવાર રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nજો કોઈ તકનીકી સમસ્યા હોય તો ${SUPPORT_WHATSAPP_NUMBER} નંબર પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો.\n\nશુભેચ્છાઓ!`,
             welcomePushTitle: 'આલ્ફા ન્યૂઝ રિપોર્ટર ટીમમાં સ્વાગત છે! 🎉',
             welcomePushBody: (area) => `તમને ${area} ${unit}ના રિપોર્ટર તરીકે મંજૂરી મળી છે. આજથી જ સમાચાર પોસ્ટ કરવાનું શરૂ કરો!`,
             conflictDeskMsg: (name, area, existingRepName) =>
                 `નમસ્કાર ${name || 'મિત્ર'}, તમે પસંદ કરેલા ${area} ${unit} માટે પહેલેથી જ સક્રિય રિપોર્ટર (${existingRepName || 'અન્ય'}) નિયુક્ત છે.\n\nતેથી તમારી અરજી એડમિનની વિશેષ સમીક્ષા માટે મોકલવામાં આવી છે. અમારી એડિટોરિયલ ટીમ જલ્દી જ તમારો સંપર્ક કરશે. તમે અહીં એડમિન ડેસ્કને સીધો સંદેશ મોકલી શકો છો. આભાર!`,
             conflictTitle: 'તમારી અરજી સમીક્ષા હેઠળ છે ⏳',
             conflictPushBody: (area) => `${area} ${unit}માં પહેલેથી જ રિપોર્ટર હોવાથી તમારી અરજી એડમિન સમીક્ષા માટે મોકલવામાં આવી છે. વિગતો માટે ડેસ્ક સંદેશ જુઓ.`,
+            inactiveCoAssignedTitle: `તમારા ${unit}માં વધારાના રિપોર્ટરની નિમણૂક ℹ️`,
+            inactiveCoAssignedDeskMsg: (existingRepName, newRepName, area, daysInactive) =>
+                `નમસ્કાર ${existingRepName || 'મિત્ર'}, છેલ્લા ${daysInactive} દિવસથી તમારા ${area} ${unit}માંથી કોઈ નવા સમાચાર અપલોડ ન થવાને કારણે, વિસ્તારના સમાચારો સતત મળતા રહે તે માટે '${newRepName}' ને પણ ${area} ${unit}ના રિપોર્ટર તરીકે મંજૂરી આપવામાં આવી છે.\n\nતમે પણ આલ્ફા ન્યૂઝના રિપોર્ટર તરીકે ચાલુ રહેશો અને તમારા વિસ્તારના તાજા સમાચાર પોસ્ટ કરી શકો છો. કોઈપણ મદદ માટે અહીં એડિટોરિયલ ડેસ્કને સંદેશ મોકલો. આભાર!`,
+            inactiveCoAssignedPushBody: (newRepName, area, daysInactive) =>
+                `છેલ્લા ${daysInactive} દિવસથી ${area} ${unit}માં સમાચાર ન હોવાથી '${newRepName}' ને પણ વધારાના રિપોર્ટર તરીકે મંજૂરી આપવામાં આવી છે. તમે પણ સમાચાર પોસ્ટ કરવાનું ચાલુ રાખી શકો છો.`,
             defaultReporterLabel: 'રિપોર્ટર'
         };
     }
@@ -1166,13 +1200,18 @@ export function getReporterApplicationLocale(
             invalidOrgErr: 'Please enter your current organization or profession.',
             incompleteReason: `Mandatory details (full name, valid 10-digit phone, district, ${unit}) are missing.`,
             welcomeDeskMsg: (name, area) =>
-                `Hello ${name || 'Friend'}, welcome to the Alfa News Reporter Team! 🎉\n\nYou have been appointed as the reporter for ${area} ${unit}. Please post at least one fresh local news story from your area every day. If you need any assistance, you can message the Editorial Desk directly here.\n\nJoin our official Reporters WhatsApp Group:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nBest wishes!`,
+                `Hello ${name || 'Friend'}, welcome to the Alfa News Reporter Team! 🎉\n\nYou have been appointed as the reporter for ${area} ${unit}. Please post at least one fresh local news story from your area every day. If you need any assistance, you can message the Editorial Desk directly here.\n\nJoin our official Reporters WhatsApp Group:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nIf you face any technical issues, please send a WhatsApp message to ${SUPPORT_WHATSAPP_NUMBER}. Please save this number.\n\nBest wishes!`,
             welcomePushTitle: 'Welcome to Alfa News Reporter Team! 🎉',
             welcomePushBody: (area) => `You are approved as the reporter for ${area} ${unit}. Start posting local news today!`,
             conflictDeskMsg: (name, area, existingRepName) =>
                 `Hello ${name || 'Friend'}, an active reporter (${existingRepName || 'Assigned Reporter'}) is already covering ${area} ${unit}.\n\nYour application has been forwarded to the Editorial Admin team for special review. Our team will evaluate and reach out to you soon. You can message the Editorial Desk directly here for any queries. Thank you!`,
             conflictTitle: 'Application Under Review ⏳',
             conflictPushBody: (area) => `An active reporter already exists for ${area} ${unit}, so your application has been sent for Admin review. Check Desk Chat for details.`,
+            inactiveCoAssignedTitle: `Additional Reporter Approved for ${unit} ℹ️`,
+            inactiveCoAssignedDeskMsg: (existingRepName, newRepName, area, daysInactive) =>
+                `Hello ${existingRepName || 'Friend'}, since no news stories were uploaded from ${area} ${unit} over the past ${daysInactive} days, '${newRepName}' has also been approved as a reporter for ${area} ${unit} to ensure continuous local news coverage.\n\nYou continue to remain an active Alfa News reporter and are welcome to post fresh updates from your area anytime. Please message the Editorial Desk here if you need any assistance. Thank you!`,
+            inactiveCoAssignedPushBody: (newRepName, area, daysInactive) =>
+                `No news was posted in ${area} ${unit} for ${daysInactive} days, so '${newRepName}' has also been approved as an additional reporter. You remain an active reporter and can continue posting.`,
             defaultReporterLabel: 'Reporter'
         };
     }
@@ -1194,31 +1233,120 @@ export function getReporterApplicationLocale(
         invalidOrgErr: 'ప్రస్తుత సంస్థ లేదా వృత్తి తప్పనిసరి.',
         incompleteReason: 'తప్పనిసరి వివరాలు (కనీసం 3 అక్షరాల పేరు, చెల్లుబాటు అయ్యే 10 అంకెల ఫోన్, జిల్లా, మండలం) లేవు.',
         welcomeDeskMsg: (name, area) =>
-            `నమస్కారం ${name || 'మిత్రమా'}, ఆల్ఫా న్యూస్ విలేకరి బృందానికి మీకు హృదయపూర్వక స్వాగతం! 🎉\n\nమీరు ${area} మండల విలేకరిగా నియమించబడ్డారు. మీ మండల తాజా వార్తలను ప్రతిరోజూ కనీసం ఒకటైనా యాప్‌లో పోస్ట్ చేయండి. ఏదైనా సహాయం లేదా సందేహాలు ఉంటే ఇక్కడ నేరుగా మాకు మెసేజ్ చేయవచ్చు.\n\nమా అధికారిక విలేకరుల WhatsApp గ్రూప్‌లో చేరండి:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nశుభాకాంక్షలు!`,
+            `నమస్కారం ${name || 'మిత్రమా'}, ఆల్ఫా న్యూస్ విలేకరి బృందానికి మీకు హృదయపూర్వక స్వాగతం! 🎉\n\nమీరు ${area} మండల విలేకరిగా నియమించబడ్డారు. మీ మండల తాజా వార్తలను ప్రతిరోజూ కనీసం ఒకటైనా యాప్‌లో పోస్ట్ చేయండి. ఏదైనా సహాయం లేదా సందేహాలు ఉంటే ఇక్కడ నేరుగా మాకు మెసేజ్ చేయవచ్చు.\n\nమా అధికారిక విలేకరుల WhatsApp గ్రూప్‌లో చేరండి:\n${WHATSAPP_REPORTERS_GROUP_URL}\n\nసాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే ${SUPPORT_WHATSAPP_NUMBER} నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి.\n\nశుభాకాంక్షలు!`,
         welcomePushTitle: 'ఆల్ఫా న్యూస్ విలేకరి బృందానికి స్వాగతం! 🎉',
         welcomePushBody: (area) => `మీరు ${area} మండల విలేకరిగా ఆమోదించబడ్డారు. నేటి నుంచే వార్తలను పోస్ట్ చేయడం ప్రారంభించండి!`,
         conflictDeskMsg: (name, area, existingRepName) =>
             `నమస్కారం ${name || 'మిత్రమా'}, మీరు కోరిన ${area} మండలానికి ఇప్పటికే క్రియాశీల విలేకరి (${existingRepName || 'ఇతరులు'}) ఉన్నారు.\n\nఅందువల్ల మీ దరఖాస్తు అడ్మిన్ ప్రత్యేక పరిశీలనకు (పోటీ / ప్రొబేషన్) పంపబడింది. మా అడ్మిన్ టీమ్ పరిశీలించి త్వరలోనే మిమ్మల్ని సంప్రదిస్తారు. మీకు ఏవైనా సందేహాలున్నా లేదా మీ వివరాలు తెలియజేయాలన్నా ఇక్కడే అడ్మిన్‌కు నేరుగా మెసేజ్ / రిప్లై ఇవ్వవచ్చు. ధన్యవాదాలు!`,
         conflictTitle: 'మీ దరఖాస్తు పరిశీలనలో ఉంది ⏳',
         conflictPushBody: (area) => `${area} మండలానికి ఇప్పటికే విలేకరి ఉన్నందున మీ దరఖాస్తు అడ్మిన్ పరిశీలనకు పంపబడింది. వివరాలకు అడ్మిన్ డెస్క్ సందేశాన్ని చూడండి.`,
+        inactiveCoAssignedTitle: 'మీ మండలంలో అదనపు విలేకరి నియామకం ℹ️',
+        inactiveCoAssignedDeskMsg: (existingRepName, newRepName, area, daysInactive) =>
+            `నమస్కారం ${existingRepName || 'విలేకరి మిత్రమా'}, గత ${daysInactive} రోజులుగా మీ ${area} మండలం నుండి కొత్త వార్తలు అప్‌లోడ్ కాని కారణంగా, మీ ప్రాంత వార్తల కవరేజ్ నిరంతరాయంగా కొనసాగేందుకు '${newRepName}' గారిని కూడా ${area} మండల విలేకరిగా ఆమోదించడం జరిగింది.\n\nమీరు కూడా యథావిధిగా ఆల్ఫా న్యూస్ విలేకరిగా కొనసాగుతూ మీ ప్రాంత తాజా వార్తలను పోస్ట్ చేయవచ్చు. ఏదైనా సహాయం అవసరమైతే ఇక్కడే ఎడిటోరియల్ డెస్క్‌కు మెసేజ్ చేయగలరు. ధన్యవాదాలు!`,
+        inactiveCoAssignedPushBody: (newRepName, area, daysInactive) =>
+            `గత ${daysInactive} రోజులుగా ${area} మండలం నుండి వార్తలు అప్‌లోడ్ కాని కారణంగా '${newRepName}' గారిని కూడా అదనపు విలేకరిగా ఆమోదించాము. మీరు కూడా యథావిధిగా వార్తలు పోస్ట్ చేయవచ్చు.`,
         defaultReporterLabel: 'విలేకరి'
+    };
+}
+
+export const REPORTER_INACTIVITY_OVERRIDE_DAYS = 5;
+
+async function getLatestRecentPostMsForReporter(
+    reporterId: string,
+    stateCode: StateCode | null | undefined,
+    language: string | undefined,
+    district: string,
+    sinceDate: Date
+): Promise<number | null> {
+    const resolvedState = stateCode || resolveStateCode(undefined, district) || 'TS';
+    const editionCol = getCollectionForEdition(resolvedState, language);
+    const colsToScan = Array.from(new Set([editionCol, 'news']));
+    const queryFields = ['reporter.id', 'originalReporterId'];
+
+    let latestMs: number | null = null;
+    for (const colName of colsToScan) {
+        for (const field of queryFields) {
+            const snap = await db.collection(colName)
+                .where(field, '==', reporterId)
+                .where('timestamp', '>=', sinceDate)
+                .limit(5)
+                .get()
+                .catch(() => null);
+
+            if (snap && !snap.empty) {
+                for (const postDoc of snap.docs) {
+                    const pData = postDoc.data() || {};
+                    if (pData.status === 'rejected' || pData.isPostRejected === true) continue;
+                    const ts = pData.timestamp?.toDate
+                        ? pData.timestamp.toDate().getTime()
+                        : (typeof pData.timestamp === 'number'
+                            ? (pData.timestamp > 1e11 ? pData.timestamp : pData.timestamp * 1000)
+                            : (pData.timestamp?._seconds ? pData.timestamp._seconds * 1000 : null));
+                    if (ts && !isNaN(ts) && (latestMs === null || ts > latestMs)) {
+                        latestMs = ts;
+                    }
+                }
+            }
+        }
+    }
+    return latestMs;
+}
+
+async function evaluateExistingReporterInactivityForVacancy(
+    doc: FirebaseFirestore.QueryDocumentSnapshot,
+    trimmedDistrict: string,
+    nowMs: number
+): Promise<{ isInactive5Days: boolean; daysInactive: number }> {
+    const repData = doc.data() || {};
+    if (repData.exemptFromInactivity === true) {
+        return { isInactive5Days: false, daysInactive: 0 };
+    }
+
+    let daysInactive = calculateIstCalendarDaysInactive(repData, nowMs);
+    if (daysInactive < REPORTER_INACTIVITY_OVERRIDE_DAYS) {
+        return { isInactive5Days: false, daysInactive };
+    }
+
+    // Verify against actual recent posts in edition collection + legacy 'news'
+    // so a stale profile timestamp never falsely triggers inactivity override.
+    const repState = resolveStateCode(repData.stateCode || repData.state, repData.district || trimmedDistrict);
+    const sinceDate = new Date(nowMs - REPORTER_INACTIVITY_OVERRIDE_DAYS * DAY_MS);
+    const recentPostMs = await getLatestRecentPostMsForReporter(
+        doc.id,
+        repState,
+        repData.language,
+        repData.district || trimmedDistrict,
+        sinceDate
+    );
+
+    if (recentPostMs !== null) {
+        daysInactive = calculateIstCalendarDaysInactive(repData, nowMs, recentPostMs);
+    }
+
+    return {
+        isInactive5Days: daysInactive >= REPORTER_INACTIVITY_OVERRIDE_DAYS,
+        daysInactive
     };
 }
 
 /**
  * Helper: Check if a mandal/tehsil/taluka/sub-division currently has an active REPORTER in the users collection.
  * State-aware so identically named districts across different states (e.g., Hamirpur in UP vs HP) never collide.
+ * If existing reporter(s) have not posted news for 5+ days (respecting the 5-day grace period for newly joined reporters),
+ * sets `canApproveDueToInactivity: true` so a new applicant can be immediately approved as an additional reporter.
  */
 export async function checkMandalVacancy(
     district: string,
     mandal: string,
     excludeUserId?: string,
-    stateCode?: StateCode | string | null
+    stateCode?: StateCode | string | null,
+    options?: { nowMs?: number }
 ): Promise<MandalVacancyResult> {
     let trimmedDistrict = district.trim();
     const trimmedMandal = mandal.trim();
     if (!trimmedDistrict || !trimmedMandal) return { vacant: false };
 
+    const nowMs = options?.nowMs ?? Date.now();
     const targetStateCode = resolveStateCode(stateCode, trimmedDistrict);
     if (targetStateCode && targetStateCode !== 'AP' && targetStateCode !== 'TS') {
         const canonical = resolveExpansionDistrict(trimmedDistrict, targetStateCode);
@@ -1249,6 +1377,26 @@ export async function checkMandalVacancy(
         };
     };
 
+    const inactiveMatches = new Map<string, { doc: FirebaseFirestore.QueryDocumentSnapshot; daysInactive: number }>();
+
+    const evaluateDocs = async (docs: FirebaseFirestore.QueryDocumentSnapshot[]): Promise<MandalVacancyResult | null> => {
+        for (const doc of docs) {
+            if (!matchesActiveReporterInState(doc)) continue;
+            if (inactiveMatches.has(doc.id)) continue;
+
+            const status = await evaluateExistingReporterInactivityForVacancy(doc, trimmedDistrict, nowMs);
+            if (!status.isInactive5Days) {
+                return {
+                    vacant: false,
+                    canApproveDueToInactivity: false,
+                    existingReporter: toExistingReporter(doc)
+                };
+            }
+            inactiveMatches.set(doc.id, { doc, daysInactive: status.daysInactive });
+        }
+        return null;
+    };
+
     // 1. Primary fast check on assignedMandal (uses existing composite index: role + district + assignedMandal)
     const reporterQuery = await db.collection('users')
         .where('role', 'in', ['REPORTER', 2, 2.0, '2'])
@@ -1257,14 +1405,9 @@ export async function checkMandalVacancy(
         .limit(10)
         .get();
 
-    if (!reporterQuery.empty) {
-        const activeReporters = reporterQuery.docs.filter(matchesActiveReporterInState);
-        if (activeReporters.length > 0) {
-            return {
-                vacant: false,
-                existingReporter: toExistingReporter(activeReporters[0])
-            };
-        }
+    if (reporterQuery && !reporterQuery.empty) {
+        const activeBlock = await evaluateDocs(reporterQuery.docs);
+        if (activeBlock) return activeBlock;
     }
 
     // 2. Secondary check: in case assignedMandal wasn't set but mandal was set
@@ -1275,14 +1418,9 @@ export async function checkMandalVacancy(
         .limit(10)
         .get();
 
-    if (!mandalQuery.empty) {
-        const activeReporters = mandalQuery.docs.filter(matchesActiveReporterInState);
-        if (activeReporters.length > 0) {
-            return {
-                vacant: false,
-                existingReporter: toExistingReporter(activeReporters[0])
-            };
-        }
+    if (mandalQuery && !mandalQuery.empty) {
+        const activeBlock = await evaluateDocs(mandalQuery.docs);
+        if (activeBlock) return activeBlock;
     }
 
     // 3. Case-insensitive / alias sub-district check within the same district (uses existing composite index: role + district, bounded to 100)
@@ -1294,25 +1432,36 @@ export async function checkMandalVacancy(
             .get();
 
         if (districtReportersSnap && !districtReportersSnap.empty) {
-            const matchedAliasDoc = districtReportersSnap.docs.find(doc => {
+            const aliasMatchedDocs = districtReportersSnap.docs.filter(doc => {
                 if (!matchesActiveReporterInState(doc)) return false;
                 const repData = doc.data();
                 const repMandal = String(repData.assignedMandal || repData.mandal || '').trim();
                 if (!repMandal) return false;
                 return areMandalsMatching(repMandal, trimmedMandal, trimmedDistrict);
             });
-            if (matchedAliasDoc) {
-                return {
-                    vacant: false,
-                    existingReporter: toExistingReporter(matchedAliasDoc)
-                };
-            }
+            const activeBlock = await evaluateDocs(aliasMatchedDocs);
+            if (activeBlock) return activeBlock;
         }
     } catch (e: any) {
         console.warn(`[VACANCY_CHECK] District alias scan fallback warning for ${trimmedDistrict}:`, e.message);
     }
 
-    return { vacant: true };
+    if (inactiveMatches.size > 0) {
+        const ordered = Array.from(inactiveMatches.values()).sort((a, b) => a.daysInactive - b.daysInactive);
+        const primary = ordered[0];
+        return {
+            vacant: false,
+            canApproveDueToInactivity: true,
+            existingReporter: toExistingReporter(primary.doc),
+            inactiveExistingReporters: ordered.map(({ doc, daysInactive }) => ({
+                ...toExistingReporter(doc),
+                language: doc.data()?.language || null,
+                daysInactive
+            }))
+        };
+    }
+
+    return { vacant: true, canApproveDueToInactivity: false };
 }
 
 export async function isMandalVacant(
@@ -1670,17 +1819,40 @@ export async function promoteUserToReporter(
             updatedAt: msgTimestamp
         }, { merge: true });
 
+        await db.collection('users').doc(userId).collection('messages').add({
+            title: locale.welcomePushTitle,
+            body: welcomeText,
+            senderName: "AlfaNews Editorial Desk",
+            senderRole: "ADMIN",
+            read: false,
+            importance: "HIGH",
+            type: "REPORTER_WELCOME",
+            timestamp: msgTimestamp
+        });
+
         // Push Notification to new reporter
-        const userTokens = [...(existingData.fcmTokens || []), existingData.fcmToken].filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+        const rawTokens = [...(existingData.fcmTokens || []), existingData.fcmToken];
+        const userTokens = Array.from(new Set(rawTokens.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)));
         if (userTokens.length > 0) {
+            const pushBody = locale.welcomePushBody(mandal);
             const pushMessages = userTokens.map(token => ({
                 token,
+                android: {
+                    priority: 'high' as const,
+                    notification: {
+                        channelId: 'general_news_v2',
+                        sound: 'default'
+                    }
+                },
                 notification: {
                     title: locale.welcomePushTitle,
-                    body: locale.welcomePushBody(mandal)
+                    body: pushBody
                 },
                 data: {
                     type: "REPORTER_WELCOME",
+                    title: locale.welcomePushTitle,
+                    body: pushBody,
+                    channelId: 'general_news_v2',
                     state: locale.stateCode,
                     mandal: mandal,
                     district: district
@@ -1694,6 +1866,219 @@ export async function promoteUserToReporter(
 }
 
 /**
+ * Helper: Notify existing inactive reporter(s) (5+ days with no news) when a new reporter is approved for their mandal.
+ * Both reporters remain active; sends Desk Chat, In-App message, and FCM push in the existing reporter's language.
+ */
+export async function notifyExistingReporterOfCoAssignment(
+    existingRep: InactiveExistingReporterInfo,
+    newReporterId: string,
+    newReporterName: string,
+    district: string,
+    mandal: string
+) {
+    if (!existingRep?.id || existingRep.id === newReporterId) return;
+    try {
+        const repDoc = await db.collection('users').doc(existingRep.id).get();
+        const repData = repDoc.exists ? (repDoc.data() || {}) : {};
+
+        const locale = getReporterApplicationLocale(
+            existingRep.stateCode || repData.stateCode || repData.state,
+            existingRep.language || repData.language,
+            existingRep.district || district
+        );
+        const targetArea = existingRep.mandal || mandal;
+        const title = locale.inactiveCoAssignedTitle;
+        const deskText = locale.inactiveCoAssignedDeskMsg(
+            existingRep.name || repData.name || locale.defaultReporterLabel,
+            newReporterName || locale.defaultReporterLabel,
+            targetArea,
+            existingRep.daysInactive
+        );
+        const pushBody = locale.inactiveCoAssignedPushBody(
+            newReporterName || locale.defaultReporterLabel,
+            targetArea,
+            existingRep.daysInactive
+        );
+        const msgTimestamp = admin.firestore.FieldValue.serverTimestamp();
+
+        // 1. Add to 2-way reporter conversation for Desk Chat
+        await db.collection('reporter_conversations').doc(existingRep.id).collection('messages').add({
+            senderId: "SYSTEM_ADMIN",
+            senderName: "AlfaNews Editorial Desk",
+            senderRole: "ADMIN",
+            text: deskText,
+            type: "NOTICE",
+            read: false,
+            timestamp: msgTimestamp
+        });
+
+        await db.collection('reporter_conversations').doc(existingRep.id).set({
+            reporterId: existingRep.id,
+            reporterName: existingRep.name || repData.name || "Reporter",
+            reporterPhone: existingRep.phone || repData.phone || "",
+            reporterState: locale.stateCode,
+            reporterDistrict: existingRep.district || district,
+            reporterMandal: targetArea,
+            lastMessage: deskText,
+            lastMessageTime: msgTimestamp,
+            lastSenderRole: "ADMIN",
+            lastSenderId: "SYSTEM_ADMIN",
+            unreadCountForReporter: admin.firestore.FieldValue.increment(1),
+            updatedAt: msgTimestamp
+        }, { merge: true });
+
+        // 2. Add to existing reporter's in-app messages list
+        await db.collection('users').doc(existingRep.id).collection('messages').add({
+            title,
+            body: deskText,
+            senderName: "AlfaNews Editorial Desk",
+            senderRole: "ADMIN",
+            read: false,
+            importance: "HIGH",
+            type: "REPORTER_CO_ASSIGNED_NOTICE",
+            timestamp: msgTimestamp
+        });
+
+        // 3. Send high-priority FCM push notification (if notifications enabled)
+        if (repData.notificationsEnabled !== false && repData.pushEnabled !== false) {
+            const rawTokens = [...(repData.fcmTokens || []), repData.fcmToken];
+            const tokens = Array.from(new Set(rawTokens.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)));
+            if (tokens.length > 0) {
+                const pushMessages = tokens.map(token => ({
+                    token,
+                    android: {
+                        priority: 'high' as const,
+                        notification: {
+                            channelId: 'general_news_v2',
+                            sound: 'default'
+                        }
+                    },
+                    notification: {
+                        title,
+                        body: pushBody
+                    },
+                    data: {
+                        type: "REPORTER_CO_ASSIGNED_NOTICE",
+                        title,
+                        body: pushBody,
+                        channelId: 'general_news_v2',
+                        state: locale.stateCode,
+                        district: existingRep.district || district,
+                        mandal: targetArea
+                    }
+                }));
+                await admin.messaging().sendEach(pushMessages).catch(() => {});
+            }
+        }
+        console.log(`[CO_ASSIGN_NOTIF] 📩 Notified inactive reporter ${existingRep.id} (${existingRep.daysInactive}d inactive) about co-assigned reporter ${newReporterName} in ${targetArea}`);
+    } catch (e: any) {
+        console.error("[CO_ASSIGN_NOTIF] Failed to notify existing inactive reporter:", e.message);
+    }
+}
+
+/**
+ * Helper: Notify Admins via In-App Notice & FCM Push when a new reporter is auto-approved
+ * for a mandal whose existing reporter(s) had no posts for 5+ days.
+ */
+export async function notifyAdminsOfInactivityAutoApproval(
+    applicantName: string,
+    applicantPhone: string,
+    district: string,
+    mandal: string,
+    stateCode: StateCode,
+    inactiveReporters: InactiveExistingReporterInfo[]
+) {
+    try {
+        const repSummary = inactiveReporters.length > 0
+            ? inactiveReporters.map(r => `${r.name} (${r.daysInactive} రోజులు)`).join(', ')
+            : 'ప్రస్తుత విలేకరి (5+ రోజులు)';
+        const title = 'నిష్క్రియా మండలంలో కొత్త విలేకరి ఆటో-అప్రూవ్ ✅';
+        const body = `${district} - ${mandal} మండలంలో ప్రస్తుత విలేకరి (${repSummary}) గత 5+ రోజులుగా వార్తలు పోస్ట్ చేయని కారణంగా కొత్త అభ్యర్థి '${applicantName}' (${applicantPhone || 'N/A'}) గారిని వెంటనే విలేకరిగా ఆమోదించాము. పాత విలేకరి కూడా కొనసాగుతారు.`;
+        const msgTimestamp = admin.firestore.FieldValue.serverTimestamp();
+
+        const adminSnap = await db
+            .collection('users')
+            .where('role', 'in', ['ADMIN', 'admin', '5', '5.0', '7', '7.0', 5, 7])
+            .limit(10)
+            .get();
+
+        for (const adminDoc of adminSnap.docs) {
+            const adminId = adminDoc.id;
+            const adminData = adminDoc.data() || {};
+
+            await db.collection('users').doc(adminId).collection('messages').add({
+                title,
+                body,
+                senderName: "AlfaNews Editorial Desk",
+                senderRole: "ADMIN",
+                read: false,
+                importance: "HIGH",
+                type: "REPORTER_AUTO_APPROVED_REPLACEMENT",
+                stateCode,
+                district,
+                mandal,
+                applicantName,
+                timestamp: msgTimestamp
+            });
+
+            if (adminData.notificationsEnabled !== false && adminData.pushEnabled !== false) {
+                const rawTokens = [...(adminData.fcmTokens || []), adminData.fcmToken];
+                const tokens = Array.from(new Set(rawTokens.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)));
+                if (tokens.length > 0) {
+                    const pushMessages = tokens.map(token => ({
+                        token,
+                        android: {
+                            priority: 'high' as const,
+                            notification: {
+                                channelId: 'general_news_v2',
+                                sound: 'default'
+                            }
+                        },
+                        notification: { title, body },
+                        data: {
+                            type: "REPORTER_AUTO_APPROVED_REPLACEMENT",
+                            title,
+                            body,
+                            channelId: 'general_news_v2',
+                            state: stateCode,
+                            district,
+                            mandal
+                        }
+                    }));
+                    await admin.messaging().sendEach(pushMessages).catch(() => {});
+                }
+            }
+        }
+        console.log(`[ADMIN_CO_ASSIGN_NOTIF] 📩 Notified ${adminSnap.size} admins about 5d-inactivity auto-approval in ${district} - ${mandal}`);
+    } catch (e: any) {
+        console.error("[ADMIN_CO_ASSIGN_NOTIF] Failed to notify admins:", e.message);
+    }
+}
+
+async function dispatchInactivityAutoApprovalNotices(
+    vacancyResult: MandalVacancyResult,
+    applicantId: string,
+    applicantName: string,
+    applicantPhone: string,
+    district: string,
+    mandal: string,
+    stateCode: StateCode
+) {
+    const inactiveList = vacancyResult.inactiveExistingReporters || [];
+    for (const rep of inactiveList) {
+        await notifyExistingReporterOfCoAssignment(rep, applicantId, applicantName, district, mandal);
+    }
+    await notifyAdminsOfInactivityAutoApproval(
+        applicantName,
+        applicantPhone,
+        district,
+        mandal,
+        stateCode,
+        inactiveList
+    );
+}
+
+/**
  * Helper: Send notification email to admin when a reporter application is submitted/approved.
  */
 export async function sendReporterApplicationEmail(
@@ -1702,7 +2087,8 @@ export async function sendReporterApplicationEmail(
     isPreviouslyDowngraded: boolean,
     finalStatus: string,
     conflictInfo?: { isConflict: boolean; existingReporterName?: string; existingReporterPhone?: string },
-    performanceAudit?: ReporterPerformanceAudit
+    performanceAudit?: ReporterPerformanceAudit,
+    inactivityOverride?: { existingReporterName?: string; existingReporterPhone?: string; daysSinceLastPost: number }
 ) {
     const {
         fullName,
@@ -1736,11 +2122,12 @@ export async function sendReporterApplicationEmail(
     });
 
     const isConflict = conflictInfo?.isConflict === true;
-    const existingRepName = conflictInfo?.existingReporterName || "Active Reporter";
-    const existingRepPhone = conflictInfo?.existingReporterPhone || "";
+    const isInactivityOverride = Boolean(shouldAutoApprove && inactivityOverride);
+    const existingRepName = inactivityOverride?.existingReporterName || conflictInfo?.existingReporterName || "Active Reporter";
+    const existingRepPhone = inactivityOverride?.existingReporterPhone || conflictInfo?.existingReporterPhone || "";
 
     const emailContent = `
-        ${shouldAutoApprove ? '[AUTO-APPROVED - ఆటోమేటిక్ అప్రూవ్ అయింది]' : isConflict ? (performanceAudit && !performanceAudit.meetsBenchmark ? '[పోటీ దరఖాస్తు - విలేకరి పనితీరు తక్కువ]' : '[పోటీ దరఖాస్తు / అడ్మిన్ పరిశీలన]') : 'New Reporter Application:'}
+        ${isInactivityOverride ? `[AUTO-APPROVED (5+ రోజుల నిష్క్రియా మండలం) - ఆటోమేటిక్ అప్రూవ్ అయింది]` : shouldAutoApprove ? '[AUTO-APPROVED - ఆటోమేటిక్ అప్రూవ్ అయింది]' : isConflict ? (performanceAudit && !performanceAudit.meetsBenchmark ? '[పోటీ దరఖాస్తు - విలేకరి పనితీరు తక్కువ]' : '[పోటీ దరఖాస్తు / అడ్మిన్ పరిశీలన]') : 'New Reporter Application:'}
         -------------------------
         Status: ${finalStatus}
         Full Name: ${fullName || 'N/A'}
@@ -1756,7 +2143,8 @@ export async function sendReporterApplicationEmail(
         Mandal: ${mandal || 'N/A'}
         Message: ${message || 'N/A'}
         User ID: ${userId || 'N/A'}
-        ${isConflict ? `Existing Reporter: ${existingRepName} (${existingRepPhone})` : ''}
+        ${isConflict || isInactivityOverride ? `Existing Reporter: ${existingRepName} (${existingRepPhone})` : ''}
+        ${isInactivityOverride ? `Existing Reporter Days Inactive: ${inactivityOverride!.daysSinceLastPost} days (>= 5 days) -> New reporter approved; both remain active.` : ''}
         ${performanceAudit ? `Performance Audit: Own Mandal Posts This Month: ${performanceAudit.ownMandalPostsThisMonth}/${performanceAudit.monthlyTarget}, Total Posts: ${performanceAudit.totalPostsThisMonth}, Days Since Last Post: ${performanceAudit.daysSinceLastPost}, Meets Benchmark: ${performanceAudit.meetsBenchmark}` : ''}
     `;
 
@@ -1770,9 +2158,11 @@ export async function sendReporterApplicationEmail(
                     ? '<div style="background-color: #fff3e0; border: 1px solid #ff9800; color: #e65100; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; text-align: center;">⚠️ గమనిక: ఈ అభ్యర్థి గతంలో విలేకరిగా ఉండి నిష్క్రియాత్మకత వల్ల తొలగించబడిన రికార్డు ఉంది. అందువల్ల ఆటో-అప్రూవల్ చేయబడలేదు, మీ పరిశీలన (PENDING) కోసం ఉంచబడింది.</div>'
                     : isConflict
                         ? `<div style="background-color: #fff3e0; border: 1px solid #ff9800; color: #e65100; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; text-align: center;">⚠️ గమనిక: ${mandal} మండలానికి ఇప్పటికే క్రియాశీల విలేకరి (${existingRepName} - ${existingRepPhone}) ఉన్నారు. ఈ అభ్యర్థిని ప్రొబేషన్ / పోటీదారుగా ఆమోదించవచ్చు లేదా వేరే మండలాన్ని కేటాయించవచ్చు.</div>`
-                        : shouldAutoApprove 
-                            ? '<div style="background-color: #e8f5e9; border: 1px solid #4caf50; color: #2e7d32; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; text-align: center;">✅ ఈ విలేకరి మండలానికి ఎవరూ లేనందున ఆటోమేటిక్‌గా అప్రూవ్ చేయబడ్డారు (Auto-Approved).</div>'
-                            : ''}
+                        : isInactivityOverride
+                            ? `<div style="background-color: #e8f5e9; border: 1px solid #4caf50; color: #2e7d32; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; text-align: center;">✅ గమనిక: ${mandal} మండల ప్రస్తుత విలేకరి (${existingRepName} - ${existingRepPhone}) గత ${inactivityOverride!.daysSinceLastPost} రోజులుగా వార్తలు పోస్ట్ చేయని కారణంగా కొత్త విలేకరిని వెంటనే ఆటో-అప్రూవ్ చేయడం జరిగింది. ఇద్దరూ విలేకరులుగా కొనసాగుతారు; ఇద్దరికీ సందేశాలు పంపబడ్డాయి.</div>`
+                            : shouldAutoApprove 
+                                ? '<div style="background-color: #e8f5e9; border: 1px solid #4caf50; color: #2e7d32; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; text-align: center;">✅ ఈ విలేకరి మండలానికి ఎవరూ లేనందున ఆటోమేటిక్‌గా అప్రూవ్ చేయబడ్డారు (Auto-Approved).</div>'
+                                : ''}
                 
                 ${performanceAudit ? `
                     <div style="background-color: ${performanceAudit.meetsBenchmark ? '#e8f5e9' : '#fff3e0'}; border: 1px solid ${performanceAudit.meetsBenchmark ? '#4caf50' : '#ff9800'}; padding: 14px; border-radius: 6px; margin-bottom: 16px;">
@@ -1816,9 +2206,11 @@ export async function sendReporterApplicationEmail(
             ? (performanceAudit && !performanceAudit.meetsBenchmark)
                 ? `[పోటీ దరఖాస్తు - ప్రస్తుత విలేకరి పనితీరు తక్కువ] ${fullName || 'N/A'} (${district} - ${mandal})`
                 : `[పోటీ దరఖాస్తు / అడ్మిన్ పరిశీలన] ${fullName || 'N/A'} (${district} - ${mandal})`
-            : shouldAutoApprove 
-                ? `[ఆటో-అప్రూవ్ అయింది] కొత్త రిపోర్టర్ చేరారు: ${fullName || 'N/A'} (${district} - ${mandal})`
-                : `రిపోర్టర్ దరఖాస్తు: ${fullName || 'N/A'} (${district} - ${mandal})`;
+            : isInactivityOverride
+                ? `[ఆటో-అప్రూవ్ (పాత విలేకరి ${inactivityOverride!.daysSinceLastPost} రోజులుగా వార్తలు లేనందున)] ${fullName || 'N/A'} (${district} - ${mandal})`
+                : shouldAutoApprove 
+                    ? `[ఆటో-అప్రూవ్ అయింది] కొత్త రిపోర్టర్ చేరారు: ${fullName || 'N/A'} (${district} - ${mandal})`
+                    : `రిపోర్టర్ దరఖాస్తు: ${fullName || 'N/A'} (${district} - ${mandal})`;
 
     try {
         console.log(`[REPORTER_APP] 📧 Sending email to alfanews0861@gmail.com (Subject: ${emailSubject})`);
@@ -1989,12 +2381,15 @@ export const submitReporterApplication = onCall({ secrets: ["EMAIL_USER", "EMAIL
         }
     }
 
-    // Auto-approve IF user is not previously downgraded and mandal/tehsil is vacant
-    const shouldAutoApprove = Boolean(userId && !isPreviouslyDowngraded && vacant);
+    // Auto-approve IF user is not previously downgraded AND (mandal is vacant OR existing reporter(s) have no posts for 5+ days)
+    const canApproveDueToInactivity = vacancyResult.canApproveDueToInactivity === true;
+    const shouldAutoApprove = Boolean(userId && !isPreviouslyDowngraded && (vacant || canApproveDueToInactivity));
+    const isInactivityAutoApproved = Boolean(shouldAutoApprove && !vacant && canApproveDueToInactivity);
+    const isConflict = Boolean(!vacant && !canApproveDueToInactivity);
     const finalStatus = shouldAutoApprove ? "JOINED" : "PENDING";
-    const isConflict = !vacant;
+    const primaryInactiveDays = vacancyResult.inactiveExistingReporters?.[0]?.daysInactive ?? null;
 
-    console.log(`[REPORTER_APP] ⚖️ Decision: state=${resolvedStateCode}, shouldAutoApprove=${shouldAutoApprove}, finalStatus=${finalStatus}, isPrevDowngraded=${isPreviouslyDowngraded}, isVacant=${vacant}, isConflict=${isConflict}`);
+    console.log(`[REPORTER_APP] ⚖️ Decision: state=${resolvedStateCode}, shouldAutoApprove=${shouldAutoApprove}, isInactivityAutoApproved=${isInactivityAutoApproved}, finalStatus=${finalStatus}, isPrevDowngraded=${isPreviouslyDowngraded}, isVacant=${vacant}, isConflict=${isConflict}`);
 
     // Save application to Firestore
     const newAppRef = await db.collection('reporter_applications').add({
@@ -2015,10 +2410,12 @@ export const submitReporterApplication = onCall({ secrets: ["EMAIL_USER", "EMAIL
         userId: userId,
         status: finalStatus,
         autoApproved: shouldAutoApprove,
+        inactivityAutoApproved: isInactivityAutoApproved,
         isConflict: isConflict,
         existingReporterName: existingRep?.name || null,
         existingReporterPhone: existingRep?.phone || null,
         existingReporterId: existingRep?.id || null,
+        existingReporterInactiveDays: isInactivityAutoApproved ? primaryInactiveDays : null,
         isReapplication: isPreviouslyDowngraded,
         previouslyDowngraded: isPreviouslyDowngraded,
         agreedToRules: true,
@@ -2060,9 +2457,21 @@ export const submitReporterApplication = onCall({ secrets: ["EMAIL_USER", "EMAIL
             clean10,
             trimmedDistrict,
             trimmedMandal,
-            "AUTO_APPROVAL_SYSTEM",
+            isInactivityAutoApproved ? "AUTO_APPROVAL_INACTIVITY_5D" : "AUTO_APPROVAL_SYSTEM",
             { photoUrl, stateCode: resolvedStateCode, language: resolvedLanguage }
         );
+
+        if (isInactivityAutoApproved) {
+            await dispatchInactivityAutoApprovalNotices(
+                vacancyResult,
+                userId,
+                finalFullName,
+                clean10,
+                trimmedDistrict,
+                trimmedMandal,
+                resolvedStateCode
+            );
+        }
     } else if (isConflict && existingRep) {
         let perfAudit: ReporterPerformanceAudit | undefined;
         try {
@@ -2150,12 +2559,21 @@ export const submitReporterApplication = onCall({ secrets: ["EMAIL_USER", "EMAIL
         shouldAutoApprove,
         isPreviouslyDowngraded,
         finalStatus,
-        { isConflict, existingReporterName: existingRep?.name, existingReporterPhone: existingRep?.phone }
+        { isConflict, existingReporterName: existingRep?.name, existingReporterPhone: existingRep?.phone },
+        undefined,
+        isInactivityAutoApproved && existingRep
+            ? {
+                existingReporterName: existingRep.name,
+                existingReporterPhone: existingRep.phone,
+                daysSinceLastPost: primaryInactiveDays ?? REPORTER_INACTIVITY_OVERRIDE_DAYS
+            }
+            : undefined
     );
 
     return { 
         success: true, 
         autoApproved: shouldAutoApprove, 
+        inactivityAutoApproved: isInactivityAutoApproved,
         isPreviouslyDowngraded,
         isConflict,
         existingReporterName: existingRep?.name || null,
@@ -2279,27 +2697,36 @@ export const onReporterApplicationCreated = onDocumentCreated({
         vacancyResult = await checkMandalVacancy(district, mandal, userId, resolvedStateCode);
     }
     const vacant = vacancyResult.vacant;
+    const canApproveDueToInactivity = vacancyResult.canApproveDueToInactivity === true;
     const existingRep = vacancyResult.existingReporter;
 
     // Determine auto-approval eligibility
-    const canAutoApprove = Boolean(district && mandal && userId && !isPreviouslyDowngraded && vacant);
-    const isConflict = Boolean(district && mandal && !vacant);
+    const canAutoApprove = Boolean(district && mandal && userId && !isPreviouslyDowngraded && (vacant || canApproveDueToInactivity));
+    const isInactivityAutoApproved = Boolean(canAutoApprove && !vacant && canApproveDueToInactivity);
+    const isConflict = Boolean(district && mandal && !vacant && !canApproveDueToInactivity);
+    const primaryInactiveDays = vacancyResult.inactiveExistingReporters?.[0]?.daysInactive ?? null;
 
-    console.log(`[REPORTER_APP_TRIGGER] 📋 Processing ${appId} for ${applicantName} (state: '${resolvedStateCode}', dist: '${district}', mandal: '${mandal}', userId: '${userId}', canAutoApprove: ${canAutoApprove}, isConflict: ${isConflict})`);
+    console.log(`[REPORTER_APP_TRIGGER] 📋 Processing ${appId} for ${applicantName} (state: '${resolvedStateCode}', dist: '${district}', mandal: '${mandal}', userId: '${userId}', canAutoApprove: ${canAutoApprove}, isInactivityAutoApproved: ${isInactivityAutoApproved}, isConflict: ${isConflict})`);
 
     if (canAutoApprove) {
-        console.log(`[REPORTER_APP_TRIGGER] ✅ Area ${mandal} (${resolvedStateCode}) is VACANT. Auto-approving application ${appId}...`);
+        console.log(`[REPORTER_APP_TRIGGER] ✅ Area ${mandal} (${resolvedStateCode}) eligible for auto-approval (vacant=${vacant}, inactivityOverride=${isInactivityAutoApproved}). Approving application ${appId}...`);
 
         // Update application document
         await event.data?.ref.update({
             status: "JOINED",
             autoApproved: true,
+            inactivityAutoApproved: isInactivityAutoApproved,
+            isConflict: false,
             state: resolvedStateCode,
             stateCode: resolvedStateCode,
             language: resolvedLanguage,
             district,
             mandal,
             userId,
+            existingReporterName: isInactivityAutoApproved ? (existingRep?.name || null) : null,
+            existingReporterPhone: isInactivityAutoApproved ? (existingRep?.phone || null) : null,
+            existingReporterId: isInactivityAutoApproved ? (existingRep?.id || null) : null,
+            existingReporterInactiveDays: isInactivityAutoApproved ? primaryInactiveDays : null,
             emailSentToAdmin: true,
             approvedAt: admin.firestore.FieldValue.serverTimestamp()
         });
@@ -2311,16 +2738,37 @@ export const onReporterApplicationCreated = onDocumentCreated({
             rawPhone || userDocData?.phone || "",
             district,
             mandal,
-            "AUTO_APPROVAL_TRIGGER",
+            isInactivityAutoApproved ? "AUTO_APPROVAL_TRIGGER_INACTIVITY_5D" : "AUTO_APPROVAL_TRIGGER",
             { stateCode: resolvedStateCode, language: resolvedLanguage }
         );
+
+        if (isInactivityAutoApproved) {
+            await dispatchInactivityAutoApprovalNotices(
+                vacancyResult,
+                userId,
+                applicantName,
+                rawPhone || userDocData?.phone || "",
+                district,
+                mandal,
+                resolvedStateCode
+            );
+        }
 
         // Send notification email to admin
         await sendReporterApplicationEmail(
             { ...data, state: resolvedStateCode, district, mandal, fullName: applicantName, phone: rawPhone, userId },
             true,
             false,
-            "JOINED"
+            "JOINED",
+            undefined,
+            undefined,
+            isInactivityAutoApproved && existingRep
+                ? {
+                    existingReporterName: existingRep.name,
+                    existingReporterPhone: existingRep.phone,
+                    daysSinceLastPost: primaryInactiveDays ?? REPORTER_INACTIVITY_OVERRIDE_DAYS
+                }
+                : undefined
         );
     } else if (isConflict) {
         console.log(`[REPORTER_APP_TRIGGER] ⚠️ Area ${mandal} in ${district} (${resolvedStateCode}) is occupied by ${existingRep?.name}. Auditing existing reporter performance...`);
@@ -2780,9 +3228,18 @@ async function executeAutoApprovePendingBackfill() {
             continue;
         }
 
-        // 4. Check if mandal is vacant in users collection
-        const vacant = await isMandalVacant(district, mandal, userId);
-        if (!vacant) {
+        // 4. Check if mandal is vacant OR existing reporter(s) have no posts for 5+ days
+        const resolvedStateCode: StateCode = resolveStateCode(
+            data.stateCode || data.state || userDocData?.stateCode || userDocData?.state,
+            district || userDocData?.district
+        ) || 'TS';
+        const resolvedLanguage: LanguageCode = validateLanguageForState(
+            resolvedStateCode,
+            data.language || userDocData?.language
+        );
+        const vacancyResult = await checkMandalVacancy(district, mandal, userId, resolvedStateCode);
+        const isEligibleForApproval = vacancyResult.vacant || vacancyResult.canApproveDueToInactivity === true;
+        if (!isEligibleForApproval) {
             skippedCount++;
             skippedList.push({ 
                 id: doc.id, 
@@ -2795,13 +3252,22 @@ async function executeAutoApprovePendingBackfill() {
             continue;
         }
 
+        const isInactivityAutoApproved = !vacancyResult.vacant && vacancyResult.canApproveDueToInactivity === true;
+        const primaryInactiveDays = vacancyResult.inactiveExistingReporters?.[0]?.daysInactive ?? null;
+
         // 5. Auto approve!
         await doc.ref.update({
             status: "JOINED",
             autoApproved: true,
+            inactivityAutoApproved: isInactivityAutoApproved,
+            isConflict: false,
+            state: resolvedStateCode,
+            stateCode: resolvedStateCode,
+            language: resolvedLanguage,
             district,
             mandal,
             userId,
+            existingReporterInactiveDays: isInactivityAutoApproved ? primaryInactiveDays : null,
             approvedAt: admin.firestore.FieldValue.serverTimestamp()
         });
 
@@ -2811,15 +3277,37 @@ async function executeAutoApprovePendingBackfill() {
             rawPhone || userDocData?.phone || "",
             district,
             mandal,
-            "AUTO_APPROVE_BACKFILL"
+            isInactivityAutoApproved ? "AUTO_APPROVE_BACKFILL_INACTIVITY_5D" : "AUTO_APPROVE_BACKFILL",
+            { stateCode: resolvedStateCode, language: resolvedLanguage }
         );
+
+        if (isInactivityAutoApproved) {
+            await dispatchInactivityAutoApprovalNotices(
+                vacancyResult,
+                userId,
+                applicantName,
+                rawPhone || userDocData?.phone || "",
+                district,
+                mandal,
+                resolvedStateCode
+            );
+        }
 
         // Send notification email to admin
         await sendReporterApplicationEmail(
-            { ...data, district, mandal, fullName: applicantName, phone: rawPhone, userId },
+            { ...data, state: resolvedStateCode, district, mandal, fullName: applicantName, phone: rawPhone, userId },
             true,
             false,
-            "JOINED"
+            "JOINED",
+            undefined,
+            undefined,
+            isInactivityAutoApproved && vacancyResult.existingReporter
+                ? {
+                    existingReporterName: vacancyResult.existingReporter.name,
+                    existingReporterPhone: vacancyResult.existingReporter.phone,
+                    daysSinceLastPost: primaryInactiveDays ?? REPORTER_INACTIVITY_OVERRIDE_DAYS
+                }
+                : undefined
         );
 
         approvedCount++;

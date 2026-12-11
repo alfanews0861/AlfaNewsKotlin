@@ -93,7 +93,7 @@ service cloud.firestore {
           isEditorOrAdmin() ||
           (request.auth.uid == userId &&
            !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['role', 'points', 'badges', 'assignedDistricts', 'warningLevel', 'inProbation', 'suspended', 'previouslyDowngraded', 'reporterActivity', 'totalNewsCount', 'exemptFromInactivity']))
+             .hasAny(['role', 'points', 'badges', 'assignedState', 'assignedDistricts', 'warningLevel', 'inProbation', 'suspended', 'previouslyDowngraded', 'reporterActivity', 'totalNewsCount', 'exemptFromInactivity']))
         );
 
       allow delete: if isAdmin() || isSuperAdminAuth();
@@ -136,7 +136,20 @@ service cloud.firestore {
       allow update, delete: if isNewsCollection(newsCol) && isAuthed() && (
         isEditorOrAdmin() ||
         (hasUserRole() && getUserData().role in ['REPORTER', 'reporter', 2, 2.0, '2', 'STAFF_REPORTER', 'staff_reporter'] && (('reporter' in resource.data && 'id' in resource.data.reporter && resource.data.reporter.id == request.auth.uid) || ('originalReporterId' in resource.data && resource.data.originalReporterId == request.auth.uid))) ||
-        (hasUserRole() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && ('assignedDistricts' in getUserData()) && ('district' in resource.data) && resource.data.district in getUserData().assignedDistricts)
+        (hasUserRole() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && (
+          (('assignedDistricts' in getUserData()) && ('district' in resource.data) && resource.data.district in getUserData().assignedDistricts) ||
+          (('assignedState' in getUserData()) && getUserData().assignedState is string && getUserData().assignedState != '' && (
+            getUserData().assignedState == 'ALL' ||
+            (('stateCode' in resource.data) && resource.data.stateCode == getUserData().assignedState) ||
+            (('state' in resource.data) && resource.data.state == getUserData().assignedState) ||
+            (getUserData().assignedState == 'UP' && newsCol == 'news_hi') ||
+            (getUserData().assignedState in ['RJ', 'MP', 'BR', 'HR', 'JH', 'UK', 'HP', 'CG'] && newsCol == 'news_hi') ||
+            (getUserData().assignedState == 'PB' && newsCol == 'news_pa') ||
+            (getUserData().assignedState == 'GJ' && newsCol == 'news_gu') ||
+            (getUserData().assignedState in ['AP', 'TS'] && newsCol == 'news') ||
+            (getUserData().assignedState == 'EN' && newsCol == 'news_en')
+          ))
+        ))
       );
 
       // User Engagement Update: any signed-in user may increment/decrement likes, increment shares or comments

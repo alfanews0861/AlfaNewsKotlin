@@ -7,7 +7,7 @@ import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import * as nodemailer from "nodemailer";
 import * as https from "https";
 import { REGION } from "./utils";
-import { getCanonicalDistrict } from "./notification_engine";
+import { getCanonicalDistrict, formatWay2NewsStyleTitle } from "./notification_engine";
 import {
     ALL_NEWS_COLLECTIONS,
     NewsCollectionName,
@@ -180,25 +180,13 @@ export const triggerPushBroadcast = onCall(async (request) => {
         ? 'alfa_breaking_manual'
         : (resolvedTopic.startsWith('district_') ? `alfa_district_${resolvedTopic}` : 'alfa_manual_broadcast');
 
+    const { plainTitle, htmlTitle } = formatWay2NewsStyleTitle(String(title));
+
     const message: admin.messaging.Message = {
-        notification: {
-            title,
-            body,
-            ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: 2 * 60 * 60 * 1000,
             directBootOk: true,
-            notification: {
-                channelId: resolvedChannel,
-                tag: slotTag,
-                title,
-                body,
-                priority: isSilent ? 'low' : 'high',
-                defaultSound: !isSilent,
-                ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-            }
         },
         webpush: {
             headers: {
@@ -206,7 +194,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
                 TTL: '7200'
             },
             notification: {
-                title,
+                title: plainTitle,
                 body,
                 icon: 'https://alfanews.app/app_icon.png',
                 badge: 'https://alfanews.app/app_icon.png',
@@ -223,7 +211,8 @@ export const triggerPushBroadcast = onCall(async (request) => {
             webUrl: webLink,
             newsId: resolvedNewsId,
             channelId: resolvedChannel,
-            title,
+            title: plainTitle,
+            htmlTitle,
             body,
             silent: isSilent ? 'true' : 'false',
             district: resolvedDistrict,
@@ -547,7 +536,15 @@ async function findNewsDocAcrossCollections(
     return { doc: null, collectionName: fallbackCol };
 }
 
-export const getNewsCardImage = onRequest(async (req, res) => {
+const NEWS_CARD_CACHE_MAX = 25;
+const NEWS_CARD_CACHE_TTL_MS = 10 * 60 * 1000;
+const newsCardImageCache = new Map<string, { buf: Buffer; cacheHeader: string; expiresAt: number }>();
+
+export const getNewsCardImage = onRequest({
+    region: REGION,
+    memory: "512MiB",
+    cpu: 1
+}, async (req, res) => {
     const pathSegments = req.path.split('/').filter(Boolean);
     let fileName = pathSegments.pop() || "";
     const id = fileName.replace(/\.jpg$|\.jpeg$|\.png$|\.webp$/i, "");
@@ -557,9 +554,21 @@ export const getNewsCardImage = onRequest(async (req, res) => {
         return;
     }
 
+    const isAd = pathSegments.includes('ad');
+    const requestedCol = typeof req.query.col === 'string' ? req.query.col.trim() : null;
+    const cacheKey = `${isAd ? 'ad' : (requestedCol || 'news')}:${id}`;
+    const cached = newsCardImageCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+        res.set({
+            'Content-Type': 'image/jpeg',
+            'Cache-Control': cached.cacheHeader,
+            'Content-Length': cached.buf.length.toString()
+        });
+        res.status(200).send(cached.buf);
+        return;
+    }
+
     try {
-        const isAd = pathSegments.includes('ad');
-        const requestedCol = typeof req.query.col === 'string' ? req.query.col.trim() : null;
         let doc: admin.firestore.DocumentSnapshot | null = null;
 
         if (isAd) {
@@ -804,6 +813,18 @@ export const getNewsCardImage = onRequest(async (req, res) => {
         const cacheHeader = hasMissingPhoto
             ? 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=3600'
             : 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+
+        if (!hasMissingPhoto) {
+            if (newsCardImageCache.size >= NEWS_CARD_CACHE_MAX) {
+                const oldestKey = newsCardImageCache.keys().next().value;
+                if (oldestKey) newsCardImageCache.delete(oldestKey);
+            }
+            newsCardImageCache.set(cacheKey, {
+                buf: imageBuf,
+                cacheHeader,
+                expiresAt: Date.now() + NEWS_CARD_CACHE_TTL_MS
+            });
+        }
 
         res.set({
             'Content-Type': 'image/jpeg',
@@ -1247,8 +1268,17 @@ export const serveSitemap = onRequest(async (req, res) => {
 export const youtubeAuthStart = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] }, (req, res) => {
     const { google } = require('googleapis');
     const youtubeAuth = new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID, process.env.YOUTUBE_CLIENT_SECRET, `https://${REGION}-alfa-news-31bf7.cloudfunctions.net/youtubeAuthCallback`);
-    res.redirect(youtubeAuth.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: ['https://www.googleapis.com/auth/youtube.upload'] }));
+    res.redirect(youtubeAuth.generateAuthUrl({
+        access_type: 'offline',
+        prompt: 'consent',
+        scope: [
+            'https://www.googleapis.com/auth/youtube',
+            'https://www.googleapis.com/auth/youtube.upload'
+        ]
+    }));
 });
+
+export { backfillYouTubePlaylistsHttp } from './youtube_playlists';
 
 export const youtubeAuthCallback = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] }, async (req, res) => {
     const { code } = req.query;

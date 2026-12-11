@@ -4,7 +4,7 @@ import { db, auth } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import { RefreshCw, Search, Trash2, Edit3 } from 'lucide-react';
 import { navigateTo, getNewsUrl } from '../utils/router';
-import { getCollectionForEdition, resolveStateCode, getLocalizedText, NewsCollectionName } from '../data/editions';
+import { getCollectionForEdition, resolveStateCode, getLocalizedText, getInchargeCollections, doesRecordMatchAssignedScope, NewsCollectionName } from '../data/editions';
 
 const { collection, query, where, orderBy, limit, getDocs, doc, deleteDoc, Timestamp } = _firestore as any;
 
@@ -28,10 +28,13 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'ALL' | 'LIVE' | 'PENDING' | 'REJECTED'>('ALL');
     const [selectedStatusPost, setSelectedStatusPost] = useState<NewsPost | null>(null);
-    const defaultCol = getCollectionForEdition(
-        resolveStateCode((currentUser as any)?.stateCode || (currentUser as any)?.state, (currentUser as any)?.district) || 'AP',
-        (currentUser as any)?.language
-    );
+    const allowedCollections = getInchargeCollections(currentUser);
+    const defaultCol = allowedCollections.length === 1
+        ? allowedCollections[0]
+        : getCollectionForEdition(
+            resolveStateCode((currentUser as any)?.assignedState || (currentUser as any)?.stateCode || (currentUser as any)?.state, (currentUser as any)?.district) || 'AP',
+            (currentUser as any)?.language
+        );
     const [selectedCollection, setSelectedCollection] = useState<NewsCollectionName>(defaultCol);
 
     const isAdmin = Boolean(currentUser && (
@@ -68,20 +71,22 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
                 // 🚀 ADMIN VIEW: తాజా గ్లోబల్ వార్తలు (Live latest news from all reporters ordered by timestamp desc)
                 const q = query(newsCollectionRef, orderBy('timestamp', 'desc'), limit(50));
                 const snap = await getDocs(q);
-                const fetchedPosts = snap.docs.map((docItem: any) => {
-                    const data = docItem.data();
-                    let ts = data.timestamp;
-                    if (ts && typeof ts.toMillis === 'function') {
-                        ts = ts.toMillis();
-                    } else if (typeof ts !== 'number') {
-                        ts = Date.now();
-                    }
-                    return {
-                        id: docItem.id,
-                        ...data,
-                        timestamp: ts
-                    } as NewsPost;
-                });
+                const fetchedPosts = snap.docs
+                    .map((docItem: any) => {
+                        const data = docItem.data();
+                        let ts = data.timestamp;
+                        if (ts && typeof ts.toMillis === 'function') {
+                            ts = ts.toMillis();
+                        } else if (typeof ts !== 'number') {
+                            ts = Date.now();
+                        }
+                        return {
+                            id: docItem.id,
+                            ...data,
+                            timestamp: ts
+                        } as NewsPost;
+                    })
+                    .filter((post: NewsPost) => doesRecordMatchAssignedScope(post as any, currentUser));
                 setPosts(fetchedPosts);
             } else {
                 // 🛡️ REPORTER VIEW: విలేకరి candidate IDs ఆధారంగా అన్ని ఫీల్డ్స్ నుండి తాజా వార్తలు
@@ -245,7 +250,7 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
 
             {/* ఎడిషన్ కలెక్షన్ సెలెక్టర్ (5 Multi-State News Collections) */}
             <div className="flex items-center gap-2 mb-3 overflow-x-auto pb-1">
-                {COLLECTION_OPTIONS.map((opt) => (
+                {COLLECTION_OPTIONS.filter((opt) => allowedCollections.includes(opt.value)).map((opt) => (
                     <button
                         key={opt.value}
                         onClick={() => setSelectedCollection(opt.value)}

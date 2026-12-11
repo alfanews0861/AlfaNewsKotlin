@@ -6,8 +6,11 @@ const DEFAULT_IMAGE = "https://firebasestorage.googleapis.com/v0/b/alfa-news-31b
  */
 export const getOptimizedImageUrl = (url?: string | null, width = 640): string => {
   if (!url || typeof url !== 'string' || url.trim() === '') return DEFAULT_IMAGE;
-  if (url.includes('wsrv.nl')) return url;
-  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${width}&output=webp&q=75`;
+  const trimmed = url.trim();
+  if (trimmed.includes('wsrv.nl') || trimmed.startsWith('data:') || trimmed.startsWith('blob:') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return `https://wsrv.nl/?url=${encodeURIComponent(trimmed)}&w=${width}&output=webp&q=75`;
 };
 
 /**

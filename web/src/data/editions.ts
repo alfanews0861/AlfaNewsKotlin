@@ -620,3 +620,60 @@ export function getSubDistrictLabelForLang(stateCode: StateCode, lang?: Language
   }
   return EDITIONS[stateCode]?.subDistrictLabel || 'Mandal';
 }
+
+export function isRegionalInchargeRole(role?: string | number | null): boolean {
+  return String(role ?? '').trim().toUpperCase() === 'REGIONAL_INCHARGE';
+}
+
+export function getInchargeCollections(
+  manager?: { role?: string | number; assignedState?: string; assignedDistricts?: string[] } | null
+): NewsCollectionName[] {
+  if (!manager || !isRegionalInchargeRole(manager.role)) {
+    return ALL_NEWS_COLLECTIONS;
+  }
+  const rawState = String(manager.assignedState || '').trim().toUpperCase();
+  if (rawState === 'ALL') return ALL_NEWS_COLLECTIONS;
+  const resolvedState = rawState ? resolveStateCode(rawState) : null;
+  if (resolvedState) {
+    return [EDITIONS[resolvedState].collectionName];
+  }
+  const districts = Array.isArray(manager.assignedDistricts) ? manager.assignedDistricts : [];
+  const cols = new Set<NewsCollectionName>();
+  for (const dist of districts) {
+    const st = resolveStateCode(null, dist);
+    if (st) cols.add(EDITIONS[st].collectionName);
+  }
+  return cols.size > 0 ? Array.from(cols) : ALL_NEWS_COLLECTIONS;
+}
+
+export function doesRecordMatchAssignedScope(
+  record: { stateCode?: string; state?: string; district?: string; targetDistrict?: string } | null | undefined,
+  manager?: { role?: string | number; assignedState?: string; assignedDistricts?: string[] } | null
+): boolean {
+  if (!manager || !isRegionalInchargeRole(manager.role)) return true;
+  const rawState = String(manager.assignedState || '').trim().toUpperCase();
+  if (rawState === 'ALL') return true;
+
+  const districts = Array.isArray(manager.assignedDistricts)
+    ? manager.assignedDistricts.map((d) => String(d).trim().toLowerCase()).filter(Boolean)
+    : [];
+  const assignedStateCode = rawState ? resolveStateCode(rawState) : null;
+  if (!assignedStateCode && districts.length === 0) return true;
+  if (!record) return false;
+
+  const recDistrict = String(record.district || record.targetDistrict || '').trim();
+  const recStateCode = resolveStateCode(record.stateCode || record.state, recDistrict);
+
+  if (assignedStateCode) {
+    if (recStateCode !== assignedStateCode) return false;
+    const sameStateDistricts = districts.filter((d) =>
+      EDITIONS[assignedStateCode].districts.some((ed) => ed.toLowerCase() === d)
+    );
+    if (sameStateDistricts.length > 0) {
+      return Boolean(recDistrict && sameStateDistricts.includes(recDistrict.toLowerCase()));
+    }
+    return true;
+  }
+
+  return Boolean(recDistrict && districts.includes(recDistrict.toLowerCase()));
+}

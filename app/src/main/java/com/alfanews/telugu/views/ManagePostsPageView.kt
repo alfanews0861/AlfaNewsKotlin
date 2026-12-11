@@ -98,11 +98,27 @@ fun ManagePostsPageView(
     }
     val primaryReporterId = authUid.ifBlank { userId }.ifBlank { prefUserId }
     val resolvedRole = currentUser?.role ?: UserRole.fromStringSafe(prefs.userRole) ?: UserRole.REPORTER
-    val isAdminOrDesk = resolvedRole == UserRole.ADMIN || resolvedRole == UserRole.EDITOR || resolvedRole == UserRole.NEWS_DESK
-    val defaultCollection = remember(currentUser?.state, currentUser?.district) {
-        val st = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(currentUser?.state, currentUser?.district)
-            ?: prefs.getEffectiveStateCode()
-        com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(st, null)
+    val allowedCollections = remember(currentUser, resolvedRole) {
+        if (resolvedRole == UserRole.REGIONAL_INCHARGE) {
+            com.alfanews.telugu.utils.EditionRegistry.getAllowedCollectionsForManager(currentUser)
+        } else {
+            com.alfanews.telugu.utils.EditionRegistry.ALL_COLLECTIONS
+        }
+    }
+    val isAdminOrDesk = resolvedRole == UserRole.ADMIN ||
+        resolvedRole == UserRole.EDITOR ||
+        resolvedRole == UserRole.NEWS_DESK ||
+        (resolvedRole == UserRole.REGIONAL_INCHARGE && allowedCollections.size > 1)
+    val defaultCollection = remember(currentUser?.assignedState, currentUser?.assignedDistricts, currentUser?.state, currentUser?.district, allowedCollections) {
+        if (allowedCollections.size == 1) {
+            allowedCollections.first()
+        } else {
+            val st = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
+                currentUser?.assignedState?.takeIf { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) } ?: currentUser?.state,
+                currentUser?.district
+            ) ?: prefs.getEffectiveStateCode()
+            com.alfanews.telugu.utils.EditionRegistry.getCollectionForEdition(st, null)
+        }
     }
     var selectedCollection by remember(defaultCollection) { mutableStateOf(defaultCollection) }
 
@@ -132,9 +148,13 @@ fun ManagePostsPageView(
         try {
             val baseQuery = FirebaseService.db.collection(selectedCollection)
             val targetQuery = when {
-                role == UserRole.REGIONAL_INCHARGE && currentUser?.assignedDistricts?.isNotEmpty() == true -> {
+                role == UserRole.REGIONAL_INCHARGE && currentUser?.assignedDistricts?.isNotEmpty() == true && currentUser.assignedDistricts.size <= 30 && currentUser.assignedState.isNullOrBlank() -> {
                     baseQuery.whereEqualTo("isReporter", true)
                         .whereIn("district", currentUser.assignedDistricts)
+                        .orderBy("timestamp", Query.Direction.DESCENDING)
+                }
+                role == UserRole.REGIONAL_INCHARGE -> {
+                    baseQuery.whereEqualTo("isReporter", true)
                         .orderBy("timestamp", Query.Direction.DESCENDING)
                 }
                 role == UserRole.ADMIN || role == UserRole.EDITOR || role == UserRole.NEWS_DESK -> {
@@ -159,13 +179,18 @@ fun ManagePostsPageView(
             }
 
             val snap = withTimeoutOrNull(2500L) {
-                targetQuery.limit(5).get().await()
+                val fetchLimit = if (role == UserRole.REGIONAL_INCHARGE && (!currentUser?.assignedState.isNullOrBlank() || (currentUser?.assignedDistricts?.size ?: 0) > 30)) 25L else 5L
+                targetQuery.limit(fetchLimit).get().await()
             }
 
             if (snap != null && !snap.isEmpty) {
                 val loaded = snap.documents.mapNotNull { doc ->
                     val data = doc.data ?: return@mapNotNull null
-                    mapMapToNewsPost(doc.id, data)
+                    val post = mapMapToNewsPost(doc.id, data)
+                    if (role == UserRole.REGIONAL_INCHARGE && !com.alfanews.telugu.utils.EditionRegistry.matchesAssignedScope(post.stateCode ?: post.state, post.district, currentUser)) {
+                        return@mapNotNull null
+                    }
+                    post
                 }.take(5)
 
                 if (loaded.isNotEmpty()) {
@@ -183,9 +208,13 @@ fun ManagePostsPageView(
         val role = resolvedRole
         val baseQuery = FirebaseService.db.collection(selectedCollection)
         val liveQuery = when {
-            role == UserRole.REGIONAL_INCHARGE && currentUser?.assignedDistricts?.isNotEmpty() == true -> {
+            role == UserRole.REGIONAL_INCHARGE && currentUser?.assignedDistricts?.isNotEmpty() == true && currentUser.assignedDistricts.size <= 30 && currentUser.assignedState.isNullOrBlank() -> {
                 baseQuery.whereEqualTo("isReporter", true)
                     .whereIn("district", currentUser.assignedDistricts)
+                    .orderBy("timestamp", Query.Direction.DESCENDING)
+            }
+            role == UserRole.REGIONAL_INCHARGE -> {
+                baseQuery.whereEqualTo("isReporter", true)
                     .orderBy("timestamp", Query.Direction.DESCENDING)
             }
             role == UserRole.ADMIN || role == UserRole.EDITOR || role == UserRole.NEWS_DESK -> {
@@ -209,12 +238,17 @@ fun ManagePostsPageView(
             return@DisposableEffect onDispose {}
         }
 
-        val listener = liveQuery.limit(5).addSnapshotListener { snapshot, error ->
+        val liveLimit = if (role == UserRole.REGIONAL_INCHARGE && (!currentUser?.assignedState.isNullOrBlank() || (currentUser?.assignedDistricts?.size ?: 0) > 30)) 25L else 5L
+        val listener = liveQuery.limit(liveLimit).addSnapshotListener { snapshot, error ->
             loading = false
             if (snapshot != null && !snapshot.isEmpty) {
                 val directLoaded = snapshot.documents.mapNotNull { doc ->
                     val data = doc.data ?: return@mapNotNull null
-                    mapMapToNewsPost(doc.id, data)
+                    val post = mapMapToNewsPost(doc.id, data)
+                    if (role == UserRole.REGIONAL_INCHARGE && !com.alfanews.telugu.utils.EditionRegistry.matchesAssignedScope(post.stateCode ?: post.state, post.district, currentUser)) {
+                        return@mapNotNull null
+                    }
+                    post
                 }.take(5)
 
                 if (directLoaded.isNotEmpty()) {
@@ -340,7 +374,7 @@ fun ManagePostsPageView(
                     .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(collectionOptions) { (colKey, label) ->
+                items(collectionOptions.filter { (colKey, _) -> allowedCollections.contains(colKey) }) { (colKey, label) ->
                     FilterChip(
                         selected = selectedCollection == colKey,
                         onClick = {

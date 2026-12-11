@@ -25,6 +25,7 @@ import {
     validateCartoonDraft
 } from "./cartoon_engine";
 import { UserRole } from "./types";
+import { ALL_NEWS_COLLECTIONS } from "./editions";
 
 const db = admin.firestore();
 
@@ -927,113 +928,130 @@ export const cleanupOldNews = onSchedule({
     let batchesExecuted = 0;
 
     try {
-        let lastVisibleDoc: admin.firestore.DocumentSnapshot | null = null;
+        let remainingBudget = MAX_CLEANUP;
 
-        // Run in sub-batches to respect quotas and stay within memory limits
-        for (let i = 0; i < MAX_CLEANUP; i += BATCH_SIZE) {
-            const batchStartMs = Date.now();
-            let query = db.collection('news')
-                .where('approved', '==', true)
-                .where('timestamp', '<', admin.firestore.Timestamp.fromDate(retentionDate))
-                .orderBy('timestamp', 'asc') // Start from oldest to newest
-                .limit(BATCH_SIZE);
+        // Clean across ALL edition collections (news + news_hi, news_pa, news_gu, news_en)
+        for (const collectionName of ALL_NEWS_COLLECTIONS) {
+            if (remainingBudget <= 0) break;
 
-            if (lastVisibleDoc) {
-                query = query.startAfter(lastVisibleDoc);
-            }
+            let lastVisibleDoc: admin.firestore.DocumentSnapshot | null = null;
 
-            const oldNewsQuery = await query.get();
+            // Run in sub-batches to respect quotas and stay within memory limits
+            while (remainingBudget > 0) {
+                const batchLimit = Math.min(BATCH_SIZE, remainingBudget);
+                const batchStartMs = Date.now();
+                let query = db.collection(collectionName)
+                    .where('approved', '==', true)
+                    .where('timestamp', '<', admin.firestore.Timestamp.fromDate(retentionDate))
+                    .orderBy('timestamp', 'asc') // Start from oldest to newest
+                    .limit(batchLimit);
 
-            if (oldNewsQuery.empty) {
-                logger.info("[CLEANUP] No more expired news documents found", {
-                    event: "cleanupOldNews.empty",
-                    batchesExecuted,
-                    totalDeletedDocs: allDeletedDocIds.length,
-                });
-                break;
-            }
+                if (lastVisibleDoc) {
+                    query = query.startAfter(lastVisibleDoc);
+                }
 
-            batchesExecuted++;
-            lastVisibleDoc = oldNewsQuery.docs[oldNewsQuery.docs.length - 1];
+                const oldNewsQuery = await query.get();
 
-            const batchDeletedIds: string[] = [];
-            const batchFailedIds: string[] = [];
-            let batchDeletedFiles = 0;
+                if (oldNewsQuery.empty) {
+                    logger.info("[CLEANUP] No more expired news documents found", {
+                        event: "cleanupOldNews.empty",
+                        collection: collectionName,
+                        batchesExecuted,
+                        totalDeletedDocs: allDeletedDocIds.length,
+                    });
+                    break;
+                }
 
-            const CHUNK_SIZE = 25;
-            for (let c = 0; c < oldNewsQuery.docs.length; c += CHUNK_SIZE) {
-                const chunk = oldNewsQuery.docs.slice(c, c + CHUNK_SIZE);
+                batchesExecuted++;
+                lastVisibleDoc = oldNewsQuery.docs[oldNewsQuery.docs.length - 1];
+                remainingBudget -= oldNewsQuery.docs.length;
 
-                // 1. Delete associated Firebase Storage media files first
-                await Promise.all(chunk.map(async (doc) => {
-                    const data = doc.data();
-                    if (data.mediaDeleted === true) return;
+                const batchDeletedIds: string[] = [];
+                const batchFailedIds: string[] = [];
+                let batchDeletedFiles = 0;
 
-                    const mediaUrls: string[] = Array.isArray(data.mediaUrls) ? [...data.mediaUrls] : [];
-                    if (data.mediaUrl) mediaUrls.push(data.mediaUrl);
-                    if (data.thumbnailUrl) mediaUrls.push(data.thumbnailUrl);
+                const CHUNK_SIZE = 25;
+                for (let c = 0; c < oldNewsQuery.docs.length; c += CHUNK_SIZE) {
+                    const chunk = oldNewsQuery.docs.slice(c, c + CHUNK_SIZE);
 
-                    const uniqueUrls = Array.from(new Set(mediaUrls.filter(u => typeof u === 'string' && u.includes('firebasestorage.googleapis.com'))));
-                    for (const url of uniqueUrls) {
-                        try {
-                            const decodedUrl = decodeURIComponent(url);
-                            const pathParts = decodedUrl.split('/o/');
-                            if (pathParts.length < 2) continue;
+                    // 1. Delete associated Firebase Storage media files first
+                    await Promise.all(chunk.map(async (doc) => {
+                        const data = doc.data();
+                        if (data.mediaDeleted === true) return;
 
-                            const filePath = pathParts[1].split('?')[0];
-                            await bucket.file(filePath).delete();
-                            totalDeletedFiles++;
-                            batchDeletedFiles++;
-                        } catch (e: any) {
-                            const is404 = e.code === 404 || String(e.code) === "404" ||
-                                e.message?.includes("404") ||
-                                e.message?.includes("No such object");
+                        const mediaUrls: string[] = Array.isArray(data.mediaUrls) ? [...data.mediaUrls] : [];
+                        if (data.mediaUrl) mediaUrls.push(data.mediaUrl);
+                        if (data.thumbnailUrl) mediaUrls.push(data.thumbnailUrl);
 
-                            if (!is404) {
-                                logger.warn("[CLEANUP] Failed to delete storage object", {
-                                    event: "cleanupOldNews.storageDeleteWarn",
-                                    docId: doc.id,
-                                    url,
-                                    error: e?.message || String(e),
-                                });
+                        const uniqueUrls = Array.from(new Set(mediaUrls.filter(u => typeof u === 'string' && u.includes('firebasestorage.googleapis.com'))));
+                        for (const url of uniqueUrls) {
+                            try {
+                                const decodedUrl = decodeURIComponent(url);
+                                const pathParts = decodedUrl.split('/o/');
+                                if (pathParts.length < 2) continue;
+
+                                const filePath = pathParts[1].split('?')[0];
+                                await bucket.file(filePath).delete();
+                                totalDeletedFiles++;
+                                batchDeletedFiles++;
+                            } catch (e: any) {
+                                const is404 = e.code === 404 || String(e.code) === "404" ||
+                                    e.message?.includes("404") ||
+                                    e.message?.includes("No such object");
+
+                                if (!is404) {
+                                    logger.warn("[CLEANUP] Failed to delete storage object", {
+                                        event: "cleanupOldNews.storageDeleteWarn",
+                                        collection: collectionName,
+                                        docId: doc.id,
+                                        url,
+                                        error: e?.message || String(e),
+                                    });
+                                }
                             }
                         }
-                    }
-                }));
+                    }));
 
-                // 2. Delete Firestore documents atomically via WriteBatch (fires ZERO onDocumentCreated/onDocumentUpdated triggers)
-                try {
-                    const deleteBatch = db.batch();
-                    chunk.forEach(doc => deleteBatch.delete(doc.ref));
-                    await deleteBatch.commit();
-                    chunk.forEach(doc => {
-                        batchDeletedIds.push(doc.id);
-                        allDeletedDocIds.push(doc.id);
-                    });
-                } catch (batchErr: any) {
-                    chunk.forEach(doc => {
-                        batchFailedIds.push(doc.id);
-                        allFailedDocIds.push(doc.id);
-                    });
-                    logger.error("[CLEANUP] Failed to delete news document chunk", {
-                        event: "cleanupOldNews.chunkDeleteError",
-                        batchNumber: batchesExecuted,
-                        failedDocIds: chunk.map(d => d.id),
-                        error: batchErr?.message || String(batchErr),
-                    });
+                    // 2. Delete Firestore documents atomically via WriteBatch (fires ZERO onDocumentCreated/onDocumentUpdated triggers)
+                    try {
+                        const deleteBatch = db.batch();
+                        chunk.forEach(doc => deleteBatch.delete(doc.ref));
+                        await deleteBatch.commit();
+                        chunk.forEach(doc => {
+                            batchDeletedIds.push(doc.id);
+                            allDeletedDocIds.push(doc.id);
+                        });
+                    } catch (batchErr: any) {
+                        chunk.forEach(doc => {
+                            batchFailedIds.push(doc.id);
+                            allFailedDocIds.push(doc.id);
+                        });
+                        logger.error("[CLEANUP] Failed to delete news document chunk", {
+                            event: "cleanupOldNews.chunkDeleteError",
+                            collection: collectionName,
+                            batchNumber: batchesExecuted,
+                            failedDocIds: chunk.map(d => d.id),
+                            error: batchErr?.message || String(batchErr),
+                        });
+                    }
+                }
+
+                logger.info("[CLEANUP] Batch completed", {
+                    event: "cleanupOldNews.batch",
+                    collection: collectionName,
+                    batchNumber: batchesExecuted,
+                    batchDurationMs: Date.now() - batchStartMs,
+                    deletedCount: batchDeletedIds.length,
+                    failedCount: batchFailedIds.length,
+                    deletedFilesCount: batchDeletedFiles,
+                    deletedDocIds: batchDeletedIds,
+                    failedDocIds: batchFailedIds,
+                });
+
+                if (oldNewsQuery.docs.length < batchLimit) {
+                    break;
                 }
             }
-
-            logger.info("[CLEANUP] Batch completed", {
-                event: "cleanupOldNews.batch",
-                batchNumber: batchesExecuted,
-                batchDurationMs: Date.now() - batchStartMs,
-                deletedCount: batchDeletedIds.length,
-                failedCount: batchFailedIds.length,
-                deletedFilesCount: batchDeletedFiles,
-                deletedDocIds: batchDeletedIds,
-                failedDocIds: batchFailedIds,
-            });
         }
 
         // 🛡️ Cleanup stale anonymous device documents older than 90 days (max 500 per daily run)

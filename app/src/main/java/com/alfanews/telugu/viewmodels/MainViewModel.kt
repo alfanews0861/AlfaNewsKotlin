@@ -13,6 +13,7 @@ import com.alfanews.telugu.services.FirebaseService
 import com.alfanews.telugu.utils.Constants
 import com.alfanews.telugu.utils.NotificationHelper
 import com.alfanews.telugu.utils.PreferenceManager
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.utils.uploadImageToStorage
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -457,6 +458,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             signatureUrl = snapshot.getString("signatureUrl"),
                             idCardUrl = snapshot.getString("idCardUrl"),
                             assignedMandal = if (isPermanentReporterDoc) "నెల్లూరు అర్బన్" else assignedMandal,
+                            assignedState = snapshot.getString("assignedState"),
                             assignedDistricts = assignedDistList,
                             fcmTokens = fcmTokensList,
                             lastTokenUpdate = snapshot.getLong("lastTokenUpdate"),
@@ -1615,6 +1617,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
+                val effectiveState = prefs.getEffectiveStateCode()
+                val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
+                if (!isLegacyTelugu) {
+                    // Expansion states receive localized edition pushes rather than Telugu cat_* topics
+                    (oldCategories + newCategories).forEach { category ->
+                        val topic = categoryTopicMap[category] ?: return@forEach
+                        try { messaging.unsubscribeFromTopic(topic).await() } catch (_: Exception) {}
+                    }
+                    prefs.subscribedCategoryTopics = emptySet()
+                    return@launch
+                }
+
                 val user = _currentUser.value
                 val topCategories = user?.categoryScores
                     ?.filter { it.value > 0 }
@@ -1658,20 +1672,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ?.map { it.key }
                 ?.toSet() ?: emptySet()
             
+            val effectiveState = prefs.getEffectiveStateCode()
+            val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
             try {
                 if (enabled) {
-                    messaging.subscribeToTopic("all_users").await()
-                    messaging.subscribeToTopic("breaking_news").await()
-                    NotificationHelper.syncDistrictTopic(getApplication(), district)
-                    interests.forEach { category ->
-                        val catTopic = categoryTopicMap[category]
-                        if (catTopic != null) {
-                            messaging.subscribeToTopic(catTopic).await()
+                    prefs.isNotificationsEnabled = true
+                    if (isLegacyTelugu) {
+                        messaging.subscribeToTopic("all_users").await()
+                        messaging.subscribeToTopic("breaking_news").await()
+                        interests.forEach { category ->
+                            val catTopic = categoryTopicMap[category]
+                            if (catTopic != null) {
+                                messaging.subscribeToTopic(catTopic).await()
+                            }
                         }
+                    } else {
+                        messaging.unsubscribeFromTopic("all_users").await()
+                        messaging.unsubscribeFromTopic("breaking_news").await()
                     }
+                    NotificationHelper.syncDistrictTopic(getApplication(), district)
                 } else {
                     messaging.unsubscribeFromTopic("all_users").await()
                     messaging.unsubscribeFromTopic("breaking_news").await()
+                    prefs.subscribedEditionTopic?.takeIf { it.isNotBlank() }?.let { edTopic ->
+                        try { messaging.unsubscribeFromTopic(edTopic).await() } catch (_: Exception) {}
+                    }
                     NotificationHelper.syncDistrictTopic(getApplication(), null)
                     interests.forEach { category ->
                         val catTopic = categoryTopicMap[category]

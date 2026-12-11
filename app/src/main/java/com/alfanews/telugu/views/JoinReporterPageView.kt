@@ -43,6 +43,8 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WHATSAPP_REPORTERS_GROUP_URL = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi"
+private const val SUPPORT_WHATSAPP_NUMBER = "9173811009"
+private const val SUPPORT_WHATSAPP_URL = "https://wa.me/919173811009"
 
 data class SubmissionResult(
     val title: String,
@@ -121,7 +123,10 @@ private data class ReporterFormStrings(
     val submittedMessage: String,
     val openChatButton: String,
     val okButton: String,
-    val whatsappGroupButton: String
+    val whatsappGroupButton: String,
+    val supportHelpText: String,
+    val supportWhatsappButton: String,
+    val supportCopyToast: String
 )
 
 private fun getSubDistrictLabels(stateCode: StateCode, lang: Language): Pair<String, String> {
@@ -218,7 +223,10 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedMessage = "आपका आवेदन सफलतापूर्वक प्राप्त हो गया है। हमारी टीम आपके $subLocal विवरण की जांच कर शीघ्र संपर्क करेगी।",
             openChatButton = "एडिटोरियल डेस्क चैट",
             okButton = "ठीक है (OK)",
-            whatsappGroupButton = "WhatsApp ग्रुप में जुड़ें"
+            whatsappGroupButton = "WhatsApp ग्रुप में जुड़ें",
+            supportHelpText = "यदि कोई तकनीकी समस्या हो तो $SUPPORT_WHATSAPP_NUMBER पर WhatsApp संदेश भेजें। कृपया इस नंबर को सेव कर लें।",
+            supportWhatsappButton = "WhatsApp सहायता ($SUPPORT_WHATSAPP_NUMBER)",
+            supportCopyToast = "$SUPPORT_WHATSAPP_NUMBER कॉपी हो गया। कृपया नंबर सेव करें।"
         )
         Language.PUNJABI -> ReporterFormStrings(
             loginRequiredTitle = "ਲੌਗਇਨ ਜ਼ਰੂਰੀ ਹੈ",
@@ -290,7 +298,10 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedMessage = "ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਸਫਲਤਾਪੂਰਵਕ ਪ੍ਰਾਪਤ ਹੋ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਤੁਹਾਡੇ $subLocal ਵੇਰਵਿਆਂ ਦੀ ਜਾਂਚ ਕਰਕੇ ਜਲਦੀ ਸੰਪਰਕ ਕਰੇਗੀ।",
             openChatButton = "ਐਡੀਟੋਰੀਅਲ ਡੈਸਕ ਚੈਟ",
             okButton = "ਠੀਕ ਹੈ (OK)",
-            whatsappGroupButton = "WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ"
+            whatsappGroupButton = "WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ",
+            supportHelpText = "ਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਆਵੇ ਤਾਂ $SUPPORT_WHATSAPP_NUMBER 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।",
+            supportWhatsappButton = "WhatsApp ਸਹਾਇਤਾ ($SUPPORT_WHATSAPP_NUMBER)",
+            supportCopyToast = "$SUPPORT_WHATSAPP_NUMBER ਕਾਪੀ ਹੋ ਗਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਨੰਬਰ ਸੇਵ ਕਰੋ।"
         )
         Language.GUJARATI -> ReporterFormStrings(
             loginRequiredTitle = "લોગિન જરૂરી છે",
@@ -362,7 +373,10 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedMessage = "તમારી અરજી સફળતાપૂર્વક મળી ગઈ છે. અમારી ટીમ તમારા $subLocal ની વિગતો તપાસીને ટૂંક સમયમાં સંપર્ક કરશે.",
             openChatButton = "એડિટોરિયલ ડેસ્ક ચેટ",
             okButton = "બરાબર (OK)",
-            whatsappGroupButton = "WhatsApp ગ્રુપમાં જોડાઓ"
+            whatsappGroupButton = "WhatsApp ગ્રુપમાં જોડાઓ",
+            supportHelpText = "જો કોઈ તકનીકી સમસ્યા હોય તો $SUPPORT_WHATSAPP_NUMBER પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો.",
+            supportWhatsappButton = "WhatsApp સહાય ($SUPPORT_WHATSAPP_NUMBER)",
+            supportCopyToast = "$SUPPORT_WHATSAPP_NUMBER કોપી થયો. કૃપા કરીને નંબર સેવ કરો."
         )
         Language.ENGLISH -> ReporterFormStrings(
             loginRequiredTitle = "Login Required",
@@ -434,7 +448,10 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedMessage = "Your application has been received. Our editorial team will review your $subEn details and contact you soon.",
             openChatButton = "Editorial Desk Chat",
             okButton = "OK",
-            whatsappGroupButton = "Join WhatsApp Group"
+            whatsappGroupButton = "Join WhatsApp Group",
+            supportHelpText = "If you face any technical issues, send a WhatsApp message to $SUPPORT_WHATSAPP_NUMBER. Please save this number.",
+            supportWhatsappButton = "WhatsApp Support ($SUPPORT_WHATSAPP_NUMBER)",
+            supportCopyToast = "$SUPPORT_WHATSAPP_NUMBER copied! Please save this number."
         )
         Language.TELUGU -> ReporterFormStrings(
             loginRequiredTitle = "లాగిన్ అవసరం",
@@ -506,7 +523,10 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
             submittedMessage = "మీ దరఖాస్తు విజయవంతంగా మాకు అందింది. మీ $subLocal కు సంబంధించిన వివరాలను మా బృందం పరిశీలించి త్వరలో సంప్రదిస్తుంది.",
             openChatButton = "అడ్మిన్ డెస్క్ చాట్ (Open Chat)",
             okButton = "సరే (OK)",
-            whatsappGroupButton = "WhatsApp గ్రూప్‌లో చేరండి"
+            whatsappGroupButton = "WhatsApp గ్రూప్‌లో చేరండి",
+            supportHelpText = "సాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే $SUPPORT_WHATSAPP_NUMBER నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి.",
+            supportWhatsappButton = "WhatsApp సహాయం ($SUPPORT_WHATSAPP_NUMBER)",
+            supportCopyToast = "$SUPPORT_WHATSAPP_NUMBER కాపీ చేయబడింది. దయచేసి సేవ్ చేసుకోండి."
         )
     }
 }
@@ -1627,6 +1647,7 @@ fun JoinReporterPageView(
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(res.message, fontFamily = bodyFont, fontSize = 15.sp, lineHeight = 22.sp)
                     if (res.isApproved) {
+                        val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
                         Button(
                             onClick = {
                                 // Opens WhatsApp group invite directly without closing this dialog
@@ -1669,6 +1690,83 @@ fun JoinReporterPageView(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = strings.supportHelpText,
+                                    fontFamily = bodyFont,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                val waIntent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(SUPPORT_WHATSAPP_URL)
+                                                ).apply {
+                                                    setPackage("com.whatsapp")
+                                                }
+                                                context.startActivity(waIntent)
+                                            } catch (_: Exception) {
+                                                try {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_WHATSAPP_URL))
+                                                    )
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "WhatsApp ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_whatsapp),
+                                            contentDescription = null,
+                                            tint = Color(0xFF128C7E),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.supportWhatsappButton,
+                                            fontFamily = headlineFont,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(SUPPORT_WHATSAPP_NUMBER))
+                                            Toast.makeText(context, strings.supportCopyToast, Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy $SUPPORT_WHATSAPP_NUMBER",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

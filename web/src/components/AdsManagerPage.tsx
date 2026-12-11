@@ -4,6 +4,7 @@ import { User, UserRole, LocalAd, AdStatus } from '../types';
 import { db, storage } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import * as _storage from 'firebase/storage';
+import { ALL_EDITIONS_LIST, EDITIONS, type StateCode } from '../data/editions';
 
 const { collection, addDoc, query, where, getDocs, updateDoc, doc, serverTimestamp, orderBy } = _firestore as any;
 const { ref, uploadBytes, getDownloadURL } = _storage as any;
@@ -222,9 +223,10 @@ const AdsManagerPage: React.FC<AdsManagerPageProps> = ({ currentUser }) => {
                             onChange={e => { setTargetState(e.target.value); setTargetDistrict('ALL'); }}
                             className="w-full border p-3 rounded-lg text-lg"
                         >
-                            <option value="ALL">అందరికీ (Default)</option>
-                            <option value="TS">తెలంగాణ</option>
-                            <option value="AP">ఆంధ్రప్రదేశ్</option>
+                            <option value="ALL">అందరికీ (All States)</option>
+                            {ALL_EDITIONS_LIST.map(ed => (
+                                <option key={ed.code} value={ed.code}>{ed.nativeName} ({ed.code})</option>
+                            ))}
                         </select>
                     </div>
                     <div>
@@ -236,8 +238,7 @@ const AdsManagerPage: React.FC<AdsManagerPageProps> = ({ currentUser }) => {
                             className="w-full border p-3 rounded-lg text-lg disabled:bg-gray-100"
                         >
                             <option value="ALL">రాష్ట్రం మొత్తం</option>
-                            {targetState === 'TS' && TS_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
-                            {targetState === 'AP' && AP_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
+                            {(EDITIONS[targetState as StateCode]?.districts || (targetState === 'TS' ? TS_DISTRICTS : targetState === 'AP' ? AP_DISTRICTS : [])).map(d => <option key={d} value={d}>{d}</option>)}
                         </select>
                     </div>
                 </div>

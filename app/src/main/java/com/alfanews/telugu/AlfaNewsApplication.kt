@@ -12,6 +12,7 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.alfanews.telugu.services.AnalyticsService
 import com.alfanews.telugu.utils.PreferenceManager
+import com.alfanews.telugu.utils.StateCode
 import com.google.firebase.messaging.FirebaseMessaging
 import androidx.work.WorkManager
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -113,13 +114,22 @@ class AlfaNewsApplication : Application(), SingletonImageLoader.Factory {
                 messaging.isAutoInitEnabled = true
                 val prefs = PreferenceManager.getInstance(this)
                 if (prefs.isNotificationsEnabled) {
-                    messaging.subscribeToTopic("all_users")
-                    messaging.subscribeToTopic("breaking_news")
+                    val effectiveState = prefs.getEffectiveStateCode()
+                    val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
+                    if (isLegacyTelugu) {
+                        messaging.subscribeToTopic("all_users")
+                        messaging.subscribeToTopic("breaking_news")
+                    } else {
+                        messaging.unsubscribeFromTopic("all_users")
+                        messaging.unsubscribeFromTopic("breaking_news")
+                    }
                     scope.launch(Dispatchers.IO) {
                         try {
                             val district = prefs.getEffectiveDistrict()
                             if (!district.isNullOrBlank()) {
                                 com.alfanews.telugu.utils.NotificationHelper.syncDistrictTopic(this@AlfaNewsApplication, district)
+                            } else {
+                                com.alfanews.telugu.utils.NotificationHelper.syncEditionTopic(this@AlfaNewsApplication)
                             }
                         } catch (e: Throwable) {
                             Log.e("AlfaNewsApp", "Initial district topic sync error: ${e.message}")

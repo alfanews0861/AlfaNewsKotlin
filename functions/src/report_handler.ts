@@ -1,8 +1,31 @@
 import * as admin from "firebase-admin";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import * as nodemailer from "nodemailer";
+import { ALL_NEWS_COLLECTIONS, getLocalizedField, NewsCollectionName } from "./editions";
 
 const db = admin.firestore();
+
+async function resolveReportedPost(
+    postId: string,
+    preferredCollection?: string | null
+): Promise<{ postRef: admin.firestore.DocumentReference; postDoc: admin.firestore.DocumentSnapshot; collectionName: NewsCollectionName } | null> {
+    const validPreferred = preferredCollection && (ALL_NEWS_COLLECTIONS as string[]).includes(preferredCollection)
+        ? (preferredCollection as NewsCollectionName)
+        : null;
+
+    const searchOrder: NewsCollectionName[] = validPreferred
+        ? [validPreferred, ...ALL_NEWS_COLLECTIONS.filter((c) => c !== validPreferred)]
+        : ALL_NEWS_COLLECTIONS;
+
+    for (const col of searchOrder) {
+        const ref = db.collection(col).doc(postId);
+        const snap = await ref.get();
+        if (snap.exists) {
+            return { postRef: ref, postDoc: snap, collectionName: col };
+        }
+    }
+    return null;
+}
 
 /**
  * Report News Post - Cloud Function
@@ -13,7 +36,7 @@ const db = admin.firestore();
  * 3. Dispatches an FCM alert notification to the admin_alerts topic
  */
 export const reportNewsPost = onCall({ secrets: ["EMAIL_USER", "EMAIL_PASS"] }, async (request) => {
-    const { postId, reason, details } = request.data || {};
+    const { postId, reason, details, collectionName: requestedCollection } = request.data || {};
 
     if (!postId || typeof postId !== "string") {
         throw new HttpsError("invalid-argument", "Valid Post ID is required.");
@@ -23,12 +46,11 @@ export const reportNewsPost = onCall({ secrets: ["EMAIL_USER", "EMAIL_PASS"] }, 
     }
 
     try {
-        const postRef = db.collection("news").doc(postId);
-        const postDoc = await postRef.get();
-
-        if (!postDoc.exists) {
+        const resolved = await resolveReportedPost(postId, requestedCollection);
+        if (!resolved) {
             throw new HttpsError("not-found", "News post not found.");
         }
+        const { postRef, postDoc, collectionName } = resolved;
 
         const postData = postDoc.data() || {};
         const userId = request.auth?.uid || `guest_${(request.rawRequest.ip || "unknown").replace(/[^a-zA-Z0-9]/g, "_")}`;
@@ -103,10 +125,11 @@ export const reportNewsPost = onCall({ secrets: ["EMAIL_USER", "EMAIL_PASS"] }, 
                 })
                 .join("");
 
-            const teluguHeadline = updatedData.headline?.telugu || updatedData.headline || "N/A";
-            const teluguContent = updatedData.content?.telugu || updatedData.content || "N/A";
+            const postLang = updatedData.language || "te";
+            const teluguHeadline = getLocalizedField(updatedData.headline, postLang) || "N/A";
+            const teluguContent = getLocalizedField(updatedData.content, postLang) || "N/A";
             const reporterName = updatedData.reporter?.name || (typeof updatedData.reporter === "string" ? updatedData.reporter : "Unknown");
-            const location = updatedData.location || "Unknown";
+            const location = [updatedData.mandal, updatedData.district, updatedData.stateCode || updatedData.state].filter(Boolean).join(", ") || updatedData.location || "Unknown";
 
             // Send Admin Alert Email
             if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
@@ -132,7 +155,7 @@ export const reportNewsPost = onCall({ secrets: ["EMAIL_USER", "EMAIL_PASS"] }, 
                                 <p><strong>వార్తా వివరణ (Content):</strong><br/>${teluguContent}</p>
                                 <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 16px 0;" />
                                 <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-                                    <tr><td style="padding: 6px 0; color: #6b7280;"><b>Post ID:</b></td><td>${postId}</td></tr>
+                                    <tr><td style="padding: 6px 0; color: #6b7280;"><b>Post ID:</b></td><td>${collectionName}/${postId}</td></tr>
                                     <tr><td style="padding: 6px 0; color: #6b7280;"><b>రిపోర్టర్ / సోర్స్:</b></td><td>${reporterName}</td></tr>
                                     <tr><td style="padding: 6px 0; color: #6b7280;"><b>ప్రాంతం (Location):</b></td><td>${location}</td></tr>
                                     <tr><td style="padding: 6px 0; color: #6b7280;"><b>మొత్తం రిపోర్టులు:</b></td><td><span style="color: #dc2626; font-weight: bold;">${totalReports}</span></td></tr>

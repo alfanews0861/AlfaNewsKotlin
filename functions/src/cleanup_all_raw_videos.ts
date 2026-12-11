@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions/v2';
 import * as admin from 'firebase-admin';
+import { ALL_NEWS_COLLECTIONS } from './editions';
 
 /**
  * Maintenance function:
@@ -18,16 +19,19 @@ export const cleanupAllRawVideos = functions.https.onRequest({
     try {
         console.log("[BULK_CLEANUP] Starting cleanup of raw videos...");
         
-        // 1. Get all news with youtubeUrl or video media
-        const snapshot = await db.collection('news')
-            .where('mediaType', '==', 'VIDEO')
-            .get();
-
-        console.log(`[BULK_CLEANUP] Found ${snapshot.size} VIDEO documents in Firestore.`);
         let cleanedDocs = 0;
         let deletedStorageFiles = 0;
 
-        for (const doc of snapshot.docs) {
+        // 1. Get all news with youtubeUrl or video media across ALL edition collections
+        for (const colName of ALL_NEWS_COLLECTIONS) {
+            const snapshot = await db.collection(colName)
+                .where('mediaType', '==', 'VIDEO')
+                .limit(500)
+                .get();
+
+            console.log(`[BULK_CLEANUP] Found ${snapshot.size} VIDEO documents in ${colName}.`);
+
+            for (const doc of snapshot.docs) {
             const data = doc.data();
             const youtubeUrl = data.youtubeUrl || "";
             const mediaUrl = data.mediaUrl || "";
@@ -62,6 +66,7 @@ export const cleanupAllRawVideos = functions.https.onRequest({
                     });
                     cleanedDocs++;
                 }
+            }
             }
         }
 

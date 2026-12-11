@@ -118,6 +118,10 @@ const App: React.FC = () => {
 
   useEffect(() => {
     localStorage.setItem('app_language', language);
+    if (typeof document !== 'undefined') {
+      const code = String(language || 'te').toLowerCase();
+      document.documentElement.lang = code === 'english' ? 'en' : code === 'telugu' ? 'te' : code;
+    }
   }, [language]);
 
   useEffect(() => {

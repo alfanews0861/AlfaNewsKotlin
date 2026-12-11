@@ -22,6 +22,8 @@ import {
 } from '../data/editions';
 
 const WHATSAPP_REPORTERS_GROUP_URL = 'https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi';
+const SUPPORT_WHATSAPP_NUMBER = '9173811009';
+const SUPPORT_WHATSAPP_URL = 'https://wa.me/919173811009';
 
 const { collection, query, where, limit, getDocs, addDoc, onSnapshot, serverTimestamp } = _firestore as any;
 const { getFunctions, httpsCallable } = _functions as any;
@@ -107,6 +109,10 @@ interface FormStrings {
     okBtn: string;
     playStoreSubLabel: string;
     whatsappGroupBtn: string;
+    supportHelpText: string;
+    supportWhatsappBtn: string;
+    copyNumberBtn: string;
+    copiedNumberToast: string;
     closeDialogBtn: string;
 }
 
@@ -210,6 +216,10 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 okBtn: 'ठीक है (OK)',
                 playStoreSubLabel: 'GET IT ON',
                 whatsappGroupBtn: 'WhatsApp ग्रुप में जुड़ें',
+                supportHelpText: `यदि कोई तकनीकी समस्या हो तो ${SUPPORT_WHATSAPP_NUMBER} पर WhatsApp संदेश भेजें। कृपया इस नंबर को सेव कर लें।`,
+                supportWhatsappBtn: `WhatsApp सहायता (${SUPPORT_WHATSAPP_NUMBER})`,
+                copyNumberBtn: 'कॉपी करें',
+                copiedNumberToast: `${SUPPORT_WHATSAPP_NUMBER} कॉपी हो गया! कृपया नंबर सेव करें।`,
                 closeDialogBtn: 'ठीक है / बंद करें (Close)',
             };
         case 'pa':
@@ -286,6 +296,10 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 okBtn: 'ਠੀਕ ਹੈ (OK)',
                 playStoreSubLabel: 'GET IT ON',
                 whatsappGroupBtn: 'WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ',
+                supportHelpText: `ਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਆਵੇ ਤਾਂ ${SUPPORT_WHATSAPP_NUMBER} 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।`,
+                supportWhatsappBtn: `WhatsApp ਸਹਾਇਤਾ (${SUPPORT_WHATSAPP_NUMBER})`,
+                copyNumberBtn: 'ਕਾਪੀ ਕਰੋ',
+                copiedNumberToast: `${SUPPORT_WHATSAPP_NUMBER} ਕਾਪੀ ਹੋ ਗਿਆ! ਕਿਰਪਾ ਕਰਕੇ ਨੰਬਰ ਸੇਵ ਕਰੋ।`,
                 closeDialogBtn: 'ਠੀਕ ਹੈ / ਬੰਦ ਕਰੋ (Close)',
             };
         case 'gu':
@@ -362,6 +376,10 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 okBtn: 'બરાબર (OK)',
                 playStoreSubLabel: 'GET IT ON',
                 whatsappGroupBtn: 'WhatsApp ગ્રુપમાં જોડાઓ',
+                supportHelpText: `જો કોઈ તકનીકી સમસ્યા હોય તો ${SUPPORT_WHATSAPP_NUMBER} પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો.`,
+                supportWhatsappBtn: `WhatsApp સહાય (${SUPPORT_WHATSAPP_NUMBER})`,
+                copyNumberBtn: 'કોપી કરો',
+                copiedNumberToast: `${SUPPORT_WHATSAPP_NUMBER} કોપી થયો! કૃપા કરીને નંબર સેવ કરો.`,
                 closeDialogBtn: 'બરાબર / બંધ કરો (Close)',
             };
         case 'en':
@@ -438,6 +456,10 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 okBtn: 'OK',
                 playStoreSubLabel: 'GET IT ON',
                 whatsappGroupBtn: 'Join WhatsApp Group',
+                supportHelpText: `If you face any technical issues, send a WhatsApp message to ${SUPPORT_WHATSAPP_NUMBER}. Please save this number.`,
+                supportWhatsappBtn: `WhatsApp Support (${SUPPORT_WHATSAPP_NUMBER})`,
+                copyNumberBtn: 'Copy',
+                copiedNumberToast: `${SUPPORT_WHATSAPP_NUMBER} copied! Please save this number.`,
                 closeDialogBtn: 'OK / Close',
             };
         case 'te':
@@ -515,6 +537,10 @@ function getFormStrings(lang: LanguageCode): FormStrings {
                 okBtn: 'సరే (OK)',
                 playStoreSubLabel: 'GET IT ON',
                 whatsappGroupBtn: 'WhatsApp గ్రూప్‌లో చేరండి',
+                supportHelpText: `సాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే ${SUPPORT_WHATSAPP_NUMBER} నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి.`,
+                supportWhatsappBtn: `WhatsApp సహాయం (${SUPPORT_WHATSAPP_NUMBER})`,
+                copyNumberBtn: 'కాపీ',
+                copiedNumberToast: `${SUPPORT_WHATSAPP_NUMBER} కాపీ చేయబడింది! దయచేసి సేవ్ చేసుకోండి.`,
                 closeDialogBtn: 'సరే / మూసివేయి (Close)',
             };
     }
@@ -1263,6 +1289,33 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
                                     </svg>
                                     <span>{t.whatsappGroupBtn}</span>
                                 </a>
+
+                                {/* Technical Support WhatsApp Box (Does NOT close popup) */}
+                                <div className="w-full rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-left space-y-2">
+                                    <p className="text-xs font-bold text-emerald-950 leading-relaxed">
+                                        {t.supportHelpText}
+                                    </p>
+                                    <div className="flex items-center gap-2">
+                                        <a
+                                            href={SUPPORT_WHATSAPP_URL}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="flex-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition"
+                                        >
+                                            <span>💬 {t.supportWhatsappBtn}</span>
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                navigator.clipboard?.writeText(SUPPORT_WHATSAPP_NUMBER);
+                                                alert(t.copiedNumberToast);
+                                            }}
+                                            className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 px-3 rounded-lg text-xs cursor-pointer transition"
+                                        >
+                                            {t.copyNumberBtn}
+                                        </button>
+                                    </div>
+                                </div>
 
                                 {/* Close Button (Only this button closes the popup) */}
                                 <button

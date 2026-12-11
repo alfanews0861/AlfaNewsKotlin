@@ -18,13 +18,36 @@ export interface SeoProps {
   people?: string[];
   locations?: string[];
   organizations?: string[];
+  language?: string;
+}
+
+function resolveSeoLocale(lang?: string): { htmlLang: string; ogLocale: string; inLanguage: string } {
+  const code = String(lang || (typeof document !== 'undefined' ? document.documentElement.lang : '') || 'te')
+    .trim()
+    .toLowerCase();
+  switch (code) {
+    case 'hi':
+      return { htmlLang: 'hi', ogLocale: 'hi_IN', inLanguage: 'hi-IN' };
+    case 'pa':
+      return { htmlLang: 'pa', ogLocale: 'pa_IN', inLanguage: 'pa-IN' };
+    case 'gu':
+      return { htmlLang: 'gu', ogLocale: 'gu_IN', inLanguage: 'gu-IN' };
+    case 'en':
+      return { htmlLang: 'en', ogLocale: 'en_IN', inLanguage: 'en-IN' };
+    case 'te':
+    default:
+      return { htmlLang: 'te', ogLocale: 'te_IN', inLanguage: 'te-IN' };
+  }
 }
 
 export function updatePageSeo(props: SeoProps) {
   if (typeof document === 'undefined') return;
 
-  const siteName = 'ఆల్ఫా న్యూస్ తెలుగు | Alfa News Telugu';
-  const defaultDesc = 'ఆల్ఫా న్యూస్ తెలుగు - ఆంధ్రప్రదేశ్, తెలంగాణ మరియు సమగ్ర జిల్లా వార్తలు, బ్రేకింగ్ న్యూస్, ప్రత్యక్ష ప్రసారం, రాజకీయాలు, సినిమా మరియు తాజా సమాచారం.';
+  const { htmlLang, ogLocale, inLanguage } = resolveSeoLocale(props.language);
+  document.documentElement.lang = htmlLang;
+
+  const siteName = htmlLang === 'te' ? 'ఆల్ఫా న్యూస్ | Alfa News' : 'Alfa News';
+  const defaultDesc = 'Alfa News - ఆంధ్రప్రదేశ్, తెలంగాణ, ఉత్తరప్రదేశ్, పంజాబ్, ఉత్తరాఖండ్, గోవా, మణిపూర్, హిమాచల్ ప్రదేశ్, గుజరాత్ రాష్ట్రాల హైపర్ లోకల్ & జాతీయ వార్తలు.';
   const defaultImage = 'https://alfanews.app/app_icon.png';
   const defaultUrl = 'https://alfanews.app/';
 
@@ -81,7 +104,7 @@ export function updatePageSeo(props: SeoProps) {
   setMeta('og:image', finalImage, true);
   setMeta('og:url', finalUrl, true);
   setMeta('og:type', finalType, true);
-  setMeta('og:locale', 'te_IN', true);
+  setMeta('og:locale', ogLocale, true);
 
   // Twitter Card
   setMeta('twitter:card', 'summary_large_image');
@@ -135,7 +158,7 @@ export function updatePageSeo(props: SeoProps) {
       description: finalDesc,
       articleSection: props.category || 'వార్తలు',
       keywords: finalKeywords,
-      inLanguage: 'te-IN',
+      inLanguage,
     };
 
     // Google Knowledge Graph & Discovery Entity Enrichment

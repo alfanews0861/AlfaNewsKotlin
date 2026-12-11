@@ -140,10 +140,14 @@ class ReportersViewModel(application: Application) : AndroidViewModel(applicatio
         if (!mandal.isNullOrEmpty()) {
             finalList = finalList.filter { it.assignedMandal.equals(mandal, ignoreCase = true) }
         }
-        if (currentUser?.role == UserRole.REGIONAL_INCHARGE && currentUser.assignedDistricts.isNotEmpty()) {
+        if (currentUser?.role == UserRole.REGIONAL_INCHARGE) {
             if (district == null) {
                 finalList = finalList.filter { user ->
-                    currentUser.assignedDistricts.any { ad -> ad.equals(user.district, ignoreCase = true) }
+                    com.alfanews.telugu.utils.EditionRegistry.matchesAssignedScope(
+                        recordState = user.state,
+                        recordDistrict = user.district,
+                        manager = currentUser
+                    )
                 }
             }
         }

@@ -182,15 +182,21 @@ fun PostNewsPageView(
             UserRole.fromStringSafe(prefs.userRole) ?: user.role
         }
     }
+    val assignedStateRaw = user.assignedState?.trim()?.uppercase().orEmpty()
+    val assignedStateResolved = if (assignedStateRaw.isNotEmpty() && assignedStateRaw != "ALL") {
+        com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(assignedStateRaw)
+    } else null
     val isMultiStateStaff = effectiveRole == UserRole.ADMIN ||
         effectiveRole == UserRole.EDITOR ||
-        effectiveRole == UserRole.NEWS_DESK
+        effectiveRole == UserRole.NEWS_DESK ||
+        (effectiveRole == UserRole.REGIONAL_INCHARGE && assignedStateRaw == "ALL")
     val isStateLocked = !isMultiStateStaff
 
     var state by remember {
         mutableStateOf(
             postToEdit?.stateCode
                 ?: postToEdit?.state
+                ?: assignedStateResolved?.code
                 ?: com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(user.state, user.district)?.code
                 ?: prefs.getEffectiveStateCode().code
         )
@@ -299,7 +305,8 @@ fun PostNewsPageView(
         val baseDistricts = activeEdition.districts
         if (effectiveRole == UserRole.REGIONAL_INCHARGE) {
             val assigned = user.assignedDistricts
-            if (assigned.isNotEmpty()) baseDistricts.filter { assigned.contains(it) } else baseDistricts
+            val stateMatchedAssigned = if (assigned.isNotEmpty()) baseDistricts.filter { assigned.contains(it) } else emptyList()
+            if (stateMatchedAssigned.isNotEmpty()) stateMatchedAssigned else baseDistricts
         } else {
             baseDistricts
         }

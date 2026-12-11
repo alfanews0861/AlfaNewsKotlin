@@ -84,6 +84,7 @@ export interface User {
   assignedMandal?: string;
   mandal?: string;
   language?: Language | string;
+  assignedState?: string;
   assignedDistricts?: string[];
   pushEnabled?: boolean;
   notificationsEnabled?: boolean;

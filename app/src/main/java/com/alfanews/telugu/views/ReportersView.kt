@@ -31,6 +31,8 @@ import com.alfanews.telugu.models.Language
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.alfanews.telugu.utils.Constants
+import com.alfanews.telugu.utils.EditionRegistry
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.viewmodels.ReportersViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -51,13 +53,11 @@ fun ReportersView(
     val loading by viewModel.loading.collectAsStateWithLifecycle()
 
     var selectedState by remember { 
-        val initialDistrict = currentUser?.district
-        val state = if (initialDistrict != null) {
-            if (Constants.TS_DISTRICTS.contains(initialDistrict)) "TS"
-            else if (Constants.AP_DISTRICTS.contains(initialDistrict)) "AP"
-            else ""
-        } else ""
-        mutableStateOf(state) 
+        val resolved = EditionRegistry.resolveStateCode(
+            currentUser?.state,
+            currentUser?.district
+        )
+        mutableStateOf(resolved?.code ?: "") 
     }
     var selectedDistrict by remember { mutableStateOf(currentUser?.district ?: "") }
     var selectedMandal by remember { mutableStateOf("") }
@@ -66,13 +66,21 @@ fun ReportersView(
     var districtExpanded by remember { mutableStateOf(false) }
     var mandalExpanded by remember { mutableStateOf(false) }
 
-    val states = listOf(
-        stringResource(R.string.telangana) to "TS",
-        stringResource(R.string.andhra_pradesh) to "AP"
-    )
+    val states = remember {
+        EditionRegistry.ALL_EDITIONS_LIST.map { ed ->
+            "${ed.nameNative} (${ed.nameEn})" to ed.stateCode.code
+        }
+    }
 
-    val districts = if (selectedState == "TS") Constants.TS_DISTRICTS else if (selectedState == "AP") Constants.AP_DISTRICTS else emptyList()
-    val mandals = if (selectedDistrict.isNotEmpty()) Constants.MANDAL_DATA[selectedDistrict] ?: emptyList() else emptyList()
+    val districts = remember(selectedState) {
+        val st = StateCode.fromCode(selectedState)
+        if (st != null) EditionRegistry.EDITIONS[st]?.districts ?: emptyList() else emptyList()
+    }
+    val mandals = remember(selectedDistrict) {
+        if (selectedDistrict.isNotEmpty()) {
+            Constants.MANDAL_DATA[selectedDistrict] ?: EditionRegistry.getSubDistrictsForDistrict(selectedDistrict)
+        } else emptyList()
+    }
 
     // Fetch reporters when district or mandal changes (also triggers on initial load)
     LaunchedEffect(selectedDistrict, selectedMandal) {

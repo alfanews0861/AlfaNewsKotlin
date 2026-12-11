@@ -29,7 +29,9 @@ import {
 } from './types';
 import {
   ALL_NEWS_COLLECTIONS,
+  doesRecordMatchAssignedScope,
   getCollectionForEdition,
+  getInchargeCollections,
   getLocalizedText,
   resolveStateCode,
 } from '../../data/editions';
@@ -173,6 +175,7 @@ export function useReporterManagement(currentUser: User) {
 
       snap.docs.forEach((userDoc: any) => {
         const data = userDoc.data();
+        if (!doesRecordMatchAssignedScope(data, currentUser)) return;
         if (data.suspended === true || data.previouslyDowngraded === true) {
           flaggedFormer.push({ id: userDoc.id, ...data } as FormerReporter);
           return;
@@ -186,11 +189,12 @@ export function useReporterManagement(currentUser: User) {
       }
       setLoadingReporters(false);
 
-      // Non-blocking background enrichment for today's approved reporter news across all 5 edition collections (bounded)
+      // Non-blocking background enrichment for today's approved reporter news (scoped for Regional In-Charge)
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
+      const scopedCollections = getInchargeCollections(currentUser);
       Promise.allSettled(
-        ALL_NEWS_COLLECTIONS.map((colName) =>
+        scopedCollections.map((colName) =>
           getDocs(
             query(
               collection(db, colName),
@@ -265,10 +269,12 @@ export function useReporterManagement(currentUser: User) {
     setLoadingApps(true);
     try {
       const appsSnap = await getDocs(query(collection(db, 'reporter_applications'), limit(400)));
-      const list: ReporterApplication[] = appsSnap.docs.map((d: any) => ({
-        id: d.id,
-        ...d.data(),
-      }));
+      const list: ReporterApplication[] = appsSnap.docs
+        .map((d: any) => ({
+          id: d.id,
+          ...d.data(),
+        }))
+        .filter((appItem: ReporterApplication) => doesRecordMatchAssignedScope(appItem as any, currentUser));
       list.sort((a, b) => {
         const aTs = parseEpochMs(a.timestamp) ?? 0;
         const bTs = parseEpochMs(b.timestamp) ?? 0;
@@ -302,6 +308,9 @@ export function useReporterManagement(currentUser: User) {
             // Exclude anyone currently active and neither suspended nor previously downgraded
             const isActiveRole = REPORTER_QUERY_ROLES.includes(data.role);
             if (isActiveRole && data.suspended !== true && data.previouslyDowngraded !== true) {
+              return;
+            }
+            if (!doesRecordMatchAssignedScope(data, currentUser)) {
               return;
             }
             collected.push({ id: d.id, ...data } as FormerReporter);

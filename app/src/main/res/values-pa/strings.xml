@@ -5,7 +5,7 @@
     <string name="local_news">ਸਥਾਨਕ</string>
     <string name="create">ਪੋਸਟ ਕਰੋ</string>
     <string name="classifieds">ਕਲਾਸੀਫਾਈਡ</string>
-    <string name="profile">ਪ੍ਰੋਫਾਈਲ</string>
+    <string name="profile">ਪ੍ਰੋਫ਼ਾਈਲ</string>
     <string name="login">ਲਾਗਇਨ</string>
     <string name="logout">ਲਾਗਆਉਟ</string>
     <string name="loading">ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...</string>
@@ -24,7 +24,7 @@
     <string name="display_theme">ਡਿਸਪਲੇਅ ਥੀਮ</string>
     <string name="notifications">ਸੂਚਨਾਵਾਂ</string>
     <string name="push_notifications">ਪੁਸ਼ ਸੂਚਨਾਵਾਂ</string>
-    <string name="edit_profile">ਪ੍ਰੋਫਾਈਲ ਸੰਪਾਦਿਤ ਕਰੋ</string>
+    <string name="edit_profile">ਪ੍ਰੋਫ਼ਾਈਲ ਸੰਪਾਦਿਤ ਕਰੋ</string>
     <string name="id_card">ਪਛਾਣ ਪੱਤਰ</string>
     <string name="login_signup">ਲਾਗਇਨ / ਸਾਈਨ ਅੱਪ</string>
     <string name="guest">ਮਹਿਮਾਨ</string>
@@ -49,24 +49,69 @@
     <string name="current_cache_usage">ਮੌਜੂਦਾ ਸਟੋਰੇਜ ਵਰਤੋਂ: %1$s</string>
     <string name="clear_cache_now">ਕੈਸ਼ ਸਾਫ਼ ਕਰੋ</string>
     <string name="cache_cleared_success">ਕੈਸ਼ ਸਫਲਤਾਪੂਰਵਕ ਸਾਫ਼ ਹੋ ਗਿਆ!</string>
+    <string name="notification_setting_error">ਸੂਚਨਾ ਸੈਟਿੰਗਾਂ ਅੱਪਡੇਟ ਕਰਨ ਵਿੱਚ ਗਲਤੀ ਹੋਈ</string>
+    <string name="account_delete_error">ਖਾਤਾ ਮਿਟਾਉਣ ਵਿੱਚ ਸਮੱਸਿਆ: %1$s</string>
 
+    <!-- Main Screen Strings -->
+    <string name="update_required">ਬਿਹਤਰ ਅਨੁਭਵ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਨਵੇਂ ਵਰਜ਼ਨ \'ਤੇ ਅੱਪਡੇਟ ਕਰੋ</string>
+    <string name="update_downloaded">ਨਵਾਂ ਅੱਪਡੇਟ ਡਾਊਨਲੋਡ ਹੋ ਗਿਆ ਹੈ। ਹੁਣੇ ਇੰਸਟਾਲ ਕਰਨਾ ਹੈ?</string>
+    <string name="update_now">ਹੁਣੇ ਅੱਪਡੇਟ ਕਰੋ</string>
+    <string name="post_news">ਖ਼ਬਰ ਭੇਜੋ</string>
+    <string name="post_survey">ਸਰਵੇ ਪੋਸਟ ਕਰੋ</string>
+    <string name="settings_onboarding">ਇੱਥੇ ਤੁਸੀਂ ਆਪਣੀ ਪਸੰਦ ਅਨੁਸਾਰ ਸੈਟਿੰਗਾਂ ਬਦਲ ਸਕਦੇ ਹੋ</string>
+    <string name="rate_us_title">ਸਾਡੀ ਐਪ ਨੂੰ ਰੇਟ ਕਰੋ</string>
+    <string name="rate_us_text">ਜੇ ਤੁਹਾਨੂੰ ਸਾਡੀ ਐਪ ਪਸੰਦ ਆਈ, ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ Play Store \'ਤੇ ਰੇਟ ਕਰੋ। ਤੁਹਾਡੀ ਫੀਡਬੈਕ ਸਾਡੇ ਲਈ ਬਹੁਤ ਕੀਮਤੀ ਹੈ।</string>
+    <string name="rate_now">ਹੁਣੇ ਰੇਟ ਕਰੋ</string>
+    <string name="already_rated">ਪਹਿਲਾਂ ਹੀ ਰੇਟ ਕੀਤਾ ਹੋਇਆ ਹੈ</string>
+    <string name="later">ਬਾਅਦ ਵਿੱਚ</string>
+
+    <!-- Admin Panel Strings -->
+    <string name="admin_panel">ਪ੍ਰਬੰਧਨ ਪੈਨਲ</string>
+    <string name="admin_dashboard">ਐਡਮਿਨ ਡੈਸ਼ਬੋਰਡ</string>
+    <string name="manage_news">ਖ਼ਬਰਾਂ ਪ੍ਰਬੰਧਨ</string>
+    <string name="manage_reporters">ਰਿਪੋਰਟਰ ਪ੍ਰਬੰਧਨ</string>
+    <string name="messages">ਸੁਨੇਹੇ</string>
+    <string name="manage_users">ਵਰਤੋਂਕਾਰ ਪ੍ਰਬੰਧਨ</string>
+    <string name="ads_manager">ਇਸ਼ਤਿਹਾਰ ਮੈਨੇਜਰ</string>
+    <string name="push_notifications_title">ਪੁਸ਼ ਸੂਚਨਾਵਾਂ</string>
+    <string name="web_scraping">ਵੈੱਬ ਨਿਊਜ਼ ਡੈਸਕ</string>
+    <string name="gnews_dashboard">GNews ਡੈਸ਼ਬੋਰਡ</string>
+
+    <!-- Navigation Strings -->
     <string name="nav_home">ਹੋਮ</string>
     <string name="nav_local">ਸਥਾਨਕ</string>
     <string name="nav_post">ਪੋਸਟ</string>
     <string name="nav_classifieds">ਕਲਾਸੀਫਾਈਡ</string>
-    <string name="nav_profile">ਪ੍ਰੋਫਾਈਲ</string>
+    <string name="nav_profile">ਪ੍ਰੋਫ਼ਾਈਲ</string>
     <string name="nav_survey">ਸਰਵੇ</string>
-    <string name="post_news">ਖ਼ਬਰ ਭੇਜੋ</string>
-    <string name="post_survey">ਸਰਵੇ ਪੋਸਟ ਕਰੋ</string>
 
-    <!-- 100% Human Editorial Copy (Zero AI Mention) -->
+    <!-- News Feed Strings (100% Human Editorial Copy) -->
     <string name="news_preparing">ਸੰਪਾਦਕੀ ਡੈਸਕ ਤਾਜ਼ਾ ਖ਼ਬਰਾਂ ਤਿਆਰ ਕਰ ਰਹੀ ਹੈ...</string>
+    <string name="no_news_available">ਫ਼ਿਲਹਾਲ ਕੋਈ ਖ਼ਬਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
     <string name="no_internet">ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਨਹੀਂ ਹੈ</string>
-    <string name="check_internet">ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ।</string>
+    <string name="check_internet">ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
     <string name="news_source">ਸਰੋਤ : %1$s</string>
     <string name="share_news">ਖ਼ਬਰ ਸਾਂਝੀ ਕਰੋ</string>
     <string name="share_failed">ਸਾਂਝਾ ਕਰਨ ਵਿੱਚ ਗਲਤੀ</string>
     <string name="screenshot_failed">ਸਕ੍ਰੀਨਸ਼ਾਟ ਅਸਫਲ</string>
+
+    <!-- Policy - About Us -->
+    <string name="about_us_title">ਸਾਡੇ ਬਾਰੇ</string>
+    <string name="news_aggregator">ਖ਼ਬਰਾਂ ਸੰਗ੍ਰਹਿ ਪਲੇਟਫਾਰਮ</string>
+    <string name="about_us_description">ਅਲਫ਼ਾ ਨਿਊਜ਼ (Alfa News) ਇੱਕ ਹਾਈਪਰ-ਲੋਕਲ ਅਤੇ ਰਾਸ਼ਟਰੀ ਖ਼ਬਰਾਂ ਦਾ ਪਲੇਟਫਾਰਮ ਹੈ। ਅਸੀਂ ਵੱਖ-ਵੱਖ ਭਰੋਸੇਯੋਗ ਸਰੋਤਾਂ, ਵੈੱਬਸਾਈਟਾਂ ਅਤੇ ਖੇਤਰੀ ਰਿਪੋਰਟਰਾਂ ਤੋਂ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰਕੇ ਪਾਠਕਾਂ ਤੱਕ ਸੰਖੇਪ, ਸਟੀਕ ਅਤੇ ਸਰਲ ਭਾਸ਼ਾ ਵਿੱਚ ਪਹੁੰਚਾਉਂਦੇ ਹਾਂ।</string>
+    <string name="time_valuable">ਅਸੀਂ ਸਮਝਦੇ ਹਾਂ ਕਿ ਤੁਹਾਡਾ ਸਮਾਂ ਬਹੁਤ ਕੀਮਤੀ ਹੈ, ਇਸੇ ਕਰਕੇ ਅਸੀਂ ਖ਼ਬਰਾਂ ਨੂੰ ਲਗਭਗ 60 ਸ਼ਬਦਾਂ ਦੇ ਸਾਰਾਂਸ਼ ਵਿੱਚ ਪੇਸ਼ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="our_vision">ਸਾਡਾ ਦ੍ਰਿਸ਼ਟੀਕੋਣ</string>
+    <string name="our_vision_description">ਖ਼ਬਰਾਂ ਦੀ ਦੁਨੀਆ ਵਿੱਚ ਇੱਕ ਭਰੋਸੇਮੰਦ ਅਤੇ ਮਜ਼ਬੂਤ ਪਲੇਟਫਾਰਮ ਵਜੋਂ ਖੜ੍ਹੇ ਹੋਣਾ ਸਾਡਾ ਟੀਚਾ ਹੈ। ਅਸੀਂ ਸਿਰਫ਼ ਖ਼ਬਰਾਂ ਹੀ ਨਹੀਂ ਦਿੰਦੇ, ਸਗੋਂ ਉਨ੍ਹਾਂ ਪਿੱਛੇ ਦੇ ਤੱਥਾਂ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕਰਕੇ ਪਾਠਕਾਂ ਨੂੰ ਪੂਰੀ ਜਾਣਕਾਰੀ ਦਿੰਦੇ ਹਾਂ।</string>
+    <string name="our_values">ਸਾਡੀਆਂ ਕਦਰਾਂ-ਕੀਮਤਾਂ</string>
+    <string name="value_honesty">• ਇਮਾਨਦਾਰੀ: ਅਸੀਂ ਹਰ ਖ਼ਬਰ ਵਿੱਚ ਸੱਚਾਈ ਅਤੇ ਪਾਰਦਰਸ਼ਤਾ ਦੀ ਪਾਲਣਾ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="value_speed">• ਤੇਜ਼ੀ: ਘਟਨਾ ਵਾਪਰਦੇ ਹੀ ਸਭ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਸਾਹਮਣੇ ਲਿਆਉਂਦੇ ਹਾਂ।</string>
+    <string name="value_brevity">• ਸੰਖੇਪਤਾ: ਬੇਲੋੜੇ ਵਿਸਥਾਰ ਤੋਂ ਬਿਨਾਂ ਸਿਰਫ਼ ਸਟੀਕ ਖ਼ਬਰ ਸਾਰਾਂਸ਼ ਦਿੰਦੇ ਹਾਂ।</string>
+    <string name="value_public_interest">• ਜਨਹਿਤ: ਅਸੀਂ ਹਮੇਸ਼ਾ ਲੋਕਾਂ ਦੇ ਹੱਕ ਵਿੱਚ ਖੜ੍ਹੇ ਹੋ ਕੇ ਉਨ੍ਹਾਂ ਦੀ ਆਵਾਜ਼ ਬੁਲੰਦ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="dmca_policy">DMCA / ਸਮੱਗਰੀ ਹਟਾਉਣ ਦੀ ਨੀਤੀ</string>
+    <string name="dmca_description">ਅਸੀਂ ਦੂਜਿਆਂ ਦੇ ਕਾਪੀਰਾਈਟ ਅਤੇ ਬੌਧਿਕ ਸੰਪਤੀ ਅਧਿਕਾਰਾਂ ਦਾ ਸਤਿਕਾਰ ਕਰਦੇ ਹਾਂ। ਜੇ ਤੁਹਾਨੂੰ ਸਾਡੀ ਐਪ ਦੀ ਕਿਸੇ ਸਮੱਗਰੀ, ਤਸਵੀਰ ਜਾਂ ਵੀਡੀਓ \'ਤੇ ਇਤਰਾਜ਼ ਹੈ, ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ ਸਾਨੂੰ ਸੂਚਿਤ ਕਰੋ।</string>
+    <string name="dmca_email">ਈਮੇਲ: contact@alfanews.app</string>
+    <string name="dmca_response">ਤੁਹਾਡੀ ਬੇਨਤੀ ਮਿਲਣ ਤੋਂ 24 ਘੰਟਿਆਂ ਦੇ ਅੰਦਰ ਅਸੀਂ ਸੰਬੰਧਿਤ ਸਮੱਗਰੀ ਦੀ ਸਮੀਖਿਆ ਕਰਕੇ ਉਸ ਨੂੰ ਹਟਾ ਦੇਵਾਂਗੇ।</string>
+    <string name="thank_you">ਸਾਡੇ ਸਫ਼ਰ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਣ ਲਈ ਧੰਨਵਾਦ। ਤੁਹਾਡੇ ਸੁਝਾਅ ਅਤੇ ਫੀਡਬੈਕ ਸਾਡੇ ਲਈ ਬਹੁਤ ਕੀਮਤੀ ਹਨ।</string>
 
     <!-- Categories -->
     <string name="cat_local">ਸਥਾਨਕ</string>
@@ -81,4 +126,342 @@
     <string name="cat_education_jobs">ਸਿੱਖਿਆ/ਨੌਕਰੀਆਂ</string>
     <string name="cat_health">ਸਿਹਤ</string>
     <string name="cat_others">ਹੋਰ</string>
+
+    <!-- Policy - Privacy Policy -->
+    <string name="privacy_policy_title">ਗੋਪਨੀਯਤਾ ਨੀਤੀ</string>
+    <string name="privacy_intro">Alfa News (\"ਅਸੀਂ\", \"ਸਾਨੂੰ\", \"ਸਾਡਾ\") ਤੁਹਾਡੀ ਗੋਪਨੀਯਤਾ ਦਾ ਸਤਿਕਾਰ ਕਰਦਾ ਹੈ। ਇਹ ਨੀਤੀ ਦੱਸਦੀ ਹੈ ਕਿ ਅਸੀਂ ਆਪਣੀ ਵੈੱਬਸਾਈਟ/ਐਪਲੀਕੇਸ਼ਨ (\"ਸੇਵਾ\") ਰਾਹੀਂ ਤੁਹਾਡੇ ਤੋਂ ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰਦੇ ਹਾਂ, ਉਸ ਦੀ ਵਰਤੋਂ ਕਿਵੇਂ ਕਰਦੇ ਹਾਂ ਅਤੇ ਉਸ ਦੀ ਸੁਰੱਖਿਆ ਕਿਵੇਂ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="info_we_collect">ਅਸੀਂ ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰਦੇ ਹਾਂ</string>
+    <string name="pii_desc">• ਨਿੱਜੀ ਪਛਾਣ ਜਾਣਕਾਰੀ: ਜਦੋਂ ਤੁਸੀਂ ਸਾਡੀ ਸੇਵਾ \'ਤੇ ਰਜਿਸਟਰ ਕਰਦੇ ਹੋ, ਤਾਂ ਅਸੀਂ ਤੁਹਾਡਾ ਨਾਮ, ਈਮੇਲ ਪਤਾ ਅਤੇ ਪ੍ਰੋਫ਼ਾਈਲ ਫੋਟੋ ਇਕੱਠੀ ਕਰ ਸਕਦੇ ਹਾਂ।</string>
+    <string name="usage_data_desc">• ਵਰਤੋਂ ਡਾਟਾ: ਤੁਸੀਂ ਕਿਹੜੀਆਂ ਖ਼ਬਰਾਂ ਪੜ੍ਹਦੇ ਹੋ, ਕਿੰਨਾ ਸਮਾਂ ਬਿਤਾਉਂਦੇ ਹੋ ਅਤੇ ਕਿਹੜੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਵਰਤਦੇ ਹੋ, ਇਸ ਦੀ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕੀਤੀ ਜਾ ਸਕਦੀ ਹੈ।</string>
+    <string name="device_info_desc">• ਡਿਵਾਈਸ ਜਾਣਕਾਰੀ: ਅਸੀਂ ਤੁਹਾਡੇ ਡਿਵਾਈਸ ਦੀ ਕਿਸਮ, ਓਪਰੇਟਿੰਗ ਸਿਸਟਮ, ਵਿਲੱਖਣ ਆਈਡੈਂਟੀਫਾਇਰ ਅਤੇ ਨੈੱਟਵਰਕ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰ ਸਕਦੇ ਹਾਂ।</string>
+    <string name="how_we_use_info">ਅਸੀਂ ਜਾਣਕਾਰੀ ਦੀ ਵਰਤੋਂ ਕਿਵੇਂ ਕਰਦੇ ਹਾਂ</string>
+    <string name="use_provide_service">• ਸਾਡੀ ਸੇਵਾ ਪ੍ਰਦਾਨ ਕਰਨ ਅਤੇ ਚਲਾਉਣ ਲਈ।</string>
+    <string name="use_personalize">• ਤੁਹਾਡੇ ਅਨੁਭਵ ਨੂੰ ਤੁਹਾਡੀ ਪਸੰਦ ਅਨੁਸਾਰ ਬਣਾਉਣ ਲਈ।</string>
+    <string name="use_improve">• ਸਾਡੀ ਸੇਵਾ ਨੂੰ ਬਿਹਤਰ ਬਣਾਉਣ ਅਤੇ ਨਵੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਵਿਕਸਤ ਕਰਨ ਲਈ।</string>
+    <string name="use_communicate">• ਤੁਹਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰਨ ਅਤੇ ਮਹੱਤਵਪੂਰਨ ਅੱਪਡੇਟ ਜਾਂ ਸੂਚਨਾਵਾਂ ਭੇਜਣ ਲਈ।</string>
+    <string name="use_fraud_prevention">• ਧੋਖਾਧੜੀ ਰੋਕਣ ਅਤੇ ਸੇਵਾ ਦੀਆਂ ਸ਼ਰਤਾਂ ਲਾਗੂ ਕਰਨ ਲਈ।</string>
+    <string name="data_security">ਡਾਟਾ ਸੁਰੱਖਿਆ</string>
+    <string name="data_security_desc">ਅਸੀਂ ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਦੀ ਰੱਖਿਆ ਲਈ ਉਚਿਤ ਤਕਨੀਕੀ ਅਤੇ ਪ੍ਰਬੰਧਕੀ ਕਦਮ ਚੁੱਕਦੇ ਹਾਂ। ਹਾਲਾਂਕਿ, ਇੰਟਰਨੈੱਟ \'ਤੇ ਡਾਟਾ ਟ੍ਰਾਂਸਮਿਸ਼ਨ 100%% ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੁੰਦਾ।</string>
+
+    <!-- Policy - Ad Policy -->
+    <string name="ad_policy_title">ਇਸ਼ਤਿਹਾਰ ਨੀਤੀ</string>
+    <string name="ad_intro">ਆਪਣੇ ਪਾਠਕਾਂ ਨੂੰ Alfa News ਦੀਆਂ ਸੇਵਾਵਾਂ ਮੁਫ਼ਤ ਪ੍ਰਦਾਨ ਕਰਨ ਲਈ, ਅਸੀਂ ਆਪਣੀ ਐਪਲੀਕੇਸ਼ਨ ਅਤੇ ਵੈੱਬਸਾਈਟ \'ਤੇ ਇਸ਼ਤਿਹਾਰ ਦਿਖਾਉਂਦੇ ਹਾਂ।</string>
+    <string name="ad_purpose">ਇਸ਼ਤਿਹਾਰਾਂ ਦਾ ਉਦੇਸ਼</string>
+    <string name="ad_pay_journalists">• ਪੱਤਰਕਾਰਾਂ ਅਤੇ ਸੰਪਾਦਕੀ ਟੀਮ ਨੂੰ ਭੁਗਤਾਨ ਕਰਨ ਲਈ।</string>
+    <string name="ad_cover_costs">• ਸਰਵਰ, ਰੱਖ-ਰਖਾਅ ਅਤੇ ਤਕਨੀਕੀ ਖ਼ਰਚਿਆਂ ਨੂੰ ਪੂਰਾ ਕਰਨ ਲਈ।</string>
+    <string name="ad_improve_service">• ਸੇਵਾਵਾਂ ਨੂੰ ਲਗਾਤਾਰ ਸੁਧਾਰਨ ਅਤੇ ਨਵੀਆਂ ਸੁਵਿਧਾਵਾਂ ਜੋੜਨ ਲਈ।</string>
+    <string name="ad_partners">ਇਸ਼ਤਿਹਾਰ ਭਾਈਵਾਲ</string>
+    <string name="ad_partners_desc">ਅਸੀਂ Google AdMob ਵਰਗੇ ਤੀਜੀ-ਧਿਰ ਇਸ਼ਤਿਹਾਰ ਨੈੱਟਵਰਕਾਂ ਨਾਲ ਕੰਮ ਕਰਦੇ ਹਾਂ। ਇਹ ਭਾਈਵਾਲ ਢੁਕਵੇਂ ਇਸ਼ਤਿਹਾਰ ਦਿਖਾਉਣ ਲਈ ਕੁਕੀਜ਼ ਅਤੇ ਹੋਰ ਤਕਨੀਕਾਂ ਦੀ ਵਰਤੋਂ ਕਰਦੇ ਹਨ।</string>
+    <string name="ad_types">ਇਸ਼ਤਿਹਾਰਾਂ ਦੀਆਂ ਕਿਸਮਾਂ</string>
+    <string name="ad_types_desc">ਸਾਡੇ ਪਲੇਟਫਾਰਮ \'ਤੇ ਤੁਹਾਨੂੰ ਬੈਨਰ ਇਸ਼ਤਿਹਾਰ, ਫੁੱਲ-ਸਕ੍ਰੀਨ ਇਸ਼ਤਿਹਾਰ ਅਤੇ ਸਥਾਨਕ ਇਸ਼ਤਿਹਾਰ ਦਿਖਾਈ ਦੇ ਸਕਦੇ ਹਨ।</string>
+    <string name="user_choices">ਵਰਤੋਂਕਾਰ ਵਿਕਲਪ</string>
+    <string name="user_choices_desc">ਤੁਹਾਡੇ ਕੋਲ ਨਿੱਜੀ ਇਸ਼ਤਿਹਾਰਾਂ ਨੂੰ ਕੰਟਰੋਲ ਕਰਨ ਦੇ ਵਿਕਲਪ ਹਨ। ਤੁਸੀਂ ਆਪਣੇ ਮੋਬਾਈਲ ਡਿਵਾਈਸ ਦੀਆਂ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸ਼ਤਿਹਾਰ ਟ੍ਰੈਕਿੰਗ ਨੂੰ ਸੀਮਤ ਕਰ ਸਕਦੇ ਹੋ।</string>
+
+    <!-- Policy - Contact Us -->
+    <string name="contact_us_title">ਸੰਪਰਕ ਕਰੋ</string>
+    <string name="contact_intro">ਕੀ ਤੁਹਾਡੇ ਕੋਲ ਸਾਡੀ ਖ਼ਬਰ ਸੇਵਾ ਬਾਰੇ ਕੋਈ ਸਵਾਲ, ਸੁਝਾਅ ਜਾਂ ਫੀਡਬੈਕ ਹੈ? ਕਿਰਪਾ ਕਰਕੇ ਬੇਝਿਜਕ ਸਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।</string>
+    <string name="send_message">ਸਾਨੂੰ ਆਪਣਾ ਸੁਨੇਹਾ ਭੇਜੋ</string>
+    <string name="fill_details_error">ਕਿਰਪਾ ਕਰਕੇ ਸਾਰੇ ਵੇਰਵੇ ਭਰੋ।</string>
+    <string name="message_success">ਤੁਹਾਡਾ ਸੁਨੇਹਾ ਸਾਨੂੰ ਸਫਲਤਾਪੂਰਵਕ ਮਿਲ ਗਿਆ ਹੈ! ਸਾਡੇ ਪ੍ਰਤੀਨਿਧੀ ਜਲਦੀ ਹੀ ਤੁਹਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰਨਗੇ।</string>
+    <string name="message_send_error">ਸੁਨੇਹਾ ਭੇਜਣ ਵਿੱਚ ਗਲਤੀ: %1$s</string>
+    <string name="your_name">ਤੁਹਾਡਾ ਨਾਮ</string>
+    <string name="phone_number">ਫ਼ੋਨ ਨੰਬਰ</string>
+    <string name="message">ਸੁਨੇਹਾ</string>
+    <string name="sending">ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ...</string>
+    <string name="general_inquiries">ਆਮ ਪੁੱਛਗਿੱਛ ਲਈ:</string>
+    <string name="contact_by_email">ਤੁਸੀਂ ਸਾਨੂੰ ਈਮੇਲ ਰਾਹੀਂ ਸੰਪਰਕ ਕਰ ਸਕਦੇ ਹੋ। ਅਸੀਂ ਜਲਦੀ ਤੋਂ ਜਲਦੀ ਜਵਾਬ ਦੇਵਾਂਗੇ।</string>
+    <string name="our_office">ਸਾਡਾ ਦਫ਼ਤਰ:</string>
+
+    <!-- Policy - Content Policy -->
+    <string name="content_policy_title">ਸਮੱਗਰੀ ਨੀਤੀ</string>
+    <string name="content_policy_intro">ਅਸੀਂ Alfa News ਪਲੇਟਫਾਰਮ \'ਤੇ ਇੱਕ ਸੁਰੱਖਿਅਤ ਅਤੇ ਸਤਿਕਾਰਯੋਗ ਮਾਹੌਲ ਬਣਾਈ ਰੱਖਣ ਲਈ ਵਚਨਬੱਧ ਹਾਂ। ਸਾਡੀਆਂ ਸੇਵਾਵਾਂ ਵਰਤਣ ਵਾਲੇ ਹਰੇਕ ਵਿਅਕਤੀ ਨੂੰ ਇਸ ਸਮੱਗਰੀ ਨੀਤੀ ਦੀ ਪਾਲਣਾ ਕਰਨੀ ਪਵੇਗੀ।</string>
+    <string name="copyright_complaints">ਕਾਪੀਰਾਈਟ ਉਲੰਘਣਾ ਸ਼ਿਕਾਇਤਾਂ:</string>
+    <string name="copyright_objection">ਜੇ ਕਿਸੇ ਨੂੰ ਸਾਡੀ ਐਪ ਦੀ ਕਿਸੇ ਸਮੱਗਰੀ ਜਾਂ ਤਸਵੀਰ \'ਤੇ ਇਤਰਾਜ਼ ਹੈ, ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ ਸਾਨੂੰ ਈਮੇਲ ਕਰੋ। ਅਸੀਂ ਕਾਪੀਰਾਈਟ ਕਾਨੂੰਨਾਂ ਦਾ ਸਤਿਕਾਰ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="prohibited_content">ਪਾਬੰਦੀਸ਼ੁਦਾ ਸਮੱਗਰੀ</string>
+    <string name="hate_speech_desc">• ਨਫ਼ਰਤ ਭਰਿਆ ਭਾਸ਼ਣ: ਨਸਲ, ਧਰਮ, ਜਾਤ ਜਾਂ ਲਿੰਗ ਦੇ ਆਧਾਰ \'ਤੇ ਹਿੰਸਾ ਭੜਕਾਉਣ ਵਾਲੀ ਸਮੱਗਰੀ।</string>
+    <string name="harassment_desc">• ਪਰੇਸ਼ਾਨੀ ਅਤੇ ਧਮਕੀਆਂ: ਕਿਸੇ ਨੂੰ ਨਿਸ਼ਾਨਾ ਬਣਾਉਣਾ, ਤੰਗ ਕਰਨਾ ਜਾਂ ਧਮਕਾਉਣਾ।</string>
+    <string name="obscenity_desc">• ਅਸ਼ਲੀਲਤਾ ਅਤੇ ਜਿਨਸੀ ਸਮੱਗਰੀ: ਅਸ਼ਲੀਲ ਤਸਵੀਰਾਂ, ਵੀਡੀਓ ਜਾਂ ਇਤਰਾਜ਼ਯੋਗ ਜਿਨਸੀ ਸਮੱਗਰੀ।</string>
+    <string name="violence_desc">• ਹਿੰਸਕ ਸਮੱਗਰੀ: ਬੇਲੋੜੀ ਹਿੰਸਾ, ਖ਼ੂਨ-ਖ਼ਰਾਬਾ ਜਾਂ ਭਿਆਨਕ ਦ੍ਰਿਸ਼ ਦਿਖਾਉਣ ਵਾਲੀ ਸਮੱਗਰੀ।</string>
+
+    <!-- Policy - Data Collection Policy -->
+    <string name="data_collection_title">ਡਾਟਾ ਇਕੱਠਾ ਕਰਨ ਦੀ ਨੀਤੀ</string>
+    <string name="data_collection_intro">ਤੁਹਾਨੂੰ ਬਿਹਤਰ ਸੇਵਾਵਾਂ ਪ੍ਰਦਾਨ ਕਰਨ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿੱਚ ਸੁਧਾਰ ਕਰਨ ਲਈ ਅਸੀਂ ਕੁਝ ਖ਼ਾਸ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰਦੇ ਹਾਂ।</string>
+    <string name="info_types">ਅਸੀਂ ਕਿਸ ਕਿਸਮ ਦੀ ਜਾਣਕਾਰੀ ਇਕੱਠੀ ਕਰਦੇ ਹਾਂ</string>
+    <string name="info_provided">1. ਤੁਹਾਡੇ ਵੱਲੋਂ ਦਿੱਤੀ ਗਈ ਜਾਣਕਾਰੀ:</string>
+    <string name="account_info_desc">• ਖਾਤਾ ਜਾਣਕਾਰੀ: ਜਦੋਂ ਤੁਸੀਂ Google ਵਰਗੀ ਸੇਵਾ ਰਾਹੀਂ ਲਾਗਇਨ ਕਰਦੇ ਹੋ, ਤਾਂ ਸਾਨੂੰ ਤੁਹਾਡਾ ਨਾਮ, ਈਮੇਲ ਪਤਾ ਅਤੇ ਪ੍ਰੋਫ਼ਾਈਲ ਫੋਟੋ ਮਿਲਦੀ ਹੈ।</string>
+    <string name="user_content_desc">• ਵਰਤੋਂਕਾਰ ਸਮੱਗਰੀ: ਜਦੋਂ ਤੁਸੀਂ ਟਿੱਪਣੀ ਕਰਦੇ ਹੋ ਜਾਂ ਕੋਈ ਖ਼ਬਰ/ਪੋਸਟ ਭੇਜਦੇ ਹੋ, ਤਾਂ ਅਸੀਂ ਉਹ ਜਾਣਕਾਰੀ ਸੰਭਾਲਦੇ ਹਾਂ।</string>
+    <string name="info_automatic">2. ਸਾਡੇ ਵੱਲੋਂ ਆਪਣੇ-ਆਪ ਇਕੱਠੀ ਕੀਤੀ ਜਾਣਕਾਰੀ:</string>
+    <string name="usage_details_desc">• ਵਰਤੋਂ ਵੇਰਵੇ: ਤੁਸੀਂ ਕਿਹੜੀਆਂ ਖ਼ਬਰਾਂ ਪੜ੍ਹਦੇ ਹੋ, ਕਿਹੜੇ ਵੀਡੀਓ ਦੇਖਦੇ ਹੋ, ਲਾਈਕ, ਸ਼ੇਅਰ ਅਤੇ ਐਪ ਵਰਤੋਂ ਦੇ ਵੇਰਵੇ।</string>
+    <string name="technical_info_desc">• ਡਿਵਾਈਸ ਅਤੇ ਤਕਨੀਕੀ ਜਾਣਕਾਰੀ: IP ਪਤਾ, ਡਿਵਾਈਸ ਦੀ ਕਿਸਮ, ਓਪਰੇਟਿੰਗ ਸਿਸਟਮ, ਬ੍ਰਾਊਜ਼ਰ ਅਤੇ ਡਿਵਾਈਸ ਆਈਡੈਂਟੀਫਾਇਰ।</string>
+    <string name="location_info_desc">• ਲੋਕੇਸ਼ਨ ਜਾਣਕਾਰੀ: ਤੁਹਾਡੀ ਇਜਾਜ਼ਤ ਮਿਲਣ \'ਤੇ ਅਸੀਂ ਸਥਾਨਕ ਖ਼ਬਰਾਂ ਦਿਖਾਉਣ ਅਤੇ ਖ਼ਬਰ ਪੋਸਟ ਕਰਨ ਵੇਲੇ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਵਰਤ ਸਕਦੇ ਹਾਂ।</string>
+    <string name="why_collect_info">ਅਸੀਂ ਜਾਣਕਾਰੀ ਕਿਉਂ ਇਕੱਠੀ ਕਰਦੇ ਹਾਂ</string>
+    <string name="why_personalize">• ਤੁਹਾਨੂੰ ਤੁਹਾਡੀ ਪਸੰਦ ਅਨੁਸਾਰ ਢੁਕਵੀਆਂ ਖ਼ਬਰਾਂ ਦਿਖਾਉਣ ਲਈ।</string>
+    <string name="why_analyze">• ਸਾਡੀਆਂ ਸੇਵਾਵਾਂ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕਰਨ, ਚਲਾਉਣ ਅਤੇ ਸੁਧਾਰਨ ਲਈ।</string>
+    <string name="why_prevent_fraud">• ਧੋਖਾਧੜੀ ਰੋਕਣ ਅਤੇ ਸੇਵਾਵਾਂ ਦੀ ਸੁਰੱਖਿਆ ਯਕੀਨੀ ਬਣਾਉਣ ਲਈ।</string>
+
+    <!-- Policy - Disclaimer -->
+    <string name="disclaimer_title">ਬੇਦਾਅਵਾ</string>
+    <string name="aggregator_disclaimer">ਖ਼ਬਰਾਂ ਸੰਗ੍ਰਹਿ ਬੇਦਾਅਵਾ</string>
+    <string name="aggregator_disclaimer_desc">Alfa News ਇੱਕ ਖ਼ਬਰਾਂ ਸੰਗ੍ਰਹਿ ਪਲੇਟਫਾਰਮ ਹੈ। ਇੱਥੇ ਪ੍ਰਕਾਸ਼ਿਤ ਖ਼ਬਰਾਂ ਵੱਖ-ਵੱਖ ਸਰੋਤਾਂ ਅਤੇ ਰਿਪੋਰਟਰਾਂ ਤੋਂ ਇਕੱਠੀਆਂ ਤੇ ਸੰਪਾਦਿਤ ਕੀਤੀਆਂ ਜਾਂਦੀਆਂ ਹਨ। ਮੂਲ ਸਰੋਤਾਂ ਦੀਆਂ ਗਲਤੀਆਂ ਲਈ ਅਸੀਂ ਜ਼ਿੰਮੇਵਾਰ ਨਹੀਂ ਹਾਂ।</string>
+    <string name="general_info_disclaimer">Alfa News ਵੈੱਬਸਾਈਟ/ਐਪਲੀਕੇਸ਼ਨ \'ਤੇ ਦਿੱਤੀ ਗਈ ਜਾਣਕਾਰੀ ਸਿਰਫ਼ ਆਮ ਜਾਣਕਾਰੀ ਦੇ ਉਦੇਸ਼ ਲਈ ਹੈ। ਅਸੀਂ ਜਾਣਕਾਰੀ ਨੂੰ ਸਟੀਕ ਅਤੇ ਤਾਜ਼ਾ ਰੱਖਣ ਦੀ ਪੂਰੀ ਕੋਸ਼ਿਸ਼ ਕਰਦੇ ਹਾਂ, ਪਰ ਇਸ ਦੀ ਪੂਰਨਤਾ ਜਾਂ ਭਰੋਸੇਯੋਗਤਾ ਦੀ ਕੋਈ ਕਾਨੂੰਨੀ ਗਾਰੰਟੀ ਨਹੀਂ ਦਿੰਦੇ।</string>
+    <string name="takedown_policy">ਸਮੱਗਰੀ ਹਟਾਉਣ ਦੀ ਨੀਤੀ</string>
+    <string name="takedown_desc">ਜੇ ਕਿਸੇ ਨੂੰ ਸਾਡੀ ਐਪ ਦੀ ਕਿਸੇ ਸਮੱਗਰੀ ਜਾਂ ਤਸਵੀਰ \'ਤੇ ਇਤਰਾਜ਼ ਹੈ, ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ alfanews0861@gmail.com \'ਤੇ ਈਮੇਲ ਕਰੋ ਜਾਂ ਖ਼ਬਰ \'ਤੇ \'ਰਿਪੋਰਟ\' ਦਬਾਓ। ਅਸੀਂ ਤੁਰੰਤ ਸਮੀਖਿਆ ਕਰਕੇ ਕਾਰਵਾਈ ਕਰਾਂਗੇ।</string>
+    <string name="reliance_disclaimer">ਜਾਣਕਾਰੀ \'ਤੇ ਨਿਰਭਰਤਾ</string>
+    <string name="reliance_desc">ਇਸ ਪਲੇਟਫਾਰਮ \'ਤੇ ਦਿੱਤੀ ਕਿਸੇ ਵੀ ਜਾਣਕਾਰੀ \'ਤੇ ਤੁਹਾਡਾ ਭਰੋਸਾ ਪੂਰੀ ਤਰ੍ਹਾਂ ਤੁਹਾਡੇ ਆਪਣੇ ਜੋਖਮ \'ਤੇ ਹੈ। ਇਸ ਦੀ ਵਰਤੋਂ ਨਾਲ ਹੋਣ ਵਾਲੇ ਕਿਸੇ ਵੀ ਨੁਕਸਾਨ ਲਈ ਅਸੀਂ ਜ਼ਿੰਮੇਵਾਰ ਨਹੀਂ ਹੋਵਾਂਗੇ।</string>
+
+    <!-- News Reporting & Mini Disclaimer (100% Human Editorial Copy) -->
+    <string name="article_disclaimer_note">ਇਹ ਖ਼ਬਰ ਭਰੋਸੇਯੋਗ ਜਨਤਕ ਸਰੋਤਾਂ, ਨਾਗਰਿਕ ਪੱਤਰਕਾਰਾਂ ਅਤੇ ਸੰਪਾਦਕੀ ਡੈਸਕ ਦੇ ਸਾਰਾਂਸ਼ ਤੋਂ ਤਿਆਰ ਕੀਤੀ ਗਈ ਹੈ। ਜੇ ਕੋਈ ਇਤਰਾਜ਼ ਹੋਵੇ, ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ \'ਰਿਪੋਰਟ\' ਦਬਾਓ।</string>
+    <string name="report">ਰਿਪੋਰਟ ਕਰੋ</string>
+    <string name="report_news">ਇਸ ਖ਼ਬਰ ਦੀ ਰਿਪੋਰਟ ਕਰੋ</string>
+    <string name="report_reason_title">ਰਿਪੋਰਟ ਕਰਨ ਦਾ ਕਾਰਨ ਚੁਣੋ:</string>
+    <string name="report_reason_fake">ਝੂਠੀ ਜਾਂ ਗੁੰਮਰਾਹਕੁੰਨ ਜਾਣਕਾਰੀ</string>
+    <string name="report_reason_defamation">ਮਾਣਹਾਨੀ / ਨਿੱਜੀ ਹਮਲਾ</string>
+    <string name="report_reason_hate">ਨਫ਼ਰਤ ਭਰਿਆ ਭਾਸ਼ਣ / ਫਿਰਕੂ ਤਣਾਅ</string>
+    <string name="report_reason_inappropriate">ਅਣਉਚਿਤ / ਅਸ਼ਲੀਲ ਸਮੱਗਰੀ</string>
+    <string name="report_reason_other">ਹੋਰ ਸਮੱਸਿਆ</string>
+    <string name="report_submit">ਰਿਪੋਰਟ ਜਮ੍ਹਾਂ ਕਰੋ</string>
+    <string name="report_submitting">ਜਮ੍ਹਾਂ ਹੋ ਰਿਹਾ ਹੈ...</string>
+    <string name="report_success">ਧੰਨਵਾਦ! ਤੁਹਾਡੀ ਰਿਪੋਰਟ ਸਮੀਖਿਆ ਲਈ ਭੇਜ ਦਿੱਤੀ ਗਈ ਹੈ।</string>
+    <string name="report_error">ਰਿਪੋਰਟ ਜਮ੍ਹਾਂ ਕਰਨ ਵਿੱਚ ਅਸਫਲ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
+
+    <!-- Policy - Terms of Service -->
+    <string name="tos_title">ਸੇਵਾ ਦੀਆਂ ਸ਼ਰਤਾਂ</string>
+    <string name="tos_welcome">Alfa News (\"ਸੇਵਾ\") ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ। ਇਸ ਸੇਵਾ ਦੀ ਵਰਤੋਂ ਕਰਕੇ ਤੁਸੀਂ ਇਨ੍ਹਾਂ ਸੇਵਾ ਦੀਆਂ ਸ਼ਰਤਾਂ (\"ਸ਼ਰਤਾਂ\") ਨਾਲ ਸਹਿਮਤ ਹੁੰਦੇ ਹੋ।</string>
+    <string name="tos_use_service">1. ਸੇਵਾ ਦੀ ਵਰਤੋਂ</string>
+    <string name="tos_use_desc">ਤੁਸੀਂ ਸਾਡੀ ਸੇਵਾ ਦੀ ਵਰਤੋਂ ਸਿਰਫ਼ ਕਾਨੂੰਨੀ ਉਦੇਸ਼ਾਂ ਅਤੇ ਇਨ੍ਹਾਂ ਸ਼ਰਤਾਂ ਅਨੁਸਾਰ ਕਰਨ ਲਈ ਸਹਿਮਤ ਹੋ।</string>
+    <string name="tos_user_accounts">2. ਵਰਤੋਂਕਾਰ ਖਾਤੇ</string>
+    <string name="tos_accounts_desc">ਕੁਝ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਲਈ ਤੁਹਾਨੂੰ ਖਾਤਾ ਬਣਾਉਣਾ ਪੈ ਸਕਦਾ ਹੈ। ਆਪਣੇ ਖਾਤੇ ਦੀ ਗੋਪਨੀਯਤਾ ਅਤੇ ਇਸ ਦੇ ਅਧੀਨ ਹੋਣ ਵਾਲੀਆਂ ਸਾਰੀਆਂ ਗਤੀਵਿਧੀਆਂ ਲਈ ਤੁਸੀਂ ਖ਼ੁਦ ਜ਼ਿੰਮੇਵਾਰ ਹੋ।</string>
+    <string name="tos_ip_rights">3. ਬੌਧਿਕ ਸੰਪਤੀ ਅਧਿਕਾਰ</string>
+    <string name="tos_ip_desc">ਇਹ ਸੇਵਾ ਅਤੇ ਇਸ ਦੀ ਮੂਲ ਸਮੱਗਰੀ, ਸੁਵਿਧਾਵਾਂ ਅਤੇ ਕਾਰਜਕੁਸ਼ਲਤਾ Alfa News ਅਤੇ ਇਸ ਦੇ ਲਾਇਸੈਂਸਧਾਰਕਾਂ ਦੀ ਸੰਪਤੀ ਹਨ। ਲਿਖਤੀ ਇਜਾਜ਼ਤ ਤੋਂ ਬਿਨਾਂ ਤੁਸੀਂ ਇਨ੍ਹਾਂ ਦੀ ਨਕਲ ਜਾਂ ਵੰਡ ਨਹੀਂ ਕਰ ਸਕਦੇ।</string>
+    <string name="tos_user_content">4. ਵਰਤੋਂਕਾਰ ਸਮੱਗਰੀ</string>
+    <string name="tos_user_content_desc">ਜੇ ਤੁਸੀਂ ਸਾਡੇ ਪਲੇਟਫਾਰਮ \'ਤੇ ਕੋਈ ਟਿੱਪਣੀ ਜਾਂ ਸਮੱਗਰੀ ਪੋਸਟ ਕਰਦੇ ਹੋ, ਤਾਂ ਉਸ ਦੀ ਪੂਰੀ ਜ਼ਿੰਮੇਵਾਰੀ ਤੁਹਾਡੀ ਹੋਵੇਗੀ ਅਤੇ ਉਸ ਨੂੰ ਸਾਡੀ ਸਮੱਗਰੀ ਨੀਤੀ ਦੀ ਪਾਲਣਾ ਕਰਨੀ ਪਵੇਗੀ।</string>
+    <string name="tos_termination">5. ਸੇਵਾ ਸਮਾਪਤੀ</string>
+    <string name="tos_termination_desc">ਇਨ੍ਹਾਂ ਸ਼ਰਤਾਂ ਦੀ ਉਲੰਘਣਾ ਕਰਨ \'ਤੇ ਅਸੀਂ ਬਿਨਾਂ ਕਿਸੇ ਪੂਰਵ ਸੂਚਨਾ ਦੇ ਤੁਹਾਡਾ ਖਾਤਾ ਅਤੇ ਸੇਵਾ ਤੱਕ ਪਹੁੰਚ ਮੁਅੱਤਲ ਜਾਂ ਖ਼ਤਮ ਕਰ ਸਕਦੇ ਹਾਂ।</string>
+    <string name="tos_changes">6. ਸ਼ਰਤਾਂ ਵਿੱਚ ਬਦਲਾਅ</string>
+    <string name="tos_changes_desc">ਅਸੀਂ ਕਿਸੇ ਵੀ ਸਮੇਂ ਇਨ੍ਹਾਂ ਸ਼ਰਤਾਂ ਨੂੰ ਬਦਲਣ ਦਾ ਅਧਿਕਾਰ ਰਾਖਵਾਂ ਰੱਖਦੇ ਹਾਂ। ਬਦਲਾਅ ਤੋਂ ਬਾਅਦ ਵੀ ਸੇਵਾ ਦੀ ਵਰਤੋਂ ਜਾਰੀ ਰੱਖਣ ਦਾ ਅਰਥ ਹੈ ਕਿ ਤੁਸੀਂ ਨਵੀਆਂ ਸ਼ਰਤਾਂ ਨੂੰ ਮੰਨਦੇ ਹੋ।</string>
+
+    <!-- File Picker -->
+    <string name="select_media">ਮੀਡੀਆ ਚੁਣੋ</string>
+    <string name="camera">ਕੈਮਰਾ</string>
+    <string name="gallery">ਗੈਲਰੀ</string>
+    <string name="cancel">ਰੱਦ ਕਰੋ</string>
+
+    <!-- Classifieds -->
+    <string name="title_classifieds">ਕਲਾਸੀਫਾਈਡ</string>
+    <string name="my_ads">ਮੇਰੇ ਇਸ਼ਤਿਹਾਰ</string>
+    <string name="ad_details">ਵੇਰਵਾ</string>
+    <string name="post_ad">ਇਸ਼ਤਿਹਾਰ ਪੋਸਟ ਕਰੋ</string>
+    <string name="price_not_available">ਕੀਮਤ ਉਪਲਬਧ ਨਹੀਂ ਹੈ</string>
+    <string name="seller">ਵਿਕਰੇਤਾ</string>
+    <string name="call_now">ਹੁਣੇ ਕਾਲ ਕਰੋ</string>
+    <string name="chat_now">ਹੁਣੇ ਚੈਟ ਕਰੋ</string>
+    <string name="no_ads_found">ਕੋਈ ਇਸ਼ਤਿਹਾਰ ਨਹੀਂ ਮਿਲਿਆ।</string>
+    <string name="login_to_post_ad">ਇਸ਼ਤਿਹਾਰ ਪੋਸਟ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਲਾਗਇਨ ਕਰੋ।</string>
+    <string name="go_back">ਵਾਪਸ ਜਾਓ</string>
+    <string name="ad_deleted">ਇਸ਼ਤਿਹਾਰ ਮਿਟਾਇਆ ਗਿਆ</string>
+    <string name="loading_ads">ਇਸ਼ਤਿਹਾਰ ਲੋਡ ਹੋ ਰਹੇ ਹਨ...</string>
+    <string name="whatsapp_message">ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਨੂੰ ਤੁਹਾਡੇ \'%1$s\' ਇਸ਼ਤਿਹਾਰ ਬਾਰੇ ਹੋਰ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ।</string>
+
+    <!-- Classified Categories -->
+    <string name="cls_real_estate">ਰੀਅਲ ਅਸਟੇਟ</string>
+    <string name="cls_vehicles">ਵਾਹਨ</string>
+    <string name="cls_electronics">ਇਲੈਕਟ੍ਰਾਨਿਕਸ</string>
+    <string name="cls_jobs">ਨੌਕਰੀਆਂ</string>
+    <string name="cls_services">ਸੇਵਾਵਾਂ</string>
+    <string name="cls_furniture">ਫਰਨੀਚਰ</string>
+    <string name="cls_personal">ਨਿੱਜੀ</string>
+    <string name="cls_others">ਹੋਰ</string>
+
+    <!-- Post News -->
+    <string name="news_details">ਖ਼ਬਰ ਵੇਰਵਾ</string>
+    <string name="headline">ਸਿਰਲੇਖ</string>
+    <string name="news_content">ਖ਼ਬਰ ਸਮੱਗਰੀ</string>
+    <string name="region_category">ਖੇਤਰ ਅਤੇ ਸ਼੍ਰੇਣੀ</string>
+    <string name="state">ਰਾਜ</string>
+    <string name="district">ਜ਼ਿਲ੍ਹਾ</string>
+    <string name="mandal">ਤਹਿਸੀਲ / ਮੰਡਲ</string>
+    <string name="location_placeholder">ਸਥਾਨ (ਤਹਿਸੀਲ / ਪਿੰਡ)</string>
+    <string name="category">ਸ਼੍ਰੇਣੀ</string>
+    <string name="news_media">ਖ਼ਬਰ ਮੀਡੀਆ</string>
+    <string name="upload">ਅੱਪਲੋਡ ਕਰੋ</string>
+    <string name="youtube_link">YouTube ਲਿੰਕ (ਵਿਕਲਪਿਕ)</string>
+    <string name="publish_news">ਖ਼ਬਰ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ</string>
+    <string name="update_news">ਖ਼ਬਰ ਅੱਪਡੇਟ ਕਰੋ</string>
+    <string name="uploading_media">ਮੀਡੀਆ ਅੱਪਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...</string>
+    <string name="news_published_successfully">ਖ਼ਬਰ ਜਮ੍ਹਾਂ ਹੋ ਗਈ! ਸਬ-ਐਡੀਟਰ ਇਸ ਦੀ ਸਮੀਖਿਆ ਕਰ ਰਹੇ ਹਨ, ਪ੍ਰਕਾਸ਼ਿਤ ਹੁੰਦੇ ਹੀ ਤੁਹਾਨੂੰ ਸੂਚਨਾ ਮਿਲੇਗੀ।</string>
+    <string name="news_updated_successfully">ਖ਼ਬਰ ਅੱਪਡੇਟ ਹੋ ਗਈ! ਸੰਪਾਦਕੀ ਸਮੀਖਿਆ ਸ਼ੁਰੂ ਹੋ ਗਈ ਹੈ।</string>
+    <string name="error_publishing_news">ਖ਼ਬਰ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰਨ ਵਿੱਚ ਗਲਤੀ: %1$s</string>
+    <string name="camera_permission_required">ਕੈਮਰਾ ਇਜਾਜ਼ਤ ਲੋੜੀਂਦੀ ਹੈ</string>
+    <string name="telangana">ਤੇਲੰਗਾਨਾ</string>
+    <string name="andhra_pradesh">ਆਂਧਰਾ ਪ੍ਰਦੇਸ਼</string>
+    <string name="global_news_label">ਰਾਜ / ਰਾਸ਼ਟਰੀ ਖ਼ਬਰ</string>
+    <string name="global_news_desc">ਜੇ ਇਹ ਚਾਲੂ ਹੈ, ਤਾਂ ਇਹ ਖ਼ਬਰ ਰਾਜ ਭਰ ਦੇ ਹੋਮ ਫੀਡ ਵਿੱਚ ਸਾਰਿਆਂ ਨੂੰ ਦਿਖਾਈ ਦੇਵੇਗੀ।</string>
+
+    <!-- Reporting -->
+    <string name="citizen_journalism">ਨਾਗਰਿਕ ਪੱਤਰਕਾਰੀ</string>
+    <string name="join_reporter">ਰਿਪੋਰਟਰ ਵਜੋਂ ਜੁੜੋ</string>
+    <string name="reporter_registration">ਰਿਪੋਰਟਰ ਰਜਿਸਟ੍ਰੇਸ਼ਨ</string>
+    <string name="apply_now">ਹੁਣੇ ਅਰਜ਼ੀ ਦਿਓ</string>
+
+    <!-- Create Menu -->
+    <string name="what_to_post">ਤੁਸੀਂ ਕੀ ਪੋਸਟ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?</string>
+    <string name="share_story">ਆਪਣੀ ਖ਼ਬਰ ਸਭ ਨਾਲ ਸਾਂਝੀ ਕਰੋ।</string>
+    <string name="public_submission">ਜਨਤਕ ਖ਼ਬਰ</string>
+    <string name="reporter_staff_desk">ਰਿਪੋਰਟਰ / ਸਟਾਫ ਡੈਸਕ</string>
+    <string name="join_team">ਸਾਡੀ ਰਿਪੋਰਟਰ ਟੀਮ ਨਾਲ ਜੁੜੋ</string>
+    <string name="buy_sell_services">ਖਰੀਦੋ, ਵੇਚੋ ਜਾਂ ਸੇਵਾਵਾਂ</string>
+    <string name="go_back_home">ਹੋਮ \'ਤੇ ਵਾਪਸ ਜਾਓ</string>
+    <string name="post_new_classified">ਨਵਾਂ ਕਲਾਸੀਫਾਈਡ ਪੋਸਟ ਕਰੋ</string>
+    <string name="post_new_news">ਨਵੀਂ ਖ਼ਬਰ ਪੋਸਟ ਕਰੋ</string>
+
+    <!-- Join Reporter -->
+    <string name="reporter_benefits_title">ਰਿਪੋਰਟਰ ਵਜੋਂ ਕਿਉਂ ਜੁੜਨਾ ਹੈ?</string>
+    <string name="reporter_benefit_1">• ਸਥਾਨਕ ਖ਼ਬਰਾਂ ਤੁਰੰਤ ਸਾਂਝੀਆਂ ਕਰੋ</string>
+    <string name="reporter_benefit_2">• ਆਪਣੇ ਪਾਠਕ ਵਰਗ ਨੂੰ ਵਧਾਓ</string>
+    <string name="reporter_benefit_3">• ਅਧਿਕਾਰਤ ਰਿਪੋਰਟਰ ਪਛਾਣ ਪੱਤਰ</string>
+    <string name="reporter_benefit_4">• ਇਸ਼ਤਿਹਾਰਾਂ ਰਾਹੀਂ ਕਮਾਈ ਦਾ ਮੌਕਾ</string>
+    <string name="fill_reporter_details">ਅਰਜ਼ੀ ਦੇਣ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਆਪਣੇ ਵੇਰਵੇ ਭਰੋ</string>
+    <string name="application_submitted">ਅਰਜ਼ੀ ਸਫਲਤਾਪੂਰਵਕ ਜਮ੍ਹਾਂ ਹੋ ਗਈ!</string>
+    <string name="already_reporter">ਤੁਸੀਂ ਪਹਿਲਾਂ ਹੀ ਰਿਪੋਰਟਰ ਹੋ!</string>
+
+    <!-- Join Reporter Form -->
+    <string name="reporter_app_form">ਰਿਪੋਰਟਰ ਅਰਜ਼ੀ ਫਾਰਮ</string>
+    <string name="reporter_rules_title">ਰਿਪੋਰਟਰ ਦਿਸ਼ਾ-ਨਿਰਦੇਸ਼ ਅਤੇ ਨਿਯਮ</string>
+    <string name="reporter_rules_subtitle">ਅਰਜ਼ੀ ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਹੇਠ ਲਿਖੇ ਨਿਯਮਾਂ ਨੂੰ ਧਿਆਨ ਨਾਲ ਪੜ੍ਹੋ:</string>
+    <string name="reporter_rule_1_title">ਰੋਜ਼ਾਨਾ ਲਾਜ਼ਮੀ ਖ਼ਬਰਾਂ</string>
+    <string name="reporter_rule_1_desc">ਨਿਯਮਿਤ ਤੌਰ \'ਤੇ ਖ਼ਬਰਾਂ ਭੇਜਣਾ ਜ਼ਰੂਰੀ ਹੈ। ਤੁਹਾਡੇ ਖੇਤਰ ਤੋਂ ਹਰ ਰੋਜ਼ ਘੱਟੋ-ਘੱਟ ਇੱਕ ਖ਼ਬਰ ਪੋਸਟ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।</string>
+    <string name="reporter_rule_2_title">ਤੇਜ਼ ਅਤੇ ਸਟੀਕ ਰਿਪੋਰਟਿੰਗ</string>
+    <string name="reporter_rule_2_desc">ਖ਼ਬਰਾਂ ਜਿੰਨੀ ਜਲਦੀ ਹੋ ਸਕੇ ਸਹੀ ਅਤੇ ਪ੍ਰਮਾਣਿਤ ਤੱਥਾਂ ਨਾਲ ਭੇਜੀਆਂ ਜਾਣੀਆਂ ਚਾਹੀਦੀਆਂ ਹਨ।</string>
+    <string name="reporter_rule_3_title">ਗੁਣਵੱਤਾ ਅਤੇ ਪ੍ਰਬੰਧਨ ਅਧਿਕਾਰ</string>
+    <string name="reporter_rule_3_desc">ਜੇ ਤੁਸੀਂ ਸਮੇਂ ਸਿਰ ਅਤੇ ਗੁਣਵੱਤਾ ਵਾਲੀਆਂ ਖ਼ਬਰਾਂ ਦੇਣ ਵਿੱਚ ਅਸਫਲ ਰਹਿੰਦੇ ਹੋ, ਤਾਂ ਪ੍ਰਬੰਧਨ ਕਿਸੇ ਹੋਰ ਰਿਪੋਰਟਰ ਨੂੰ ਨਿਯੁਕਤ ਕਰਨ ਦਾ ਅਧਿਕਾਰ ਰਾਖਵਾਂ ਰੱਖਦਾ ਹੈ।</string>
+    <string name="reporter_rule_4_title">ਮਾਣ-ਸਨਮਾਨ / ਬਿਨਾਂ ਤਨਖ਼ਾਹ ਸੇਵਾ</string>
+    <string name="reporter_rule_4_desc">ਫ਼ਿਲਹਾਲ ਖ਼ਬਰਾਂ ਪੋਸਟ ਕਰਨ ਲਈ ਕੋਈ ਨਿਸ਼ਚਿਤ ਤਨਖ਼ਾਹ ਜਾਂ ਮਿਹਨਤਾਨਾ ਨਹੀਂ ਹੈ।</string>
+    <string name="reporter_rules_agree_checkbox">ਮੈਂ ਉਪਰੋਕਤ ਸਾਰੇ ਨਿਯਮਾਂ ਅਤੇ ਦਿਸ਼ਾ-ਨਿਰਦੇਸ਼ਾਂ ਨੂੰ ਪੜ੍ਹ ਲਿਆ ਹੈ ਅਤੇ ਸਹਿਮਤ ਹਾਂ।</string>
+    <string name="reporter_agree_and_continue">ਸਹਿਮਤ ਹਾਂ ਅਤੇ ਅੱਗੇ ਵਧੋ</string>
+    <string name="reporter_login_required_title">ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਲੋੜੀਂਦੀ ਹੈ</string>
+    <string name="reporter_login_required_desc">ਰਿਪੋਰਟਰ ਵਜੋਂ ਤੁਰੰਤ ਮਨਜ਼ੂਰੀ ਪ੍ਰਾਪਤ ਕਰਨ ਲਈ ਪਹਿਲਾਂ ਲਾਗਇਨ ਕਰਨਾ ਜ਼ਰੂਰੀ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਲਾਗਇਨ ਕਰੋ ਅਤੇ ਫਿਰ ਅਰਜ਼ੀ ਦਿਓ।</string>
+    <string name="reporter_login_button">ਲਾਗਇਨ / ਰਜਿਸਟਰ</string>
+    <string name="app_auto_approved_success">ਵਧਾਈਆਂ! ਤੁਹਾਨੂੰ %1$s ਦੇ ਰਿਪੋਰਟਰ ਵਜੋਂ ਸਫਲਤਾਪੂਰਵਕ ਨਿਯੁਕਤ ਕੀਤਾ ਗਿਆ ਹੈ।\n\n• ਹੁਣੇ ਆਪਣੀ ਪਹਿਲੀ ਖ਼ਬਰ ਪੋਸਟ ਕਰਕੇ ਸ਼ੁਰੂਆਤ ਕਰੋ।\n• ਕਿਸੇ ਵੀ ਤਕਨੀਕੀ ਮਦਦ ਲਈ \'ਸੁਨੇਹੇ\' ਵਿਕਲਪ ਰਾਹੀਂ ਸਾਨੂੰ ਸਿੱਧਾ ਸੁਨੇਹਾ ਭੇਜੋ।</string>
+    <string name="full_name">ਪੂਰਾ ਨਾਮ</string>
+    <string name="father_name">ਪਿਤਾ ਦਾ ਨਾਮ</string>
+    <string name="phone_number_label">ਫ਼ੋਨ ਨੰਬਰ</string>
+    <string name="region_details">ਖੇਤਰ ਦੇ ਵੇਰਵੇ</string>
+    <string name="select_district">ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ</string>
+    <string name="select_mandal">ਤਹਿਸੀਲ / ਖੇਤਰ ਚੁਣੋ</string>
+    <string name="no_mandals_available">ਕੋਈ ਤਹਿਸੀਲ / ਖੇਤਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ</string>
+    <string name="position">ਅਹੁਦਾ</string>
+    <string name="interested_category">ਦਿਲਚਸਪੀ ਦੀ ਸ਼੍ਰੇਣੀ (ਜਿਵੇਂ ਰਾਜਨੀਤੀ, ਅਪਰਾਧ)</string>
+    <string name="education_qualification">ਵਿਦਿਅਕ ਯੋਗਤਾ</string>
+    <string name="current_organization">ਮੌਜੂਦਾ ਸੰਸਥਾ</string>
+    <string name="additional_message">ਸਾਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ (ਵਿਕਲਪਿਕ)</string>
+    <string name="message_placeholder">ਇੱਥੇ ਆਪਣੇ ਬਾਰੇ ਜਾਂ ਹੋਰ ਵੇਰਵੇ ਲਿਖੋ...</string>
+    <string name="submit">ਜਮ੍ਹਾਂ ਕਰੋ</string>
+    <string name="congratulations">ਵਧਾਈਆਂ!</string>
+    <string name="ok">ਠੀਕ ਹੈ</string>
+    <string name="fill_all_details">ਕਿਰਪਾ ਕਰਕੇ ਸਾਰੇ ਵੇਰਵੇ ਭਰੋ</string>
+    <string name="app_success_logged_in">ਧੰਨਵਾਦ, ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਦੀ ਸਮੀਖਿਆ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ।</string>
+    <string name="app_reapplication_review_pending">ਧੰਨਵਾਦ। ਰਿਪੋਰਟਰ ਵਜੋਂ ਤੁਹਾਡਾ ਪਿਛਲਾ ਰਿਕਾਰਡ ਮੌਜੂਦ ਹੈ। ਨਿਯਮਾਂ ਅਨੁਸਾਰ, ਮਨਜ਼ੂਰੀ ਤੋਂ ਪਹਿਲਾਂ ਐਡਮਿਨ ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਦੀ ਸਮੀਖਿਆ ਕਰਨਗੇ।</string>
+    <string name="app_success_guest">ਧੰਨਵਾਦ, ਤੁਹਾਡੀ ਅਰਜ਼ੀ ਦੀ ਸਮੀਖਿਆ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ। ਇਸ ਦੌਰਾਨ, ਕਿਰਪਾ ਕਰਕੇ ਲਾਗਇਨ ਕਰੋ ਅਤੇ ਆਪਣੀ ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਕਰੋ।</string>
+    <string name="submission_failed">ਜਮ੍ਹਾਂ ਕਰਨ ਵਿੱਚ ਅਸਫਲ: %1$s</string>
+    <string name="district_staff_reporter">ਜ਼ਿਲ੍ਹਾ ਸਟਾਫ ਰਿਪੋਰਟਰ</string>
+    <string name="mandal_reporter">ਤਹਿਸੀਲ ਰਿਪੋਰਟਰ</string>
+
+    <!-- Login -->
+    <string name="welcome_back">ਮੁੜ ਸੁਆਗਤ ਹੈ</string>
+    <string name="login_desc">ਖ਼ਬਰਾਂ ਅਤੇ ਕਲਾਸੀਫਾਈਡ ਪੋਸਟ ਕਰਨ ਲਈ Alfa News ਵਿੱਚ ਲਾਗਇਨ ਕਰੋ।</string>
+    <string name="google_login">Google ਨਾਲ ਲਾਗਇਨ ਕਰੋ</string>
+    <string name="privacy_consent">ਲਾਗਇਨ ਕਰਕੇ, ਤੁਸੀਂ ਸਾਡੀ ਗੋਪਨੀਯਤਾ ਨੀਤੀ ਅਤੇ ਸੇਵਾ ਦੀਆਂ ਸ਼ਰਤਾਂ ਨਾਲ ਸਹਿਮਤ ਹੁੰਦੇ ਹੋ।</string>
+    <string name="login_error">ਲਾਗਇਨ ਅਸਫਲ: %1$s</string>
+    <string name="explore_news_world">ਖ਼ਬਰਾਂ ਦੀ ਦੁਨੀਆ ਵਿੱਚ ਕਦਮ ਰੱਖੋ</string>
+    <string name="or_separator">ਜਾਂ</string>
+    <string name="send_otp">OTP ਭੇਜੋ</string>
+    <string name="enter_otp">OTP ਦਰਜ ਕਰੋ</string>
+    <string name="invalid_otp">ਅਵੈਧ OTP</string>
+    <string name="otp_send_failed">OTP ਭੇਜਣ ਵਿੱਚ ਅਸਫਲ</string>
+    <string name="change_mobile_number">ਮੋਬਾਈਲ ਨੰਬਰ ਬਦਲੋ</string>
+    <string name="enter_valid_phone">ਵੈਧ 10-ਅੰਕਾਂ ਵਾਲਾ ਮੋਬਾਈਲ ਨੰਬਰ ਦਰਜ ਕਰੋ</string>
+    <string name="technical_error">ਤਕਨੀਕੀ ਗਲਤੀ ਆਈ</string>
+    <string name="google_login_failed">Google ਲਾਗਇਨ ਅਸਫਲ: %1$s</string>
+    <string name="google_id_token_missing">Google ID ਟੋਕਨ ਨਹੀਂ ਮਿਲਿਆ</string>
+
+    <!-- Admin & Dashboard -->
+    <string name="active_page">ਸਰਗਰਮ ਪੰਨਾ: %1$s</string>
+    <string name="profile_updated">ਪ੍ਰੋਫ਼ਾਈਲ ਸਫਲਤਾਪੂਰਵਕ ਅੱਪਡੇਟ ਹੋ ਗਈ!</string>
+    <string name="profile_update_failed">ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਕਰਨ ਵਿੱਚ ਅਸਫਲ: %1$s</string>
+    <string name="authorized_signature">ਅਧਿਕਾਰਤ ਦਸਤਖ਼ਤ</string>
+    <string name="verify_reporter">ਰਿਪੋਰਟਰ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ</string>
+    <string name="manage_ads">ਇਸ਼ਤਿਹਾਰ ਪ੍ਰਬੰਧਿਤ ਕਰੋ</string>
+    <string name="scraping_dashboard">ਨਿਊਜ਼ ਡੈਸਕ ਡੈਸ਼ਬੋਰਡ</string>
+    <string name="user_mgmt">ਵਰਤੋਂਕਾਰ ਪ੍ਰਬੰਧਨ</string>
+    <string name="admin_notify">ਐਡਮਿਨ ਸੂਚਨਾਵਾਂ</string>
+    <string name="gnews">GNews</string>
+    <string name="post_update">ਪੋਸਟ ਅੱਪਡੇਟ ਕਰੋ</string>
+    <string name="post_publish">ਪੋਸਟ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ</string>
+    <string name="verified_by_reporter">ਰਿਪੋਰਟਰ ਵੱਲੋਂ ਪ੍ਰਮਾਣਿਤ</string>
+    <string name="unverified">ਅਪ੍ਰਮਾਣਿਤ</string>
+    <string name="delete">ਮਿਟਾਓ</string>
+    <string name="edit">ਸੰਪਾਦਿਤ ਕਰੋ</string>
+    <string name="confirm">ਪੁਸ਼ਟੀ ਕਰੋ</string>
+
+    <!-- UI - Miscellaneous -->
+    <string name="detecting_location">ਤੁਹਾਡੇ ਖੇਤਰ ਦੀ ਪਛਾਣ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ...</string>
+    <string name="select_district_prompt">ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ</string>
+    <string name="no_news_in_district">ਇਸ ਜ਼ਿਲ੍ਹੇ ਵਿੱਚ ਫ਼ਿਲਹਾਲ ਕੋਈ ਖ਼ਬਰ ਨਹੀਂ ਹੈ</string>
+    <string name="go_to_home">ਹੋਮ ਪੇਜ \'ਤੇ ਜਾਓ</string>
+    <string name="news_not_available">ਖ਼ਬਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ</string>
+    <string name="splash_tagline_1">ਇੱਕ ਮਿੰਟ ਦੀ ਖ਼ਬਰ.. ਇੱਕ ਮਿੰਟ ਵਿੱਚ ਤੁਹਾਡੇ ਸਾਹਮਣੇ।</string>
+    <string name="splash_tagline_2">ਬਿਨਾਂ ਕਿਸੇ ਮਿਲਾਵਟ ਦੇ.. ਸਟੀਕ ਅਤੇ ਸਿੱਧੀ ਖ਼ਬਰ</string>
+    <string name="splash_tagline_3">ਸ਼ੋਰ ਨਹੀਂ.. ਸਿਰਫ਼ ਸੱਚੀ ਅਤੇ ਭਰੋਸੇਯੋਗ ਜਾਣਕਾਰੀ।</string>
+    <string name="splash_tagline_4">ਲੱਖਾਂ ਲੋਕਾਂ ਦੇ ਦਿਲਾਂ ਦੀ ਧੜਕਣ</string>
+    <string name="word_straight">ਸਟੀਕ</string>
+    <string name="word_no_hammer">ਸਰਲ</string>
+    <string name="word_concise">ਸੰਖੇਪ</string>
+    <string name="error_occurred">ਇੱਕ ਗਲਤੀ ਆਈ: %1$s</string>
+
+    <!-- UI/Other -->
+    <string name="back">ਪਿੱਛੇ</string>
+    <string name="close">ਬੰਦ ਕਰੋ</string>
+    <string name="menu">ਮੇਨੂ</string>
+    <string name="news">ਖ਼ਬਰਾਂ</string>
+    <string name="district_desc">ਜ਼ਿਲ੍ਹਾ (District)</string>
+    <string name="sponsored_content">ਸਪਾਂਸਰਡ ਸਮੱਗਰੀ</string>
+    <string name="weather_report_label">ਮੌਸਮ ਰਿਪੋਰਟ</string>
+    <string name="weather_temperature">ਤਾਪਮਾਨ</string>
+    <string name="weather_feels_like">ਮਹਿਸੂਸ ਹੁੰਦਾ ਹੈ</string>
+    <string name="weather_humidity">ਨਮੀ</string>
+    <string name="weather_wind">ਹਵਾ</string>
+    <string name="weather_upcoming">ਅਗਲੇ 3 ਦਿਨ</string>
+    <string name="weather_today">ਅੱਜ</string>
+    <string name="weather_tomorrow">ਕੱਲ੍ਹ</string>
+    <string name="loading_dots">ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...</string>
+
+    <!-- Edit Profile -->
+    <string name="display_name">ਦਿਖਾਉਣ ਵਾਲਾ ਨਾਮ</string>
+    <string name="phone_whatsapp">ਫ਼ੋਨ ਨੰਬਰ (WhatsApp)</string>
+    <string name="mobile_placeholder">10 ਅੰਕਾਂ ਦਾ ਮੋਬਾਈਲ ਨੰਬਰ</string>
+    <string name="address_full">ਪੂਰਾ ਪਤਾ (ID ਕਾਰਡ ਲਈ)</string>
+    <string name="address_placeholder">ਮਕਾਨ ਨੰ., ਗਲੀ, ਤਹਿਸੀਲ ਆਦਿ।</string>
+    <string name="profile_photo">ਪ੍ਰੋਫ਼ਾਈਲ ਫੋਟੋ</string>
+    <string name="choose_photo">ਫੋਟੋ ਚੁਣੋ</string>
+    <string name="auth_signature_admin">ਅਧਿਕਾਰਤ ਦਸਤਖ਼ਤ (ਸਿਰਫ਼ ਐਡਮਿਨ)</string>
+    <string name="auth_signature_desc">ਇਹ ਦਸਤਖ਼ਤ ਸਾਰੇ ਸਟਾਫ ID ਕਾਰਡਾਂ \'ਤੇ \"ਅਧਿਕਾਰਤ ਦਸਤਖ਼ਤ\" ਵਜੋਂ ਦਿਖਾਈ ਦੇਣਗੇ।</string>
+    <string name="choose_signature">ਦਸਤਖ਼ਤ ਚੁਣੋ</string>
+    <string name="skip">ਛੱਡੋ</string>
+    <string name="save">ਸੇਵ ਕਰੋ</string>
+
+    <!-- Login Screen -->
+    <string name="technical_error_with_message">ਤਕਨੀਕੀ ਗਲਤੀ ਆਈ: %1$s</string>
+    <string name="google_sign_in_failed">Google ਸਾਈਨ-ਇਨ ਅਸਫਲ। ਕੋਡ: %1$d</string>
+    <string name="invalid_otp_with_message">ਅਵੈਧ OTP: %1$s</string>
+    <string name="otp_send_failed_with_message">OTP ਭੇਜਣ ਵਿੱਚ ਅਸਫਲ: %1$s</string>
+    <string name="firestore_error">ਡਾਟਾਬੇਸ ਗਲਤੀ</string>
+    <string name="firebase_user_null">ਵਰਤੋਂਕਾਰ ਸੈਸ਼ਨ ਨਹੀਂ ਮਿਲਿਆ</string>
+    <string name="login_error_auto_verification_failed">ਲਾਗਇਨ ਅਸਫਲ: ਸਵੈ-ਤਸਦੀਕ ਅਸਫਲ ਰਹੀ</string>
+    <string name="user_default_name">ਵਰਤੋਂਕਾਰ</string>
+    <string name="google_login_status_code">ਸਥਿਤੀ ਕੋਡ: %1$s</string>
+    <string name="unknown_error">ਅਣਜਾਣ ਗਲਤੀ</string>
+    <string name="unknown_exception">ਅਣਜਾਣ ਅਪਵਾਦ</string>
+    <string name="firestore_profile_creation_failed">ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਉਣ ਵਿੱਚ ਅਸਫਲ ਰਿਹਾ</string>
+    <string name="copyright_text">© 2024 Alfa News. ਸਾਰੇ ਹੱਕ ਰਾਖਵੇਂ ਹਨ।</string>
+    <string name="google_logo_text">G</string>
 </resources>

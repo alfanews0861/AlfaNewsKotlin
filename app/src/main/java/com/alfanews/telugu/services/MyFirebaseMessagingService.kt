@@ -17,6 +17,7 @@ import com.alfanews.telugu.MainActivity
 import com.alfanews.telugu.R
 import com.alfanews.telugu.utils.NotificationHelper
 import com.alfanews.telugu.utils.PreferenceManager
+import com.alfanews.telugu.utils.StateCode
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -246,9 +247,16 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         serviceScope.launch {
             try {
-                // అందరు యూజర్ల కోసం
-                FirebaseMessaging.getInstance().subscribeToTopic("all_users").await()
-                FirebaseMessaging.getInstance().subscribeToTopic("breaking_news").await()
+                // AP/TS users only: legacy all_users / breaking_news topics (syncDistrictTopic/syncEditionTopic enforces edition topics)
+                val effectiveState = prefs.getEffectiveStateCode()
+                val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
+                if (isLegacyTelugu) {
+                    FirebaseMessaging.getInstance().subscribeToTopic("all_users").await()
+                    FirebaseMessaging.getInstance().subscribeToTopic("breaking_news").await()
+                } else {
+                    FirebaseMessaging.getInstance().unsubscribeFromTopic("all_users").await()
+                    FirebaseMessaging.getInstance().unsubscribeFromTopic("breaking_news").await()
+                }
 
                 // ✅ కేవలం యూజర్ ప్రస్తుత జిల్లాకు మాత్రమే సబ్‌స్క్రయిబ్ చేయడం (సురక్షిత సింక్ & క్లీనప్)
                 val effectiveDistrict = prefs.getEffectiveDistrict() ?: prefs.userDistrict
@@ -361,13 +369,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         fun updateCategorySubscriptions(prefs: PreferenceManager) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    val effectiveState = prefs.getEffectiveStateCode()
+                    val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
+                    val currentTopics = prefs.subscribedCategoryTopics
+
+                    // Category topics currently dispatch Telugu headlines from `news`; keep expansion states on edition topics only.
+                    if (!isLegacyTelugu) {
+                        currentTopics.forEach { oldTopic ->
+                            try { FirebaseMessaging.getInstance().unsubscribeFromTopic(oldTopic).await() } catch (_: Exception) {}
+                        }
+                        prefs.subscribedCategoryTopics = emptySet()
+                        return@launch
+                    }
+
                     // Single source of truth: Top 2 categories matching MainViewModel (prevents overwrite churn)
                     val topCategories = prefs.getTopCategories(2)
                     val newTopics = topCategories
                         .mapNotNull { CATEGORY_TOPIC_MAP[it] }
                         .toSet()
-
-                    val currentTopics = prefs.subscribedCategoryTopics
 
                     // Unsubscribe తీసేసిన topics
                     (currentTopics - newTopics).forEach { oldTopic ->

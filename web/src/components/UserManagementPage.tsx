@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useCallback, ChangeEvent } from 'react';
 import { User, UserRole } from '../types';
-import { ALL_STATE_CODES, EDITIONS, getCollectionForEdition, resolveStateCode } from '../data/editions';
+import { ALL_STATE_CODES, EDITIONS, getCollectionForEdition, resolveStateCode, doesRecordMatchAssignedScope, isRegionalInchargeRole } from '../data/editions';
 import { MANDAL_DATA } from '../data/mandalData';
 import { db } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
@@ -127,8 +127,9 @@ const UserManagementPage: React.FC<UserManagementPageProps> = ({ currentUser }) 
         
         if (currentUser.role === UserRole.STAFF_REPORTER || currentUser.role === UserRole.REGIONAL_INCHARGE) {
             baseList = users.filter(u => 
-                u.role === UserRole.SUBSCRIBER || 
-                (u.role === UserRole.REPORTER && u.promotedBy === currentUser.id)
+                (u.role === UserRole.SUBSCRIBER || 
+                (u.role === UserRole.REPORTER && (u.promotedBy === currentUser.id || isRegionalInchargeRole(currentUser.role)))) &&
+                doesRecordMatchAssignedScope(u, currentUser)
             );
         }
 
@@ -159,6 +160,25 @@ const UserManagementPage: React.FC<UserManagementPageProps> = ({ currentUser }) 
             alert('పేరు విజయవంతంగా అప్‌డేట్ చేయబడింది!');
         } catch (e: any) {
             alert('పేరు అప్‌డేట్ చేయడం విఫలమైంది: ' + e.message);
+        } finally {
+            setUpdatingUsers(prev => ({ ...prev, [userId]: false }));
+        }
+    };
+
+    const handleAssignedStateSave = async (userId: string, assignedState: string) => {
+        setUpdatingUsers(prev => ({ ...prev, [userId]: true }));
+        try {
+            const cleanState = assignedState.trim().toUpperCase();
+            const userDocRef = doc(db, 'users', userId);
+            await updateDoc(userDocRef, {
+                assignedState: cleanState || null,
+            });
+            setUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedState: cleanState || undefined } : u));
+            setFilteredUsers(prev => prev.map(u => u.id === userId ? { ...u, assignedState: cleanState || undefined } : u));
+            alert(cleanState ? `రాష్ట్ర ఇంచార్జ్ (${cleanState}) విజయవంతంగా కేటాయించబడింది!` : 'రాష్ట్ర ఇంచార్జ్ కేటాయింపు తొలగించబడింది.');
+        } catch (e: any) {
+            console.error(e);
+            alert("రాష్ట్రం కేటాయింపు విఫలమైంది: " + e.message);
         } finally {
             setUpdatingUsers(prev => ({ ...prev, [userId]: false }));
         }
@@ -482,6 +502,25 @@ const UserManagementPage: React.FC<UserManagementPageProps> = ({ currentUser }) 
                                                     <option value="ADMIN">Assign to Admin</option>
                                                     {editors.map(ed => (
                                                         <option key={ed.id} value={ed.id}>Manager: {ed.name}</option>
+                                                    ))}
+                                                </select>
+                                            )}
+
+                                            {/* State In-Charge Assignment (assignedState) */}
+                                            {(user.role === UserRole.REGIONAL_INCHARGE || (user.role as any) === 'EDITOR') && (
+                                                <select
+                                                    value={user.assignedState || ""}
+                                                    onChange={(e) => handleAssignedStateSave(user.id, e.target.value)}
+                                                    disabled={updatingUsers[user.id]}
+                                                    className="border border-orange-300 bg-orange-50 text-orange-900 rounded-md p-1.5 text-sm font-semibold"
+                                                    title="రాష్ట్ర ఇంచార్జ్ (State In-Charge)"
+                                                >
+                                                    <option value="">-- రాష్ట్ర ఇంచార్జ్ లేదు --</option>
+                                                    <option value="ALL">🌐 అన్ని రాష్ట్రాలు (All States)</option>
+                                                    {ALL_STATE_CODES.map(code => (
+                                                        <option key={code} value={code}>
+                                                            🗺️ {EDITIONS[code].nameNative} ({code})
+                                                        </option>
                                                     ))}
                                                 </select>
                                             )}

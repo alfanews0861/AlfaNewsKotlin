@@ -7,6 +7,7 @@ import { TS_DISTRICTS, AP_DISTRICTS } from '../../types';
 const { getFunctions, httpsCallable } = _functions as any;
 
 import { MANDAL_DATA } from '../../data/mandalData';
+import { ALL_EDITIONS_LIST, EDITIONS, getMandalsForDistrict, type StateCode } from '../../data/editions';
 
 const INQUIRY_TYPES = [
     'రిపోర్టర్ గా చేరండి (Join as Reporter)',
@@ -95,7 +96,9 @@ const ContactUsPage: React.FC = () => {
     }
   };
 
-  const mandalsToDisplay = MANDAL_DATA[selectedDistrict] || MANDAL_DATA['default'];
+  const activeDistricts = EDITIONS[selectedState as StateCode]?.districts || (selectedState === 'TS' ? TS_DISTRICTS : AP_DISTRICTS);
+  const resolvedMandals = getMandalsForDistrict(selectedDistrict);
+  const mandalsToDisplay = resolvedMandals.length > 0 ? resolvedMandals : (MANDAL_DATA[selectedDistrict] || MANDAL_DATA['default']);
 
   return (
     <div className="bg-white p-6 md:p-8 rounded-lg shadow-lg text-xl leading-relaxed text-gray-800">
@@ -177,8 +180,9 @@ const ContactUsPage: React.FC = () => {
                             onChange={e => { setSelectedState(e.target.value); setSelectedDistrict(''); setSelectedMandal(''); }}
                             disabled={isSubmitting}
                         >
-                            <option value="TS">తెలంగాణ</option>
-                            <option value="AP">ఆంధ్రప్రదేశ్</option>
+                            {ALL_EDITIONS_LIST.map(ed => (
+                                <option key={ed.code} value={ed.code}>{ed.nativeName} ({ed.nameEn})</option>
+                            ))}
                         </select>
                     </div>
                     <div>
@@ -191,7 +195,7 @@ const ContactUsPage: React.FC = () => {
                             disabled={isSubmitting}
                         >
                             <option value="">జిల్లాను ఎంచుకోండి</option>
-                            {(selectedState === 'TS' ? TS_DISTRICTS : AP_DISTRICTS).map(d => (
+                            {activeDistricts.map(d => (
                                 <option key={d} value={d}>{d}</option>
                             ))}
                         </select>

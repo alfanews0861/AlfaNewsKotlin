@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NewsPost, User, UserRole, Language } from '../../types';
 import { X, Clock, MapPin, Share2, Volume2, VolumeX, Type, Sparkles, MessageCircle, Heart, Check, Bookmark, ArrowLeft, Hash, Building2, User as UserIcon } from 'lucide-react';
-import { formatRelativeTimeTelugu, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTimeTelugu, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import { extractYoutubeVideoId } from '../NewsCard';
 import CommentSection from '../CommentSection';
 import { VerifiedBadge } from '../VerifiedBadge';
@@ -41,7 +41,8 @@ export const ArticleViewModal: React.FC<ArticleViewModalProps> = ({
   const finalArticleBody = fullStoryTelugu || shortContentTelugu || fullStoryEnglish || shortContentEnglish || '';
   const isUsingFullStory = Boolean(fullStoryTelugu || fullStoryEnglish);
 
-  const image = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+  const rawMedia = post.mediaUrl || post.mediaUrls?.[0] || '';
+  const image = getPortalImageUrl(rawMedia, 800, FALLBACK_NEWS_IMAGE);
   const youtubeId = extractYoutubeVideoId(post.youtubeUrl);
   const author = post.reporter?.name || 'ఆల్ఫా న్యూస్ డెస్క్';
   const category = post.category || post.categories?.[0] || 'వార్తలు';
@@ -267,7 +268,7 @@ export const ArticleViewModal: React.FC<ArticleViewModalProps> = ({
               </div>
             ) : post.mediaType === 'VIDEO' || post.mediaType === 'video' ? (
               <div className="aspect-[16/9] w-full flex items-center justify-center bg-black">
-                <video src={image} controls className="max-h-[500px] w-full object-contain" />
+                <video src={rawMedia} controls className="max-h-[500px] w-full object-contain" />
               </div>
             ) : (
               <div className="relative aspect-[16/9] w-full bg-slate-100">
@@ -440,7 +441,7 @@ export const ArticleViewModal: React.FC<ArticleViewModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 {relatedPosts.slice(0, 3).map((rPost) => {
                   const rHeadline = rPost.headline?.telugu || rPost.headline?.english || '';
-                  const rImg = rPost.mediaUrl || rPost.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+                  const rImg = getPortalImageUrl(rPost.mediaUrl || rPost.mediaUrls?.[0], 640, FALLBACK_NEWS_IMAGE);
                   return (
                     <div
                       key={rPost.id}

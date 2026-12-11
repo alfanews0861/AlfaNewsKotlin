@@ -5,6 +5,7 @@ import * as _firestore from 'firebase/firestore';
 import * as _storage from 'firebase/storage';
 import { X, Sparkles, Upload, PenTool, CheckCircle, ShieldAlert, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { FALLBACK_SPECIAL_IMAGE } from './portalUtils';
+import { ALL_EDITIONS_LIST, EDITIONS, getCollectionForEdition, getStoredStateCode, type StateCode } from '../../data/editions';
 
 const { collection, addDoc, doc, setDoc } = _firestore as any;
 const { ref, uploadBytesResumable, getDownloadURL } = _storage as any;
@@ -35,8 +36,9 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
   const [headline, setHeadline] = useState('');
   const [fullStory, setFullStory] = useState('');
   const [shortSummary, setShortSummary] = useState('');
+  const [selectedState, setSelectedState] = useState<StateCode>(() => getStoredStateCode());
   const [category, setCategory] = useState('స్పెషల్ స్టోరీస్');
-  const [location, setLocation] = useState('అమరావతి');
+  const [location, setLocation] = useState(() => EDITIONS[getStoredStateCode()]?.capitalCity || 'అమరావతి');
   const [authorName, setAuthorName] = useState(currentUser?.name || 'ఆల్ఫా స్పెషల్ డెస్క్');
   const [imageUrl, setImageUrl] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -98,26 +100,36 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
       // Prepare Firestore payload
       // "ee special story select chesukunte AI process kaakunda manamu edi raste ade vastundi , kevalam website lo maatrame prachurithamavvali , android app lo raadu"
       const now = Date.now();
+      const targetEd = EDITIONS[selectedState] || EDITIONS.AP;
+      const targetLang = targetEd.primaryLanguage;
+      const targetCollection = getCollectionForEdition(selectedState, targetLang);
+      const summaryText = shortSummary.trim() || fullStory.trim().slice(0, 160) + '...';
+
+      const buildLocalizedMap = (val: string) => {
+        const base: Record<string, string> = {
+          local: val,
+          telugu: targetLang === 'te' ? val : '',
+          english: targetLang === 'en' ? val : '',
+        };
+        if (targetLang !== 'te' && targetLang !== 'en') {
+          base[targetLang] = val;
+        }
+        return base;
+      };
+
       const newsDocData: any = {
-        headline: {
-          telugu: headline.trim(),
-          english: '',
-        },
-        content: {
-          telugu: shortSummary.trim() || fullStory.trim().slice(0, 160) + '...',
-          english: '',
-        },
-        fullStory: {
-          telugu: fullStory.trim(),
-          english: '',
-        },
+        headline: buildLocalizedMap(headline.trim()),
+        content: buildLocalizedMap(summaryText),
+        fullStory: buildLocalizedMap(fullStory.trim()),
         mediaUrl: finalMediaUrl,
         mediaUrls: [finalMediaUrl],
         mediaType: 'IMAGE',
         postFormat: '16:9',
-        location: location.trim() || 'అమరావతి',
+        location: location.trim() || targetEd.capitalCity || 'అమరావతి',
         district: 'State',
-        state: 'AP',
+        state: selectedState,
+        stateCode: selectedState,
+        language: targetLang,
         category: 'స్పెషల్ స్టోరీస్',
         categories: ['స్పెషల్ స్టోరీస్', category].filter(Boolean),
         reporter: {
@@ -126,7 +138,7 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
         },
         approved: true,
         status: 'published',
-        aiProcessed: true, // Prevents Cloud Functions from AI processing
+        aiProcessed: true, // Prevents Cloud Functions from editorial rewriting
         isSpecialStory: true,
         webOnly: webOnlyChecked, // Excluded from Android App!
         notificationWorthy: false, // Excluded from push notifications
@@ -137,8 +149,8 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
         tags: ['స్పెషల్ స్టోరీ', 'Alfa Special', 'Web Exclusive'],
       };
 
-      // Save directly to Firestore
-      const docRef = await addDoc(collection(db, 'news'), newsDocData);
+      // Save directly to edition's Firestore collection
+      const docRef = await addDoc(collection(db, targetCollection), newsDocData);
 
       const createdPost: NewsPost = {
         id: docRef.id,
@@ -173,7 +185,7 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
                 స్పెషల్ స్టోరీ ప్రచురించండి
               </h2>
               <p className="font-mallanna text-xs sm:text-sm text-yellow-100">
-                వెబ్‌సైట్ ప్రత్యేకం • AI ప్రాసెస్ లేకుండా మీరు రాసిన విధంగానే నేరుగా పబ్లిష్ అవుతుంది.
+                వెబ్‌సైట్ ప్రత్యేకం • ఎడిటోరియల్ మార్పు లేకుండా మీరు రాసిన విధంగానే నేరుగా పబ్లిష్ అవుతుంది.
               </p>
             </div>
           </div>
@@ -194,7 +206,7 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
             <div>
               <p className="font-bold text-sm">స్పెషల్ స్టోరీ నిబంధన:</p>
               <p className="mt-0.5">
-                ఈ ఫీచర్ ద్వారా పంపే కథనాలు ఎటువంటి AI పునఃసమీక్ష లేకుండా యథాతథంగా వెబ్‌సైట్ పాఠకులకు కనిపిస్తాయి. ఇవి మొబైల్ యాప్‌లో కనిపించవు.
+                ఈ ఫీచర్ ద్వారా పంపే కథనాలు ఎటువంటి సబ్-ఎడిటర్ పునఃసమీక్ష లేకుండా యథాతథంగా వెబ్‌సైట్ పాఠకులకు కనిపిస్తాయి. ఇవి మొబైల్ యాప్‌లో కనిపించవు.
               </p>
             </div>
           </div>
@@ -214,8 +226,28 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
             />
           </div>
 
-          {/* 2. CATEGORY & LOCATION & AUTHOR */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* 2. EDITION STATE, CATEGORY, LOCATION & AUTHOR */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-ramabhadra text-xs font-bold text-gray-700 mb-1">
+                రాష్ట్ర ఎడిషన్ (State Edition)
+              </label>
+              <select
+                value={selectedState}
+                onChange={(e) => {
+                  const next = e.target.value as StateCode;
+                  setSelectedState(next);
+                  setLocation(EDITIONS[next]?.capitalCity || '');
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-gray-300 focus:border-red-500 outline-none font-ramabhadra text-sm"
+              >
+                {ALL_EDITIONS_LIST.map((ed) => (
+                  <option key={ed.code} value={ed.code}>
+                    {ed.nativeName} ({ed.code})
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block font-ramabhadra text-xs font-bold text-gray-700 mb-1">
                 వర్గం (Category)
@@ -230,7 +262,8 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
                 ))}
               </select>
             </div>
-
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-ramabhadra text-xs font-bold text-gray-700 mb-1">
                 ప్రాంతం (Location)

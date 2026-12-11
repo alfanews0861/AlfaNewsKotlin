@@ -383,7 +383,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ posts, language = 'te', active
         <div className="divide-y divide-gray-100">
           {trendingPosts.map((post, idx) => {
             const hLine = getLocalizedText(post.headline, langCode);
-            const img = post.mediaUrl || post.mediaUrls?.[0];
+            const rawImg = post.mediaUrl || post.mediaUrls?.[0];
+            const img = rawImg ? getOptimizedImageUrl(rawImg, 200) : '';
             return (
               <div
                 key={post.id}

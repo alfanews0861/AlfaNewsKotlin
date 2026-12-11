@@ -145,7 +145,13 @@ fun UserManagementPageView(currentUser: User) {
                                 }?.documents?.mapNotNull { doc ->
                                     doc.toUserObject()
                                 } ?: emptyList()
-                            }.filter { u -> u.district != null && currentUser.assignedDistricts.contains(u.district) }
+                            }.filter { u ->
+                                com.alfanews.telugu.utils.EditionRegistry.matchesAssignedScope(
+                                    recordState = u.state,
+                                    recordDistrict = u.district,
+                                    manager = currentUser
+                                )
+                            }
                         }
                         else -> {
                             kotlinx.coroutines.withTimeoutOrNull(3000L) {
@@ -367,9 +373,26 @@ private fun AdminRoleManager(
             }
         }
 
+        if (user.role == UserRole.REGIONAL_INCHARGE || user.role == UserRole.EDITOR) {
+            StateInchargeSelector(
+                assignedState = user.assignedState,
+                isUpdating = isUpdating,
+                onSave = { newState ->
+                    onUpdate(mapOf("assignedState" to (newState ?: com.google.firebase.firestore.FieldValue.delete())))
+                }
+            )
+        }
+
         if (user.role == UserRole.REGIONAL_INCHARGE) {
+            val stateScopedDistricts = remember(user.assignedState) {
+                val stCode = user.assignedState?.takeIf { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }
+                    ?.let { com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(it) }
+                stCode?.let { com.alfanews.telugu.utils.EditionRegistry.EDITIONS[it]?.districts }
+                    ?: Constants.ALL_DISTRICTS
+            }
             MultiDistrictSelector(
                 selectedDistricts = user.assignedDistricts,
+                availableDistricts = stateScopedDistricts,
                 isUpdating = isUpdating,
                 onSave = { newList ->
                     onUpdate(mapOf("assignedDistricts" to newList))
@@ -501,10 +524,92 @@ private fun EditorRoleManager(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StateInchargeSelector(
+    assignedState: String?,
+    isUpdating: Boolean,
+    onSave: (String?) -> Unit
+) {
+    val cleanInitial = assignedState?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+    var selectedState by remember(assignedState) { mutableStateOf(cleanInitial) }
+    var expanded by remember { mutableStateOf(false) }
+
+    val labelForCode: (String?) -> String = { code ->
+        when (code) {
+            null -> "రాష్ట్రం కేటాయించబడలేదు (None)"
+            "ALL" -> "అన్ని రాష్ట్రాలు (ALL)"
+            else -> {
+                val sc = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(code)
+                val ed = sc?.let { com.alfanews.telugu.utils.EditionRegistry.EDITIONS[it] }
+                if (ed != null) "${ed.nameNative} (${ed.stateCode.code})" else code
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "కేటాయించిన రాష్ట్రం (Assigned State):",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { if (!isUpdating) expanded = it }
+        ) {
+            OutlinedTextField(
+                value = labelForCode(selectedState),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("రాష్ట్ర ఇంచార్జ్ (State Edition)") },
+                modifier = Modifier.fillMaxWidth().menuAnchor(),
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                enabled = !isUpdating
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(labelForCode(null)) },
+                    onClick = {
+                        selectedState = null
+                        expanded = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(labelForCode("ALL")) },
+                    onClick = {
+                        selectedState = "ALL"
+                        expanded = false
+                    }
+                )
+                com.alfanews.telugu.utils.EditionRegistry.ALL_EDITIONS_LIST.forEach { ed ->
+                    DropdownMenuItem(
+                        text = { Text("${ed.nameNative} (${ed.stateCode.code})") },
+                        onClick = {
+                            selectedState = ed.stateCode.code
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+        Button(
+            onClick = { onSave(selectedState) },
+            enabled = !isUpdating && selectedState != cleanInitial,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("రాష్ట్ర కేటాయింపు సేవ్ చేయి (Save State)")
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun MultiDistrictSelector(
     selectedDistricts: List<String>,
+    availableDistricts: List<String> = Constants.ALL_DISTRICTS,
     isUpdating: Boolean,
     onSave: (List<String>) -> Unit
 ) {
@@ -512,8 +617,8 @@ private fun MultiDistrictSelector(
     var dropdownExpanded by remember { mutableStateOf(false) }
     var filterText by remember { mutableStateOf("") }
     
-    val allDistricts = Constants.ALL_DISTRICTS
-    val filteredDistricts = remember(filterText) {
+    val allDistricts = availableDistricts
+    val filteredDistricts = remember(filterText, allDistricts) {
         if (filterText.isBlank()) allDistricts
         else allDistricts.filter { it.contains(filterText.trim(), ignoreCase = true) }
     }

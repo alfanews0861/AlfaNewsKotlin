@@ -10,6 +10,7 @@ import {
     StateCode,
     resolveExpansionDistrict,
     resolveStateCode,
+    getCollectionForEdition,
     getEditionTopic,
     getLocalizedField
 } from './editions';
@@ -181,7 +182,7 @@ function getTitleForHour(hour: number, headline: string, curiosityTitle?: string
 // ==========================================
 // WAY2NEWS STYLE TITLE FORMATTING (Red Highlight + Ramabhadra Font, No Bold)
 // ==========================================
-function formatWay2NewsStyleTitle(rawTitle: string): { plainTitle: string; htmlTitle: string } {
+export function formatWay2NewsStyleTitle(rawTitle: string): { plainTitle: string; htmlTitle: string } {
     const trimmed = rawTitle.trim();
     let hook = "";
     let rest = "";
@@ -287,31 +288,18 @@ export function buildNewsMessage(
     const webLink = `https://alfanews.app/news/${news.id}`;
     const ttlSeconds = Math.max(60, Math.floor(ttlMs / 1000));
 
-    // 🌟 HYBRID FCM ARCHITECTURE (100% Delivery on Xiaomi/Vivo/Oppo/Realme + Rich BigPicture):
-    // - Background / Killed / Doze: Android Google Play Services displays `notification` + `android.notification`
-    //   reliably with rich BigPicture image and stable tag, even when OEM battery savers block background wakes.
-    // - Foreground: MyFirebaseMessagingService.onMessageReceived() renders Way2News Ramabhadra HTML styling
-    //   and Read/Share actions using the rich `data` payload.
+    // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News / Inshorts Architecture) + WebPush:
+    // - Android (Foreground, Background & Killed): Omitting top-level `notification` and `android.notification`
+    //   guarantees Google Play Services delivers the high-priority payload directly to
+    //   MyFirebaseMessagingService.onMessageReceived(), rendering Way2News Ramabhadra HTML styling
+    //   (#E53935 red hook), BigPicture hero image (via wsrv.nl edge cache), Read/Share action buttons,
+    //   and running the client-side District Gatekeeper.
     // - Web: `webpush` delivers native browser notification with `/app_icon.png`, BigPicture image, and direct link.
     return {
-        notification: {
-            title: plainTitle,
-            body,
-            ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
-        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: ttlMs,
             directBootOk: true,
-            notification: {
-                channelId,
-                tag: slotTag,
-                title: plainTitle,
-                body,
-                priority: isSilent ? 'low' : 'high',
-                defaultSound: !isSilent,
-                ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
-            }
         },
         webpush: {
             headers: {
@@ -1059,59 +1047,61 @@ export const sendPersonalizedNotification = onSchedule({
 
     for (const stateCode of expansionStates) {
         const edition = EDITIONS[stateCode];
-        const primaryLang = edition.primaryLanguage;
-        const pool = editionDocsByCollection.get(edition.firestoreCollection) || [];
-        if (pool.length === 0) continue;
+        for (const targetLang of edition.supportedLanguages) {
+            const targetCollection = getCollectionForEdition(stateCode, targetLang);
+            const pool = editionDocsByCollection.get(targetCollection) || [];
+            if (pool.length === 0) continue;
 
-        const topicName = getEditionTopic(stateCode, primaryLang);
-        const dedupKey = topicName;
+            const topicName = getEditionTopic(stateCode, targetLang);
+            const dedupKey = topicName;
 
-        // Strictly prioritize posts tagged for this stateCode, fallback to general/national posts in same language
-        const stateSpecific = pool.filter((n: any) => {
-            const st = resolveStateCode(n.stateCode || n.state, n.district);
-            return st === stateCode;
-        });
-        const universalSameLang = pool.filter((n: any) => {
-            const st = resolveStateCode(n.stateCode || n.state, n.district);
-            return !st;
-        });
-        const candidates = stateSpecific.length > 0 ? stateSpecific : universalSameLang;
+            // Strictly prioritize posts tagged for this stateCode, fallback to general/national posts in same language
+            const stateSpecific = pool.filter((n: any) => {
+                const st = resolveStateCode(n.stateCode || n.state, n.district);
+                return st === stateCode;
+            });
+            const universalSameLang = pool.filter((n: any) => {
+                const st = resolveStateCode(n.stateCode || n.state, n.district);
+                return !st;
+            });
+            const candidates = stateSpecific.length > 0 ? stateSpecific : universalSameLang;
 
-        const chosen = candidates.find((n: any) => lastSentMap[dedupKey] !== n.id && isFreshFingerprint(n))
-            || candidates.find((n: any) => lastSentMap[dedupKey] !== n.id);
-        if (!chosen) continue;
+            const chosen = candidates.find((n: any) => lastSentMap[dedupKey] !== n.id && isFreshFingerprint(n))
+                || candidates.find((n: any) => lastSentMap[dedupKey] !== n.id);
+            if (!chosen) continue;
 
-        const localizedHeadline = chosen.notificationTitle || getLocalizedField(chosen.headline, primaryLang);
-        if (!localizedHeadline) continue;
+            const localizedHeadline = chosen.notificationTitle || getLocalizedField(chosen.headline, targetLang);
+            if (!localizedHeadline) continue;
 
-        const shortHeadline = localizedHeadline.length > 72 ? localizedHeadline.substring(0, 72).trim() + '...' : localizedHeadline;
-        const prefix = EXPANSION_SLOT_PREFIX[primaryLang]?.[istHour] || '📰';
-        const rawImg = String(chosen.thumbnailUrl || chosen.mediaUrl || '').trim();
-        const edgeProxiedImg = rawImg && rawImg.includes('firebasestorage.googleapis.com')
-            ? `https://wsrv.nl/?url=${encodeURIComponent(rawImg)}&w=640&output=webp&q=75`
-            : rawImg;
+            const shortHeadline = localizedHeadline.length > 72 ? localizedHeadline.substring(0, 72).trim() + '...' : localizedHeadline;
+            const prefix = EXPANSION_SLOT_PREFIX[targetLang]?.[istHour] || '📰';
+            const rawImg = String(chosen.thumbnailUrl || chosen.mediaUrl || '').trim();
+            const edgeProxiedImg = rawImg && rawImg.includes('firebasestorage.googleapis.com')
+                ? `https://wsrv.nl/?url=${encodeURIComponent(rawImg)}&w=640&output=webp&q=75`
+                : rawImg;
 
-        try {
-            const message = buildNewsMessage(
-                { ...chosen, stateCode, language: primaryLang },
-                `${prefix}: ${shortHeadline}`,
-                istHour === 13 ? 'local_news_v2' : 'general_news_v2',
-                edgeProxiedImg,
-                getScheduledTTL(istHour),
-                { topic: topicName },
-                { slotTag: `alfa_${stateCode.toLowerCase()}_slot_${istHour}` }
-            );
-            await admin.messaging().send(message);
-            updatedMap[dedupKey] = chosen.id;
-            recordFingerprint(chosen);
-            sentTopicsCount++;
-            if (!lastSentHeadline) {
-                lastSentHeadline = `[${stateCode}] ${shortHeadline}`;
-                lastSentNewsId = chosen.id;
+            try {
+                const message = buildNewsMessage(
+                    { ...chosen, stateCode, language: targetLang },
+                    `${prefix}: ${shortHeadline}`,
+                    istHour === 13 ? 'local_news_v2' : 'general_news_v2',
+                    edgeProxiedImg,
+                    getScheduledTTL(istHour),
+                    { topic: topicName },
+                    { slotTag: `alfa_${stateCode.toLowerCase()}_${targetLang}_slot_${istHour}` }
+                );
+                await admin.messaging().send(message);
+                updatedMap[dedupKey] = chosen.id;
+                recordFingerprint(chosen);
+                sentTopicsCount++;
+                if (!lastSentHeadline) {
+                    lastSentHeadline = `[${stateCode}/${targetLang}] ${shortHeadline}`;
+                    lastSentNewsId = chosen.id;
+                }
+                logger.log(`[NOTIF_EDITION] Sent ${topicName}: newsId=${chosen.id}, col=${targetCollection}, hour=${istHour}`);
+            } catch (edErr: any) {
+                logger.error(`[NOTIF_EDITION] Failed topic ${topicName}:`, edErr?.message);
             }
-            logger.log(`[NOTIF_EDITION] Sent ${topicName}: newsId=${chosen.id}, col=${edition.firestoreCollection}, hour=${istHour}`);
-        } catch (edErr: any) {
-            logger.error(`[NOTIF_EDITION] Failed topic ${topicName}:`, edErr?.message);
         }
     }
 

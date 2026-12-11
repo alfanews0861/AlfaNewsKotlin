@@ -17,6 +17,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { NewsPost } from '../types';
+import { ALL_NEWS_COLLECTIONS, getLocalizedText } from '../data/editions';
 import {
   ALL_CANONICAL_DISTRICTS,
   CATEGORY_TOPIC_OPTIONS,
@@ -88,10 +89,18 @@ const AdminNotificationsPage: React.FC = () => {
   useEffect(() => {
     const fetchLatestPosts = async () => {
       try {
-        const q = query(collection(db, 'news'), orderBy('timestamp', 'desc'), limit(100));
-        const snap = await getDocs(q);
-        const fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as NewsPost));
-        setLatestPosts(fetched);
+        const snaps = await Promise.all(
+          ALL_NEWS_COLLECTIONS.map((col) =>
+            getDocs(query(collection(db, col), orderBy('timestamp', 'desc'), limit(25))).catch(() => null)
+          )
+        );
+        const merged: NewsPost[] = [];
+        snaps.forEach((snap: any) => {
+          if (!snap || snap.empty) return;
+          snap.docs.forEach((d: any) => merged.push({ id: d.id, ...d.data() } as NewsPost));
+        });
+        merged.sort((a: any, b: any) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+        setLatestPosts(merged.slice(0, 100));
       } catch (e) {
         console.error('Failed to fetch posts', e);
       } finally {
@@ -210,7 +219,7 @@ const AdminNotificationsPage: React.FC = () => {
         post: selectedPost
           ? {
               id: selectedPost.id,
-              headlineTelugu: selectedPost.headline?.telugu || selectedPost.headline?.english || '',
+              headlineTelugu: getLocalizedText(selectedPost.headline, (selectedPost as any).language || 'te'),
               mediaUrl: selectedPost.mediaUrl,
               district: selectedPost.district,
             }

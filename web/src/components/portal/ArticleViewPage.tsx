@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { NewsPost, User, UserRole, Language } from '../../types';
 import { Clock, MapPin, Share2, Volume2, VolumeX, Heart, Check, Bookmark, ArrowLeft, User as UserIcon, MessageSquare, ExternalLink, Hash, Building2, X, Smartphone, Sparkles } from 'lucide-react';
-import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import { extractYoutubeVideoId } from '../NewsCard';
 import CommentSection from '../CommentSection';
 import { VerifiedBadge } from '../VerifiedBadge';
@@ -46,7 +46,7 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
     getLocalizedText(post.fullStory, postLang) ||
     getLocalizedText(post.content, postLang) ||
     '';
-  const image = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+  const image = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 800, FALLBACK_NEWS_IMAGE);
   const youtubeId = extractYoutubeVideoId(post.youtubeUrl);
   const author = post.reporter?.name || 'Alfa News Desk';
   const category = post.category || post.categories?.[0] || t(postLang, 'main_news');
@@ -162,6 +162,7 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
       image: image,
       url: articleUrl,
       type: 'article',
+      language: postLang,
       publishedTime: post.timestamp ? new Date(post.timestamp).toISOString() : new Date().toISOString(),
       author: author,
       category: category,
@@ -170,7 +171,7 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
       locations: cleanLocations,
       organizations: cleanOrgs,
       breadcrumbs: [
-        { name: 'హోమ్', url: 'https://alfanews.app/' },
+        { name: t(postLang, 'home_tab'), url: 'https://alfanews.app/' },
         { name: category, url: `https://alfanews.app/category/${encodeURIComponent(category)}` },
         { name: finalHeadline.slice(0, 40) + '...', url: articleUrl },
       ],
@@ -738,7 +739,7 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
             {relatedPosts.slice(0, 6).map((rp) => {
               const rpHLine = getLocalizedText(rp.headline, postLang);
-              const rpImg = rp.mediaUrl || rp.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+              const rpImg = getPortalImageUrl(rp.mediaUrl || rp.mediaUrls?.[0], 640, FALLBACK_NEWS_IMAGE);
               return (
                 <div
                   key={rp.id}

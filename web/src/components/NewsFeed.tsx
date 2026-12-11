@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import NewsCard from './NewsCard';
+import AdCard from './AdCard';
 import ReporterRecruitmentAdCard from './ReporterRecruitmentAdCard';
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
@@ -581,13 +582,22 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
                 </div>
             ];
             
-            // 🎯 Every 5 news articles: Render Reporter Recruitment Ad Card
+            // 🎯 Every 5 news articles: Alternate Adsterra Native Ad and Reporter Recruitment Ad Card
             if ((index + 1) % 5 === 0) {
-                elements.push(
-                    <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
-                        <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
-                    </div>
-                );
+                const adSlotNumber = Math.floor((index + 1) / 5);
+                if (adSlotNumber % 2 === 1) {
+                    elements.push(
+                        <div key={`adsterra-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-zinc-950">
+                            <AdCard onFallbackApply={onApplyReporterClick} />
+                        </div>
+                    );
+                } else {
+                    elements.push(
+                        <div key={`ad-${post.id}-${index}`} className="w-full h-full snap-start snap-always shrink-0 bg-[#000516]">
+                            <ReporterRecruitmentAdCard onApplyClick={onApplyReporterClick} />
+                        </div>
+                    );
+                }
             }
             return elements;
         })}

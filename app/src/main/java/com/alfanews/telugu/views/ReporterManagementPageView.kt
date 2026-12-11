@@ -202,14 +202,18 @@ fun ReporterManagementPageView(
                             mappedData.plus("id" to doc.id)
                         }
 
-                        if (currentUser.role == UserRole.REGIONAL_INCHARGE && currentUser.assignedDistricts.isNotEmpty()) {
+                        if (currentUser.role == UserRole.REGIONAL_INCHARGE) {
                             fetchedList = fetchedList.filter { app ->
-                                val appDist = (app["district"] as? String) 
-                                    ?: (app["state_district"] as? String) 
+                                val appState = (app["stateCode"] as? String)
+                                    ?: (app["state"] as? String)
+                                val appDist = (app["district"] as? String)
+                                    ?: (app["state_district"] as? String)
                                     ?: ""
-                                currentUser.assignedDistricts.any { assigned ->
-                                    assigned.equals(appDist, ignoreCase = true) || appDist.isEmpty()
-                                }
+                                com.alfanews.telugu.utils.EditionRegistry.matchesAssignedScope(
+                                    recordState = appState,
+                                    recordDistrict = appDist,
+                                    manager = currentUser
+                                ) || (currentUser.assignedState.isNullOrBlank() && appDist.isEmpty())
                             }
                         }
 

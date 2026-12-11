@@ -586,4 +586,52 @@ object EditionRegistry {
             else -> null
         }
     }
+
+    fun getAllowedCollectionsForManager(manager: com.alfanews.telugu.models.User?): List<String> {
+        if (manager == null || manager.role != com.alfanews.telugu.models.UserRole.REGIONAL_INCHARGE) {
+            return ALL_COLLECTIONS
+        }
+        val rawState = manager.assignedState?.trim()?.uppercase().orEmpty()
+        if (rawState == "ALL") return ALL_COLLECTIONS
+        val resolved = if (rawState.isNotEmpty()) resolveStateCode(rawState) else null
+        if (resolved != null) {
+            return listOf(getCollectionForEdition(resolved, null))
+        }
+        val cols = manager.assignedDistricts
+            .mapNotNull { resolveStateCode(null, it) }
+            .map { getCollectionForEdition(it, null) }
+            .distinct()
+        return if (cols.isNotEmpty()) cols else ALL_COLLECTIONS
+    }
+
+    fun matchesAssignedScope(
+        recordState: String?,
+        recordDistrict: String?,
+        manager: com.alfanews.telugu.models.User?
+    ): Boolean {
+        if (manager == null || manager.role != com.alfanews.telugu.models.UserRole.REGIONAL_INCHARGE) {
+            return true
+        }
+        val rawState = manager.assignedState?.trim()?.uppercase().orEmpty()
+        if (rawState == "ALL") return true
+
+        val assignedStateCode = if (rawState.isNotEmpty()) resolveStateCode(rawState) else null
+        val assignedDists = manager.assignedDistricts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (assignedStateCode == null && assignedDists.isEmpty()) return true
+
+        val recDist = recordDistrict?.trim().orEmpty()
+        val recStateCode = resolveStateCode(recordState, recDist.ifEmpty { null })
+
+        if (assignedStateCode != null) {
+            if (recStateCode != assignedStateCode) return false
+            val stateDistricts = EDITIONS[assignedStateCode]?.districts?.map { it.lowercase() } ?: emptyList()
+            val sameStateAssignedDists = assignedDists.filter { stateDistricts.contains(it) }
+            if (sameStateAssignedDists.isNotEmpty()) {
+                return recDist.isNotEmpty() && sameStateAssignedDists.contains(recDist.lowercase())
+            }
+            return true
+        }
+
+        return recDist.isNotEmpty() && assignedDists.contains(recDist.lowercase())
+    }
 }

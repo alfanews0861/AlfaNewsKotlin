@@ -357,33 +357,117 @@ fun ReporterDeskChatView(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Header greeting note
+                    // Header greeting note + WhatsApp Group & Technical Support
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.SupportAgent, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Column {
-                                    Text(
-                                        text = "అల్ఫా న్యూస్ రిపోర్టర్ డెస్క్",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontFamily = Ramabhadra
-                                    )
-                                    Text(
-                                        text = "వార్తల ప్రచురణ, జిల్లా అంశాలు లేదా ఏవైనా సమస్యలు ఉంటే ఇక్కడ మెసేజ్ చేయండి.",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.SupportAgent, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text(
+                                            text = "అల్ఫా న్యూస్ రిపోర్టర్ డెస్క్",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontFamily = Ramabhadra
+                                        )
+                                        Text(
+                                            text = "వార్తల ప్రచురణ, జిల్లా అంశాలు లేదా ఏవైనా సమస్యలు ఉంటే ఇక్కడ మెసేజ్ చేయండి.",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            val waUrl = "https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi"
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waUrl)).apply { setPackage("com.whatsapp") })
+                                            } catch (_: Exception) {
+                                                try {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waUrl)))
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "WhatsApp లింక్ ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF25D366),
+                                            contentColor = Color.White
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            painter = androidx.compose.ui.res.painterResource(id = com.alfanews.telugu.R.drawable.ic_whatsapp),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "WhatsApp గ్రూప్",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = Ramabhadra
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val supportWaUrl = "https://wa.me/919173811009"
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(supportWaUrl)).apply { setPackage("com.whatsapp") })
+                                            } catch (_: Exception) {
+                                                try {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(supportWaUrl)))
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "WhatsApp ఓపెన్ చేయలేకపోయాము", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            painter = androidx.compose.ui.res.painterResource(id = com.alfanews.telugu.R.drawable.ic_whatsapp),
+                                            contentDescription = null,
+                                            tint = Color(0xFF128C7E),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "9173811009",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "సాంకేతిక ఇబ్బందులు ఏమైనా ఉంటే 9173811009 నంబర్‌కు WhatsApp లో మెసేజ్ చేయండి. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి.",
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

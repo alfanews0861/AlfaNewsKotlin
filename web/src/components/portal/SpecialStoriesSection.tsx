@@ -1,7 +1,7 @@
 import React from 'react';
 import { NewsPost, Language } from '../../types';
 import { Sparkles, Clock, ArrowRight, ShieldCheck } from 'lucide-react';
-import { formatRelativeTime, FALLBACK_SPECIAL_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_SPECIAL_IMAGE, getPortalImageUrl } from './portalUtils';
 import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
 
@@ -62,7 +62,7 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
         {specialStories.slice(0, 6).map((post) => {
           const headline = getLocalizedText(post.headline, langCode);
           const story = getLocalizedText(post.fullStory, langCode) || getLocalizedText(post.content, langCode);
-          const image = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_SPECIAL_IMAGE;
+          const image = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 640, FALLBACK_SPECIAL_IMAGE);
           const author = post.reporter?.name || 'Alfa News Desk';
 
           return (

@@ -27,3 +27,9 @@ test('imageHelper - allows custom width such as 100 for blur backgrounds', () =>
   const optimized = getOptimizedImageUrl(rawUrl, 100);
   assert.ok(optimized.includes('w=100'));
 });
+
+test('imageHelper - preserves data, blob, and relative urls without wrapping', () => {
+  assert.strictEqual(getOptimizedImageUrl('/app_icon.png'), '/app_icon.png');
+  assert.strictEqual(getOptimizedImageUrl('data:image/png;base64,abc'), 'data:image/png;base64,abc');
+  assert.strictEqual(getOptimizedImageUrl('blob:https://alfanews.app/123'), 'blob:https://alfanews.app/123');
+});

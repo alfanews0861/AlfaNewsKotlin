@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NewsPost, Language } from '../../types';
 import { ChevronLeft, ChevronRight, Clock, MapPin, Sparkles } from 'lucide-react';
-import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
 import PortalAdBanner from './PortalAdBanner';
@@ -50,7 +50,7 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, languag
   const rawSummary = getLocalizedText(currentSlide?.content, langCode) || getLocalizedText(currentSlide?.fullStory, langCode);
   const cleanSummary = rawSummary.replace(/<[^>]*>/g, '').trim();
   const slideExcerpt = cleanSummary.length > 120 ? cleanSummary.slice(0, 120) + '...' : cleanSummary;
-  const slideImage = currentSlide?.mediaUrl || currentSlide?.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+  const slideImage = getPortalImageUrl(currentSlide?.mediaUrl || currentSlide?.mediaUrls?.[0], 960, FALLBACK_NEWS_IMAGE);
   const slideCategory = currentSlide?.category || currentSlide?.categories?.[0] || t(langCode, 'main_news');
 
   return (
@@ -161,7 +161,7 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, languag
 
           {sidePosts.map((post) => {
             const hLine = getLocalizedText(post.headline, langCode);
-            const img = post.mediaUrl || post.mediaUrls?.[0] || FALLBACK_NEWS_IMAGE;
+            const img = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 480, FALLBACK_NEWS_IMAGE);
             const cat = post.category || post.categories?.[0] || t(langCode, 'main_news');
             return (
               <div

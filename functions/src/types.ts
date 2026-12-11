@@ -25,6 +25,8 @@ export interface User {
   language?: string;
   district?: string;
   assignedMandal?: string;
+  assignedState?: string;
+  assignedDistricts?: string[];
   points?: number;
   badges?: string[];
   warningLevel?: number;

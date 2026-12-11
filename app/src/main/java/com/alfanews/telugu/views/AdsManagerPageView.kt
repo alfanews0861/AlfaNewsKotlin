@@ -46,6 +46,8 @@ import com.alfanews.telugu.models.UserRole
 import com.alfanews.telugu.services.FirebaseService
 import com.alfanews.telugu.ui.theme.AlfaNewsTheme
 import com.alfanews.telugu.utils.Constants
+import com.alfanews.telugu.utils.EditionRegistry
+import com.alfanews.telugu.utils.StateCode
 import com.alfanews.telugu.utils.rememberMediaPicker
 import com.alfanews.telugu.utils.uploadMediaToStorage
 import com.google.firebase.firestore.Query
@@ -344,17 +346,34 @@ private fun CreateAdView(currentUser: User, onAdCreated: () -> Unit) {
         Card(elevation = CardDefaults.cardElevation(2.dp)) {
              Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("టార్గెట్ ఆడియెన్స్", style = MaterialTheme.typography.titleLarge)
+                 val stateOptions = remember {
+                     linkedMapOf("ALL" to "అందరికీ (All)").apply {
+                         EditionRegistry.ALL_EDITIONS_LIST.forEach { ed ->
+                             put(ed.stateCode.code, "${ed.stateCode.code} (${ed.nameEn})")
+                         }
+                     }
+                 }
+                 val districtOptions = remember(targetState) {
+                     if (targetState == "ALL") emptyMap()
+                     else {
+                         val st = StateCode.fromCode(targetState)
+                         val dists = st?.let { EditionRegistry.EDITIONS[it]?.districts } ?: emptyList()
+                         linkedMapOf("ALL" to "రాష్ట్రవ్యాప్తంగా (All Districts)").apply {
+                             dists.forEach { d -> put(d, d) }
+                         }
+                     }
+                 }
                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                      TargetingDropdown(
                          label = "రాష్ట్రం", 
-                         options = mapOf("ALL" to "అందరికీ", "TS" to "TS", "AP" to "AP"), 
+                         options = stateOptions, 
                          selected = targetState, 
                          onSelected = { targetState = it; targetDistrict = "ALL" },
                          modifier = Modifier.weight(1f)
                      )
                      TargetingDropdown(
                          label = "జిల్లా", 
-                         options = (if(targetState == "ALL") emptyMap() else (if(targetState == "TS") Constants.TS_DISTRICTS else Constants.AP_DISTRICTS).associateWith { it }), 
+                         options = districtOptions, 
                          selected = targetDistrict, 
                          onSelected = { targetDistrict = it }, 
                          enabled = targetState != "ALL",
