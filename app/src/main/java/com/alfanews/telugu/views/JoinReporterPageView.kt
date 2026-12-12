@@ -32,6 +32,7 @@ import com.alfanews.telugu.R
 import com.alfanews.telugu.models.Language
 import com.alfanews.telugu.services.FirebaseFunctionsService
 import com.alfanews.telugu.services.FirebaseService
+import com.alfanews.telugu.services.RecruitmentApplyPrefill
 import com.alfanews.telugu.ui.theme.getBodyFontFamily
 import com.alfanews.telugu.ui.theme.getHeadlineFontFamily
 import com.alfanews.telugu.utils.Constants
@@ -536,7 +537,8 @@ private fun getReporterFormStrings(stateCode: StateCode, lang: Language): Report
 fun JoinReporterPageView(
     onClose: () -> Unit,
     onNavigateToLogin: () -> Unit,
-    onOpenChat: (() -> Unit)? = null
+    onOpenChat: (() -> Unit)? = null,
+    prefill: RecruitmentApplyPrefill? = null
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getInstance(context) }
@@ -554,9 +556,26 @@ fun JoinReporterPageView(
     var education by remember { mutableStateOf("") }
     var currentOrg by remember { mutableStateOf("") }
 
-    var selectedState by remember { mutableStateOf(prefs.getEffectiveStateCode().code) }
-    var selectedDistrict by remember { mutableStateOf(prefs.getEffectiveDistrict() ?: "") }
-    var selectedMandal by remember { mutableStateOf(prefs.selectedMandal ?: "") }
+    val initialStateCode = remember(prefill) {
+        prefill?.stateCode
+            ?: EditionRegistry.resolveStateCode(null, prefill?.district)
+            ?: prefs.getEffectiveStateCode()
+    }
+    var selectedState by remember(prefill) { mutableStateOf(initialStateCode.code) }
+    var selectedDistrict by remember(prefill) {
+        mutableStateOf(
+            prefill?.district?.takeIf { it.isNotBlank() }
+                ?: prefs.getEffectiveDistrict()
+                ?: ""
+        )
+    }
+    var selectedMandal by remember(prefill) {
+        mutableStateOf(
+            prefill?.mandal?.takeIf { it.isNotBlank() }
+                ?: prefs.selectedMandal
+                ?: ""
+        )
+    }
     var additionalMessage by remember { mutableStateOf("") }
     val isStateLocked = prefs.isRegionSetupDone
 

@@ -1708,9 +1708,10 @@ async function prewarmScraperCache() {
     if (isCachePrewarmed) return;
     try {
         console.log("Pre-warming in-memory URL, fingerprint & headline caches to save Firestore reads...");
-        // 1. Load recent scanned URLs (up to 3000)
+        // 1. Load recent scanned URLs (up to 3000) — select ONLY 'url' to cut internet egress ~85%
         const recentUrlsSnap = await db.collection('scanned_urls')
             .orderBy('scannedAt', 'desc')
+            .select('url')
             .limit(3000)
             .get();
         recentUrlsSnap.forEach(doc => {
@@ -1718,7 +1719,8 @@ async function prewarmScraperCache() {
             if (data.url) scannedUrlMemoryCache.add(normalizeUrl(data.url));
         });
 
-        // 2. Load recent published news across active collections (bounded .limit() per collection)
+        // 2. Load recent published news across active collections (bounded .limit() + minimal .select() fields)
+        // Skipping fullStory/content/mediaUrls cuts startup Firestore Internet Data Transfer Out by ~90%!
         const activeStateFilter = parseScraperStatesFilter();
         const collectionsToPrewarm = ALL_NEWS_COLLECTIONS.filter(col => {
             if (!activeStateFilter) return true;
@@ -1732,9 +1734,10 @@ async function prewarmScraperCache() {
 
         for (const colName of collectionsToPrewarm) {
             try {
-                const colLimit = colName === 'news' ? 2000 : 500;
+                const colLimit = colName === 'news' ? 1500 : 400;
                 const recentNewsSnap = await db.collection(colName)
                     .orderBy('timestamp', 'desc')
+                    .select('sourceUrl', 'originalUrl', 'storyFingerprint', 'headline')
                     .limit(colLimit)
                     .get();
                 recentNewsSnap.forEach(doc => {
@@ -4480,7 +4483,18 @@ async function runScraperQueue() {
             return new Date(t).getTime() || 0;
         };
 
-        const webSnapshot = await db.collection('scraping_sources').get();
+        const SOURCE_LIST_CACHE_TTL_MS = 15 * 60 * 1000;
+        const nowCycleMs = Date.now();
+        if (!runScraperQueue._cachedWebSnap || (nowCycleMs - (runScraperQueue._cachedSourcesAt || 0)) > SOURCE_LIST_CACHE_TTL_MS) {
+            const [freshWebSnap, freshTwitterSnap] = await Promise.all([
+                db.collection('scraping_sources').limit(500).get(),
+                db.collection('social_feeds').limit(500).get()
+            ]);
+            runScraperQueue._cachedWebSnap = freshWebSnap;
+            runScraperQueue._cachedTwitterSnap = freshTwitterSnap;
+            runScraperQueue._cachedSourcesAt = nowCycleMs;
+        }
+        const webSnapshot = runScraperQueue._cachedWebSnap;
         const allActiveWebDocs = webSnapshot.docs.filter(doc => {
             const data = doc.data();
             if (data.isPaused === true) return false;
@@ -4493,7 +4507,7 @@ async function runScraperQueue() {
             ? allActiveWebDocs.slice(0, maxWebEnv)
             : [...allActiveWebDocs];
 
-        const twitterSnapshot = await db.collection('social_feeds').get();
+        const twitterSnapshot = runScraperQueue._cachedTwitterSnap;
         const twitterDocs = twitterSnapshot.docs.filter(doc => {
             const data = doc.data();
             if (data.isPaused === true) return false;

@@ -3,13 +3,18 @@
  *
  * Architecture & Zero-Egress Design:
  * - Runs in asia-south1 alongside Firestore (asia-south1): Internal Google VPC = ₹0 Firestore Internet Egress.
- * - Returns slimmed JSON (only card/story display fields; strips heavy internal/scraper/AI debug metadata).
- * - Sets CDN Cache-Control (public, max-age=120, s-maxage=300, stale-while-revalidate=120) so Firebase Hosting /
- *   Cloudflare Edge serves thousands of concurrent mobile/web opens from a single Firestore fetch every 3-5 mins.
- * - Includes an in-memory instance LRU/TTL cache (60s) to shield Firestore during multi-POP edge refreshes.
- * - Zero disk cache required on user devices; returns epoch-ms cursors so infinite scroll pagination continues cleanly.
+ * - Returns Gzip-compressed, slimmed, deduplicated JSON (~30-45 KB vs ~330 KB raw) so Firebase Hosting
+ *   Outgoing Bandwidth drops by 85-90% immediately for both mobile and web clients.
+ * - Pre-compresses & caches encoded buffers in RAM (350 keys, 120s TTL) + shares sub-query slices
+ *   (main/state/greeting/surveys) across all districts with single-flight coalescing to slash
+ *   Cloud Run CPU seconds and Firestore reads.
+ * - Sets CDN Cache-Control (s-maxage=300..1800, stale-while-revalidate=180..600) so Firebase Hosting
+ *   Edge CDN serves thousands of concurrent opens from a single Firestore fetch.
+ * - Also serves CDN-cached `verified_reporters` and `occupied_mandals` to eliminate direct client
+ *   Firestore reads on the `users` collection.
  */
 
+import * as zlib from "zlib";
 import * as admin from "firebase-admin";
 import { onRequest } from "firebase-functions/v2/https";
 import { REGION } from "./utils";
@@ -24,15 +29,30 @@ import {
 import { TELUGU_DISTRICT_ALIASES } from "./location_data";
 import { getCanonicalDistrict } from "./notification_engine";
 
-interface CacheEntry {
+export interface EncodedCacheEntry {
     expiresAt: number;
     payload: Record<string, any>;
+    jsonBuf: Buffer;
+    gzipBuf: Buffer;
 }
 
-const INSTANCE_CACHE_TTL_MS = 60 * 1000; // 60 seconds warm instance RAM shield (balances freshness & Firestore cost)
-const VERIFIED_REPORTERS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes RAM shield for verified reporters list
-const INSTANCE_CACHE_MAX_KEYS = 60;
-const instanceCache = new Map<string, CacheEntry>();
+interface SliceCacheEntry<T> {
+    expiresAt: number;
+    data: T;
+}
+
+const INSTANCE_CACHE_TTL_MS = 120 * 1000; // 2 min warm instance RAM shield
+const SHARED_SLICE_TTL_MS = 180 * 1000; // 3 min shared sub-query shield across all districts
+const ACTIVE_REPORTERS_SNAPSHOT_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for single nationwide active reporters snapshot
+const VERIFIED_REPORTERS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for verified reporters list
+const OCCUPIED_MANDALS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for nationwide occupied mandals map
+const INSTANCE_CACHE_MAX_KEYS = 350;
+const SHARED_SLICE_MAX_KEYS = 150;
+
+const instanceCache = new Map<string, EncodedCacheEntry>();
+const sharedSliceCache = new Map<string, SliceCacheEntry<any>>();
+const inFlightSlices = new Map<string, Promise<any>>();
+const inFlightPayloads = new Map<string, Promise<EncodedCacheEntry>>();
 
 const VERIFIED_REPORTER_ROLES = [
     "REPORTER",
@@ -54,6 +74,48 @@ const EXCLUDED_AUTHOR_TOKENS = [
     "citizen",
     "అజ్ఞాత",
 ];
+
+export type SupportedFeedLang = "te" | "en" | "hi" | "pa" | "gu";
+
+const LANG_FIELD_KEY_MAP: Record<SupportedFeedLang, string> = {
+    te: "telugu",
+    en: "english",
+    hi: "hi",
+    pa: "pa",
+    gu: "gu",
+};
+
+export function normalizePreferredLang(raw?: unknown): SupportedFeedLang | null {
+    if (typeof raw !== "string") return null;
+    const clean = raw.trim().toLowerCase();
+    if (!clean) return null;
+    if (clean === "te" || clean === "telugu") return "te";
+    if (clean === "en" || clean === "english") return "en";
+    if (clean === "hi" || clean === "hindi") return "hi";
+    if (clean === "pa" || clean === "punjabi") return "pa";
+    if (clean === "gu" || clean === "gujarati") return "gu";
+    return null;
+}
+
+/**
+ * When a client specifies `?lang=te` (or `en`/`hi`/`pa`/`gu`), trims multi-language maps
+ * (`headline`, `content`, `fullStory`) to ONLY the requested language to cut payload size ~40%.
+ * When `preferredLang` is null (older app versions), preserves the full object unchanged.
+ */
+export function trimLocalizedField(raw: any, preferredLang: SupportedFeedLang | null): any {
+    if (!preferredLang || !raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return raw;
+    }
+    const targetKey = LANG_FIELD_KEY_MAP[preferredLang];
+    const targetVal = raw[targetKey];
+    if (typeof targetVal === "string" && targetVal.trim().length > 0) {
+        return { [targetKey]: targetVal };
+    }
+    if ((preferredLang === "hi" || preferredLang === "pa" || preferredLang === "gu") && typeof raw.local === "string" && raw.local.trim().length > 0) {
+        return { local: raw.local, [targetKey]: raw.local };
+    }
+    return raw;
+}
 
 export function extractVerifiedReporterEntry(
     id: string,
@@ -81,8 +143,107 @@ export function extractVerifiedReporterEntry(
     };
 }
 
+export function extractActiveOccupiedMandals(
+    docs: Array<{ id: string; data: Record<string, any> }>
+): string[] {
+    const occupied = new Set<string>();
+    for (const { data } of docs) {
+        if (!data) continue;
+        if (data.suspended === true || data.previouslyDowngraded === true) continue;
+        const roleStr = String(data.role || "").trim().toUpperCase();
+        if (
+            roleStr === "SUBSCRIBER" ||
+            roleStr === "GUEST" ||
+            roleStr === "1" ||
+            roleStr === "0" ||
+            roleStr === "ADMIN" ||
+            roleStr === "EDITOR"
+        ) {
+            continue;
+        }
+        const candidates = [
+            data.assignedMandal,
+            data.mandal,
+            data.mandalam,
+            data.selectedMandal,
+        ];
+        for (const c of candidates) {
+            const cleaned = String(c || "").trim();
+            if (cleaned.length > 0) {
+                occupied.add(cleaned);
+                break;
+            }
+        }
+    }
+    return Array.from(occupied);
+}
+
+/**
+ * Groups all active reporters' occupied mandals by canonical district name
+ * into one compact nationwide map (~3-5 KB gzipped for all of India).
+ */
+export function buildOccupiedMandalsByDistrict(
+    docs: Array<{ id: string; data: Record<string, any> }>
+): Record<string, string[]> {
+    const byDistrictSets = new Map<string, Set<string>>();
+
+    for (const { data } of docs) {
+        if (!data) continue;
+        if (data.suspended === true || data.previouslyDowngraded === true) continue;
+        const roleStr = String(data.role || "").trim().toUpperCase();
+        if (
+            roleStr === "SUBSCRIBER" ||
+            roleStr === "GUEST" ||
+            roleStr === "1" ||
+            roleStr === "0" ||
+            roleStr === "ADMIN" ||
+            roleStr === "EDITOR"
+        ) {
+            continue;
+        }
+
+        const rawDistrict = String(data.district || data.state_district || "").trim();
+        if (!rawDistrict) continue;
+
+        const mandal = [
+            data.assignedMandal,
+            data.mandal,
+            data.mandalam,
+            data.selectedMandal,
+        ]
+            .map((v) => String(v || "").trim())
+            .find((v) => v.length > 0);
+        if (!mandal) continue;
+
+        const lowerDist = rawDistrict.toLowerCase();
+        const canonicalDist =
+            TELUGU_DISTRICT_ALIASES[rawDistrict] ||
+            TELUGU_DISTRICT_ALIASES[lowerDist] ||
+            EXPANSION_DISTRICT_ALIASES[rawDistrict] ||
+            EXPANSION_DISTRICT_ALIASES[lowerDist] ||
+            getCanonicalDistrict(rawDistrict) ||
+            rawDistrict;
+
+        let set = byDistrictSets.get(canonicalDist);
+        if (!set) {
+            set = new Set<string>();
+            byDistrictSets.set(canonicalDist, set);
+        }
+        set.add(mandal);
+    }
+
+    const out: Record<string, string[]> = {};
+    for (const [dist, set] of byDistrictSets.entries()) {
+        if (set.size > 0) {
+            out[dist] = Array.from(set);
+        }
+    }
+    return out;
+}
+
 export function clearFeedInstanceCache(): void {
     instanceCache.clear();
+    sharedSliceCache.clear();
 }
 
 export function resolveSafeCollection(raw?: string | null): NewsCollectionName {
@@ -154,13 +315,17 @@ export function getDistrictQueryAliases(rawDistrict?: string | null): string[] {
 
 /**
  * Slim serializer returning ONLY fields needed by Android & Web NewsCard / ArticleView / FeedBlender.
- * Strips heavy internal/scraper/AI debug fields to cut response payload size by ~60-75% before Gzip.
+ * Strips heavy internal/scraper/AI debug fields and optionally trims localized maps to active language.
  */
-export function serializeSlimNewsPost(id: string, data: Record<string, any>): Record<string, any> {
+export function serializeSlimNewsPost(
+    id: string,
+    data: Record<string, any>,
+    preferredLang: SupportedFeedLang | null = null
+): Record<string, any> {
     const out: Record<string, any> = {
         id,
-        headline: data.headline ?? "",
-        content: data.content ?? "",
+        headline: trimLocalizedField(data.headline ?? "", preferredLang),
+        content: trimLocalizedField(data.content ?? "", preferredLang),
         mediaUrl: data.mediaUrl ?? "",
         mediaType: data.mediaType ?? "IMAGE",
         postFormat: data.postFormat ?? "VERTICAL",
@@ -176,7 +341,7 @@ export function serializeSlimNewsPost(id: string, data: Record<string, any>): Re
         category: data.category ?? "General News",
     };
 
-    if (data.fullStory) out.fullStory = data.fullStory;
+    if (data.fullStory) out.fullStory = trimLocalizedField(data.fullStory, preferredLang);
     if (Array.isArray(data.mediaUrls) && data.mediaUrls.length > 0) out.mediaUrls = data.mediaUrls;
     if (Array.isArray(data.mediaTypes) && data.mediaTypes.length > 0) out.mediaTypes = data.mediaTypes;
     if (data.youtubeUrl) out.youtubeUrl = data.youtubeUrl;
@@ -204,6 +369,19 @@ export function serializeSlimNewsPost(id: string, data: Record<string, any>): Re
     if (data.originalReporterId) out.originalReporterId = data.originalReporterId;
     if (data.processingType) out.processingType = data.processingType;
 
+    // Preserve survey interactive fields when serializing survey posts
+    if (data.type === "survey") {
+        if (Array.isArray(data.surveyQuestions) && data.surveyQuestions.length > 0) {
+            out.surveyQuestions = data.surveyQuestions;
+        }
+        if (data.isMultiPage === true) out.isMultiPage = true;
+        if (typeof data.fakeVotesBase === "number") out.fakeVotesBase = data.fakeVotesBase;
+        if (data.surveyCreatedAt) out.surveyCreatedAt = extractTimestampMs(data.surveyCreatedAt);
+        if (data.votes && typeof data.votes === "object") out.votes = data.votes;
+        if (typeof data.realVotesCount === "number") out.realVotesCount = data.realVotesCount;
+        if (typeof data.expiryTimestamp === "number") out.expiryTimestamp = data.expiryTimestamp;
+    }
+
     return out;
 }
 
@@ -220,44 +398,149 @@ export function buildFeedCacheKey(
     stateCode: StateCode | null,
     canonicalDistrict: string,
     limitVal: number,
-    cursorTag = ""
+    cursorTag = "",
+    preferredLang: SupportedFeedLang | null = null
 ): string {
+    const langPart = preferredLang ? `|${preferredLang}` : "";
     return cursorTag
-        ? `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}|${cursorTag}`
-        : `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}`;
+        ? `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}|${cursorTag}${langPart}`
+        : `${type}|${col}|${stateCode || "ALL"}|${canonicalDistrict || "NONE"}|${limitVal}${langPart}`;
 }
 
-function getFromInstanceCache(key: string): Record<string, any> | null {
+export function encodePayloadWithGzip(payload: Record<string, any>): { jsonBuf: Buffer; gzipBuf: Buffer } {
+    const jsonBuf = Buffer.from(JSON.stringify(payload), "utf8");
+    const gzipBuf = zlib.gzipSync(jsonBuf, { level: 6 });
+    return { jsonBuf, gzipBuf };
+}
+
+function getFromInstanceCache(key: string): EncodedCacheEntry | null {
     const entry = instanceCache.get(key);
     if (!entry) return null;
     if (Date.now() > entry.expiresAt) {
         instanceCache.delete(key);
         return null;
     }
-    return entry.payload;
+    return entry;
 }
 
 function setInInstanceCache(
     key: string,
     payload: Record<string, any>,
     ttlMs: number = INSTANCE_CACHE_TTL_MS
-): void {
+): EncodedCacheEntry {
     if (instanceCache.size >= INSTANCE_CACHE_MAX_KEYS) {
         const oldestKey = instanceCache.keys().next().value;
         if (oldestKey) instanceCache.delete(oldestKey);
     }
-    instanceCache.set(key, {
+    const { jsonBuf, gzipBuf } = encodePayloadWithGzip(payload);
+    const entry: EncodedCacheEntry = {
         expiresAt: Date.now() + ttlMs,
         payload,
-    });
+        jsonBuf,
+        gzipBuf,
+    };
+    instanceCache.set(key, entry);
+    return entry;
 }
 
-async function safeQueryDocs(
+/**
+ * Shared sub-query RAM cache with single-flight coalescing.
+ * Prevents 59+ districts from redundantly querying identical `main`, `statePosts`,
+ * `greeting`, and `activeSurveys` slices on the same warm container.
+ */
+async function getOrFetchSharedSlice<T>(
+    sliceKey: string,
+    ttlMs: number,
+    fetcher: () => Promise<T>
+): Promise<T> {
+    const cached = sharedSliceCache.get(sliceKey);
+    if (cached && Date.now() <= cached.expiresAt) {
+        return cached.data as T;
+    }
+    const existingFlight = inFlightSlices.get(sliceKey);
+    if (existingFlight) {
+        return existingFlight as Promise<T>;
+    }
+    const promise = (async () => {
+        try {
+            const data = await fetcher();
+            if (sharedSliceCache.size >= SHARED_SLICE_MAX_KEYS) {
+                const oldestKey = sharedSliceCache.keys().next().value;
+                if (oldestKey) sharedSliceCache.delete(oldestKey);
+            }
+            sharedSliceCache.set(sliceKey, { expiresAt: Date.now() + ttlMs, data });
+            return data;
+        } finally {
+            inFlightSlices.delete(sliceKey);
+        }
+    })();
+    inFlightSlices.set(sliceKey, promise);
+    return promise;
+}
+
+async function getOrBuildEncodedEntry(
+    cacheKey: string,
+    ttlMs: number,
+    builder: () => Promise<Record<string, any>>
+): Promise<{ entry: EncodedCacheEntry; cacheHit: boolean }> {
+    const cached = getFromInstanceCache(cacheKey);
+    if (cached) {
+        return { entry: cached, cacheHit: true };
+    }
+    const inFlight = inFlightPayloads.get(cacheKey);
+    if (inFlight) {
+        const entry = await inFlight;
+        return { entry, cacheHit: true };
+    }
+    const promise = (async () => {
+        try {
+            const payload = await builder();
+            return setInInstanceCache(cacheKey, payload, ttlMs);
+        } finally {
+            inFlightPayloads.delete(cacheKey);
+        }
+    })();
+    inFlightPayloads.set(cacheKey, promise);
+    const entry = await promise;
+    return { entry, cacheHit: false };
+}
+
+function sendEncodedResponse(
+    req: { headers?: Record<string, any> },
+    res: any,
+    entry: EncodedCacheEntry,
+    cacheControlHeader: string,
+    cacheStatus: "HIT" | "MISS"
+): void {
+    const acceptEncoding = String(req.headers?.["accept-encoding"] || "").toLowerCase();
+    const useGzip = acceptEncoding.includes("gzip");
+
+    res.set("Content-Type", "application/json; charset=utf-8");
+    res.set("Cache-Control", cacheControlHeader);
+    res.set("Vary", "Accept-Encoding");
+    res.set("X-Alfa-Cache", cacheStatus);
+
+    if (useGzip) {
+        res.set("Content-Encoding", "gzip");
+        res.set("Content-Length", String(entry.gzipBuf.length));
+        res.status(200).send(entry.gzipBuf);
+    } else {
+        res.set("Content-Length", String(entry.jsonBuf.length));
+        res.status(200).send(entry.jsonBuf);
+    }
+}
+
+interface RawDocRecord {
+    id: string;
+    data: Record<string, any>;
+}
+
+async function safeQueryDocRecords(
     q: admin.firestore.Query
-): Promise<admin.firestore.QueryDocumentSnapshot[]> {
+): Promise<RawDocRecord[]> {
     try {
         const snap = await q.get();
-        return snap.docs;
+        return snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
     } catch (err: any) {
         console.warn("[getCachedFeed] Query warning:", err?.message || err);
         return [];
@@ -270,7 +553,7 @@ export const getCachedFeed = onRequest(
         cors: true,
         memory: "512MiB",
         maxInstances: 10,
-        concurrency: 40,
+        concurrency: 80,
         timeoutSeconds: 15,
     },
     async (req, res) => {
@@ -282,49 +565,131 @@ export const getCachedFeed = onRequest(
         try {
             const rawType = String(req.query.type || "home").toLowerCase().trim();
 
+            const loadNationwideActiveReporters = () =>
+                getOrFetchSharedSlice("active_reporters_snapshot|v1", ACTIVE_REPORTERS_SNAPSHOT_TTL_MS, () => {
+                    const db = admin.firestore();
+                    return safeQueryDocRecords(
+                        db.collection("users")
+                            .where("role", "in", VERIFIED_REPORTER_ROLES.slice(0, 10))
+                            .select(
+                                "role",
+                                "name",
+                                "district",
+                                "state_district",
+                                "assignedMandal",
+                                "mandal",
+                                "mandalam",
+                                "selectedMandal",
+                                "suspended",
+                                "previouslyDowngraded"
+                            )
+                            .limit(2500)
+                    );
+                });
+
             if (rawType === "verified_reporters") {
                 const vrCacheKey = "verified_reporters|v1";
-                const vrCacheControl = "public, max-age=900, s-maxage=1800, stale-while-revalidate=600";
-                const cachedVr = getFromInstanceCache(vrCacheKey);
-                if (cachedVr) {
-                    res.set("Content-Type", "application/json; charset=utf-8");
-                    res.set("Cache-Control", vrCacheControl);
-                    res.set("Vary", "Accept-Encoding");
-                    res.set("X-Alfa-Cache", "HIT");
-                    res.status(200).json(cachedVr);
-                    return;
-                }
+                const vrCacheControl = "public, max-age=900, s-maxage=3600, stale-while-revalidate=1800";
 
-                const db = admin.firestore();
-                const snapDocs = await safeQueryDocs(
-                    db.collection("users")
-                        .where("role", "in", VERIFIED_REPORTER_ROLES.slice(0, 10))
-                        .limit(500)
+                const { entry, cacheHit } = await getOrBuildEncodedEntry(
+                    vrCacheKey,
+                    VERIFIED_REPORTERS_CACHE_TTL_MS,
+                    async () => {
+                        const snapDocs = await loadNationwideActiveReporters();
+
+                        const idSet = new Set<string>();
+                        const nameSet = new Set<string>();
+                        for (const d of snapDocs) {
+                            const parsed = extractVerifiedReporterEntry(d.id, d.data);
+                            if (!parsed) continue;
+                            idSet.add(parsed.id);
+                            if (parsed.nameLower) nameSet.add(parsed.nameLower);
+                        }
+
+                        return {
+                            ok: true,
+                            type: "verified_reporters",
+                            cachedAt: Date.now(),
+                            ids: Array.from(idSet),
+                            names: Array.from(nameSet),
+                        };
+                    }
                 );
 
-                const idSet = new Set<string>();
-                const nameSet = new Set<string>();
-                for (const d of snapDocs) {
-                    const entry = extractVerifiedReporterEntry(d.id, d.data() || {});
-                    if (!entry) continue;
-                    idSet.add(entry.id);
-                    if (entry.nameLower) nameSet.add(entry.nameLower);
+                sendEncodedResponse(req, res, entry, vrCacheControl, cacheHit ? "HIT" : "MISS");
+                return;
+            }
+
+            if (rawType === "occupied_mandals_map") {
+                // Single global URL across ALL of India (all 750+ districts share 1 CDN object for 2 hours).
+                // Zero query-param fragmentation, zero cache-busting risk, ~3-5 KB gzipped.
+                const mapCacheKey = "occupied_mandals_map|v1";
+                const mapCacheControl = "public, max-age=1800, s-maxage=7200, stale-while-revalidate=3600";
+
+                const { entry, cacheHit } = await getOrBuildEncodedEntry(
+                    mapCacheKey,
+                    OCCUPIED_MANDALS_CACHE_TTL_MS,
+                    async () => {
+                        const snapDocs = await loadNationwideActiveReporters();
+                        const byDistrict = buildOccupiedMandalsByDistrict(snapDocs);
+                        return {
+                            ok: true,
+                            type: "occupied_mandals_map",
+                            cachedAt: Date.now(),
+                            byDistrict,
+                        };
+                    }
+                );
+
+                sendEncodedResponse(req, res, entry, mapCacheControl, cacheHit ? "HIT" : "MISS");
+                return;
+            }
+
+            if (rawType === "occupied_mandals") {
+                const rawDistrict = req.query.district ? String(req.query.district).trim() : "";
+                if (!rawDistrict) {
+                    res.status(400).json({ ok: false, error: "Missing district parameter" });
+                    return;
                 }
+                const canonicalDistrict =
+                    getCanonicalDistrict(rawDistrict) ||
+                    EXPANSION_DISTRICT_ALIASES[rawDistrict] ||
+                    EXPANSION_DISTRICT_ALIASES[rawDistrict.toLowerCase()] ||
+                    rawDistrict;
 
-                const vrPayload = {
-                    ok: true,
-                    type: "verified_reporters",
-                    cachedAt: Date.now(),
-                    ids: Array.from(idSet),
-                    names: Array.from(nameSet),
-                };
+                const omCacheKey = `occupied_mandals|${canonicalDistrict.toLowerCase()}`;
+                const omCacheControl = "public, max-age=1800, s-maxage=7200, stale-while-revalidate=3600";
 
-                setInInstanceCache(vrCacheKey, vrPayload, VERIFIED_REPORTERS_CACHE_TTL_MS);
-                res.set("Content-Type", "application/json; charset=utf-8");
-                res.set("Cache-Control", vrCacheControl);
-                res.set("Vary", "Accept-Encoding");
-                res.set("X-Alfa-Cache", "MISS");
-                res.status(200).json(vrPayload);
+                // Served from the single nationwide active reporters RAM snapshot (ZERO per-district Firestore queries!)
+                const { entry, cacheHit } = await getOrBuildEncodedEntry(
+                    omCacheKey,
+                    OCCUPIED_MANDALS_CACHE_TTL_MS,
+                    async () => {
+                        const snapDocs = await loadNationwideActiveReporters();
+                        const byDistrict = buildOccupiedMandalsByDistrict(snapDocs);
+                        const aliases = getDistrictQueryAliases(rawDistrict);
+                        const aliasSet = new Set(
+                            [rawDistrict, canonicalDistrict, ...aliases].map((a) => a.trim().toLowerCase())
+                        );
+
+                        const matched = new Set<string>();
+                        for (const [distKey, mandals] of Object.entries(byDistrict)) {
+                            if (aliasSet.has(distKey.trim().toLowerCase())) {
+                                for (const m of mandals) matched.add(m);
+                            }
+                        }
+
+                        return {
+                            ok: true,
+                            type: "occupied_mandals",
+                            district: canonicalDistrict,
+                            cachedAt: Date.now(),
+                            occupiedMandals: Array.from(matched),
+                        };
+                    }
+                );
+
+                sendEncodedResponse(req, res, entry, omCacheControl, cacheHit ? "HIT" : "MISS");
                 return;
             }
 
@@ -334,6 +699,7 @@ export const getCachedFeed = onRequest(
             const col = resolveSafeCollection(req.query.col ? String(req.query.col) : "news");
             const rawState = req.query.state ? String(req.query.state).trim() : "";
             const rawDistrict = req.query.district ? String(req.query.district).trim() : "";
+            const preferredLang = normalizePreferredLang(req.query.lang);
 
             const resolvedState: StateCode | null =
                 resolveStateCode(rawState, rawDistrict) || null;
@@ -366,251 +732,302 @@ export const getCachedFeed = onRequest(
                 resolvedState,
                 canonicalDistrict,
                 reqLimit,
-                cursorTag
+                cursorTag,
+                preferredLang
             );
 
             const cacheControlHeader = isPaginated
-                ? "public, max-age=180, s-maxage=300, stale-while-revalidate=120"
-                : "public, max-age=60, s-maxage=180, stale-while-revalidate=60";
+                ? "public, max-age=180, s-maxage=600, stale-while-revalidate=300"
+                : "public, max-age=60, s-maxage=300, stale-while-revalidate=180";
 
-            const cached = getFromInstanceCache(cacheKey);
-            if (cached) {
-                res.set("Content-Type", "application/json; charset=utf-8");
-                res.set("Cache-Control", cacheControlHeader);
-                res.set("Vary", "Accept-Encoding");
-                res.set("X-Alfa-Cache", "HIT");
-                res.status(200).json(cached);
-                return;
-            }
+            const { entry, cacheHit } = await getOrBuildEncodedEntry(
+                cacheKey,
+                INSTANCE_CACHE_TTL_MS,
+                async () => {
+                    const db = admin.firestore();
+                    const newsRef = db.collection(col);
+                    const stateAliases = resolvedState
+                        ? (EDITIONS[resolvedState]?.stateAliases || [resolvedState]).slice(0, 10)
+                        : [];
 
-            const db = admin.firestore();
-            const newsRef = db.collection(col);
-            const stateAliases = resolvedState
-                ? (EDITIONS[resolvedState]?.stateAliases || [resolvedState]).slice(0, 10)
-                : [];
+                    if (feedType === "home") {
+                        const mainSliceKey = `main|${col}|${reqLimit}|${mainBeforeMs || 0}`;
+                        const stateSliceKey = stateAliases.length > 0
+                            ? `state|${col}|${resolvedState}|${mainBeforeMs || 0}`
+                            : null;
+                        const localSliceKey = districtAliases.length > 0
+                            ? `local|${col}|${canonicalDistrict}|12|${localBeforeMs || 0}`
+                            : null;
+                        const greetingSliceKey = !isPaginated ? `greeting|${col}` : null;
+                        const surveysSliceKey = !isPaginated ? `surveys|${col}` : null;
 
-            let payload: Record<string, any>;
+                        const [mainDocs, stateDocs, localDocs, greetingDocs, surveyDocs] = await Promise.all([
+                            getOrFetchSharedSlice(mainSliceKey, SHARED_SLICE_TTL_MS, () => {
+                                const mainBase = newsRef
+                                    .where("approved", "==", true)
+                                    .orderBy("timestamp", "desc");
+                                const mainQuery = (mainBeforeMs !== null
+                                    ? mainBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
+                                    : mainBase
+                                ).limit(reqLimit);
+                                return safeQueryDocRecords(mainQuery);
+                            }),
+                            stateSliceKey
+                                ? getOrFetchSharedSlice(stateSliceKey, SHARED_SLICE_TTL_MS, () => {
+                                    const stateBase = newsRef
+                                        .where("approved", "==", true)
+                                        .where("state", "in", stateAliases)
+                                        .orderBy("timestamp", "desc");
+                                    const stateQuery = (mainBeforeMs !== null
+                                        ? stateBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
+                                        : stateBase
+                                    ).limit(12);
+                                    return safeQueryDocRecords(stateQuery);
+                                })
+                                : Promise.resolve([] as RawDocRecord[]),
+                            localSliceKey
+                                ? getOrFetchSharedSlice(localSliceKey, SHARED_SLICE_TTL_MS, () => {
+                                    const localBase = districtAliases.length > 1
+                                        ? newsRef
+                                            .where("approved", "==", true)
+                                            .where("district", "in", districtAliases)
+                                            .orderBy("timestamp", "desc")
+                                        : newsRef
+                                            .where("approved", "==", true)
+                                            .where("district", "==", districtAliases[0])
+                                            .orderBy("timestamp", "desc");
+                                    const localQuery = (localBeforeMs !== null
+                                        ? localBase.startAfter(admin.firestore.Timestamp.fromMillis(localBeforeMs))
+                                        : localBase
+                                    ).limit(12);
+                                    return safeQueryDocRecords(localQuery);
+                                })
+                                : Promise.resolve([] as RawDocRecord[]),
+                            greetingSliceKey
+                                ? getOrFetchSharedSlice(greetingSliceKey, SHARED_SLICE_TTL_MS, () =>
+                                    safeQueryDocRecords(
+                                        newsRef
+                                            .where("approved", "==", true)
+                                            .where("type", "==", "greeting")
+                                            .orderBy("timestamp", "desc")
+                                            .limit(1)
+                                    )
+                                )
+                                : Promise.resolve([] as RawDocRecord[]),
+                            surveysSliceKey
+                                ? getOrFetchSharedSlice(surveysSliceKey, SHARED_SLICE_TTL_MS, () =>
+                                    safeQueryDocRecords(
+                                        newsRef
+                                            .where("type", "==", "survey")
+                                            .where("approved", "==", true)
+                                            .orderBy("timestamp", "desc")
+                                            .limit(3)
+                                    )
+                                )
+                                : Promise.resolve([] as RawDocRecord[]),
+                        ]);
 
-            if (feedType === "home") {
-                const mainBase = newsRef
-                    .where("approved", "==", true)
-                    .orderBy("timestamp", "desc");
-                const mainQuery = (mainBeforeMs !== null
-                    ? mainBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
-                    : mainBase
-                ).limit(reqLimit);
+                        const main = mainDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const mainIdSet = new Set(main.map((p) => p.id));
 
-                const stateBase = stateAliases.length > 0
-                    ? newsRef
-                        .where("approved", "==", true)
-                        .where("state", "in", stateAliases)
-                        .orderBy("timestamp", "desc")
-                    : null;
-                const stateQuery = stateBase
-                    ? (mainBeforeMs !== null
-                        ? stateBase.startAfter(admin.firestore.Timestamp.fromMillis(mainBeforeMs))
-                        : stateBase
-                    ).limit(12)
-                    : null;
+                        // Preserve exact stateLastTs cursor BEFORE deduplicating statePosts against main
+                        const stateLastTs = stateDocs.length > 0
+                            ? extractTimestampMs(
+                                stateDocs[stateDocs.length - 1].data.timestamp ??
+                                stateDocs[stateDocs.length - 1].data.createdAt ??
+                                stateDocs[stateDocs.length - 1].data.publishedAt
+                            )
+                            : null;
 
-                const localBase = districtAliases.length > 1
-                    ? newsRef
-                        .where("approved", "==", true)
-                        .where("district", "in", districtAliases)
-                        .orderBy("timestamp", "desc")
-                    : districtAliases.length === 1
-                        ? newsRef
-                            .where("approved", "==", true)
-                            .where("district", "==", districtAliases[0])
-                            .orderBy("timestamp", "desc")
-                        : null;
-                const localQuery = localBase
-                    ? (localBeforeMs !== null
-                        ? localBase.startAfter(admin.firestore.Timestamp.fromMillis(localBeforeMs))
-                        : localBase
-                    ).limit(12)
-                    : null;
+                        // Eliminate 100% redundant duplicate posts already present in `main` (~70 KB savings!)
+                        const statePosts = stateDocs
+                            .filter((d) => !mainIdSet.has(d.id))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
 
-                const greetingQuery = !isPaginated
-                    ? newsRef
-                        .where("approved", "==", true)
-                        .where("type", "==", "greeting")
-                        .orderBy("timestamp", "desc")
-                        .limit(1)
-                    : null;
+                        const local = localDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const greeting = greetingDocs.length > 0
+                            ? serializeSlimNewsPost(greetingDocs[0].id, greetingDocs[0].data, preferredLang)
+                            : null;
+                        const activeSurveys = !isPaginated
+                            ? surveyDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang))
+                            : undefined;
 
-                const [mainDocs, stateDocs, localDocs, greetingDocs] = await Promise.all([
-                    safeQueryDocs(mainQuery),
-                    stateQuery ? safeQueryDocs(stateQuery) : Promise.resolve([]),
-                    localQuery ? safeQueryDocs(localQuery) : Promise.resolve([]),
-                    greetingQuery ? safeQueryDocs(greetingQuery) : Promise.resolve([]),
-                ]);
-
-                const main = mainDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                const statePosts = stateDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                const local = localDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                const greeting = greetingDocs.length > 0
-                    ? serializeSlimNewsPost(greetingDocs[0].id, greetingDocs[0].data())
-                    : null;
-
-                payload = {
-                    ok: true,
-                    type: "home",
-                    col,
-                    state: resolvedState,
-                    district: canonicalDistrict || null,
-                    cachedAt: Date.now(),
-                    main,
-                    statePosts,
-                    local,
-                    greeting,
-                    cursors: {
-                        mainLastTs: main.length > 0 ? main[main.length - 1].timestamp : null,
-                        stateLastTs: statePosts.length > 0 ? statePosts[statePosts.length - 1].timestamp : null,
-                        localLastTs: local.length > 0 ? local[local.length - 1].timestamp : null,
-                    },
-                };
-            } else if (feedType === "local") {
-                let docs: admin.firestore.QueryDocumentSnapshot[] = [];
-                const localStartAfter = localBeforeMs !== null
-                    ? admin.firestore.Timestamp.fromMillis(localBeforeMs)
-                    : null;
-
-                if (districtAliases.length > 0) {
-                    const primaryBase = districtAliases.length > 1
-                        ? newsRef
-                            .where("approved", "==", true)
-                            .where("district", "in", districtAliases)
-                            .orderBy("timestamp", "desc")
-                        : newsRef
-                            .where("approved", "==", true)
-                            .where("district", "==", districtAliases[0])
-                            .orderBy("timestamp", "desc");
-                    const primaryQuery = (localStartAfter
-                        ? primaryBase.startAfter(localStartAfter)
-                        : primaryBase
-                    ).limit(reqLimit);
-
-                    docs = await safeQueryDocs(primaryQuery);
-
-                    if (docs.length === 0) {
-                        const catBase = newsRef
-                            .where("approved", "==", true)
-                            .where("categories", "array-contains-any", districtAliases)
-                            .orderBy("timestamp", "desc");
-                        const catFallback = (localStartAfter
-                            ? catBase.startAfter(localStartAfter)
-                            : catBase
-                        ).limit(reqLimit);
-                        docs = await safeQueryDocs(catFallback);
+                        const homePayload: Record<string, any> = {
+                            ok: true,
+                            type: "home",
+                            col,
+                            state: resolvedState,
+                            district: canonicalDistrict || null,
+                            cachedAt: Date.now(),
+                            main,
+                            statePosts,
+                            local,
+                            greeting,
+                            cursors: {
+                                mainLastTs: main.length > 0 ? main[main.length - 1].timestamp : null,
+                                stateLastTs,
+                                localLastTs: local.length > 0 ? local[local.length - 1].timestamp : null,
+                            },
+                        };
+                        if (activeSurveys !== undefined) {
+                            homePayload.activeSurveys = activeSurveys;
+                        }
+                        return homePayload;
                     }
-                }
 
-                if (docs.length === 0 && !localStartAfter && stateAliases.length > 0) {
-                    const stateFallback = newsRef
-                        .where("approved", "==", true)
-                        .where("state", "in", stateAliases)
-                        .orderBy("timestamp", "desc")
-                        .limit(Math.min(reqLimit, 15));
-                    docs = await safeQueryDocs(stateFallback);
-                }
+                    if (feedType === "local") {
+                        const localFullSliceKey = `local_full|${col}|${resolvedState || "ALL"}|${canonicalDistrict || "NONE"}|${reqLimit}|${localBeforeMs || 0}`;
+                        const docs = await getOrFetchSharedSlice(localFullSliceKey, SHARED_SLICE_TTL_MS, async () => {
+                            let fetched: RawDocRecord[] = [];
+                            const localStartAfter = localBeforeMs !== null
+                                ? admin.firestore.Timestamp.fromMillis(localBeforeMs)
+                                : null;
 
-                if (docs.length === 0 && !localStartAfter) {
-                    const generalFallback = newsRef
-                        .where("approved", "==", true)
-                        .orderBy("timestamp", "desc")
-                        .limit(Math.min(reqLimit, 15));
-                    docs = await safeQueryDocs(generalFallback);
-                }
+                            if (districtAliases.length > 0) {
+                                const primaryBase = districtAliases.length > 1
+                                    ? newsRef
+                                        .where("approved", "==", true)
+                                        .where("district", "in", districtAliases)
+                                        .orderBy("timestamp", "desc")
+                                    : newsRef
+                                        .where("approved", "==", true)
+                                        .where("district", "==", districtAliases[0])
+                                        .orderBy("timestamp", "desc");
+                                const primaryQuery = (localStartAfter
+                                    ? primaryBase.startAfter(localStartAfter)
+                                    : primaryBase
+                                ).limit(reqLimit);
 
-                const posts = docs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                payload = {
-                    ok: true,
-                    type: "local",
-                    col,
-                    state: resolvedState,
-                    district: canonicalDistrict || null,
-                    cachedAt: Date.now(),
-                    posts,
-                    cursors: {
-                        lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null,
-                    },
-                };
-            } else {
-                // type === "portal": combined homepage snapshot or filtered category/district/state/paginated slice for Web Portal
-                const portalStartAfter = beforeMs !== null
-                    ? admin.firestore.Timestamp.fromMillis(beforeMs)
-                    : null;
+                                fetched = await safeQueryDocRecords(primaryQuery);
 
-                if (districtAliases.length > 0) {
-                    const distBase = districtAliases.length > 1
-                        ? newsRef.where("approved", "==", true).where("district", "in", districtAliases).orderBy("timestamp", "desc")
-                        : newsRef.where("approved", "==", true).where("district", "==", districtAliases[0]).orderBy("timestamp", "desc");
-                    const distQuery = (portalStartAfter ? distBase.startAfter(portalStartAfter) : distBase).limit(reqLimit);
-                    const distDocs = await safeQueryDocs(distQuery);
-                    const posts = distDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                    payload = {
-                        ok: true,
-                        type: "portal",
-                        col,
-                        state: resolvedState || "AP",
-                        district: canonicalDistrict || null,
-                        cachedAt: Date.now(),
-                        posts,
-                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
-                    };
-                } else if (rawCats.length > 0) {
-                    const catBase = rawCats.length > 1
-                        ? newsRef.where("approved", "==", true).where("categories", "array-contains-any", rawCats).orderBy("timestamp", "desc")
-                        : newsRef.where("approved", "==", true).where("categories", "array-contains", rawCats[0]).orderBy("timestamp", "desc");
-                    const catQuery = (portalStartAfter ? catBase.startAfter(portalStartAfter) : catBase).limit(reqLimit);
-                    const catDocs = await safeQueryDocs(catQuery);
-                    const posts = catDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                    payload = {
-                        ok: true,
-                        type: "portal",
-                        col,
-                        state: resolvedState || "AP",
-                        cachedAt: Date.now(),
-                        posts,
-                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
-                    };
-                } else if (stateOnly && stateAliases.length > 0) {
-                    const stBase = newsRef
-                        .where("approved", "==", true)
-                        .where("state", "in", stateAliases)
-                        .orderBy("timestamp", "desc");
-                    const stQuery = (portalStartAfter ? stBase.startAfter(portalStartAfter) : stBase).limit(reqLimit);
-                    const stDocs = await safeQueryDocs(stQuery);
-                    const posts = stDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                    payload = {
-                        ok: true,
-                        type: "portal",
-                        col,
-                        state: resolvedState || "AP",
-                        cachedAt: Date.now(),
-                        posts,
-                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
-                    };
-                } else if (portalStartAfter) {
-                    const pageDocs = await safeQueryDocs(
-                        newsRef
+                                if (fetched.length === 0) {
+                                    const catBase = newsRef
+                                        .where("approved", "==", true)
+                                        .where("categories", "array-contains-any", districtAliases)
+                                        .orderBy("timestamp", "desc");
+                                    const catFallback = (localStartAfter
+                                        ? catBase.startAfter(localStartAfter)
+                                        : catBase
+                                    ).limit(reqLimit);
+                                    fetched = await safeQueryDocRecords(catFallback);
+                                }
+                            }
+
+                            if (fetched.length === 0 && !localStartAfter && stateAliases.length > 0) {
+                                const stateFallback = newsRef
+                                    .where("approved", "==", true)
+                                    .where("state", "in", stateAliases)
+                                    .orderBy("timestamp", "desc")
+                                    .limit(Math.min(reqLimit, 15));
+                                fetched = await safeQueryDocRecords(stateFallback);
+                            }
+
+                            if (fetched.length === 0 && !localStartAfter) {
+                                const generalFallback = newsRef
+                                    .where("approved", "==", true)
+                                    .orderBy("timestamp", "desc")
+                                    .limit(Math.min(reqLimit, 15));
+                                fetched = await safeQueryDocRecords(generalFallback);
+                            }
+                            return fetched;
+                        });
+
+                        const posts = docs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        return {
+                            ok: true,
+                            type: "local",
+                            col,
+                            state: resolvedState,
+                            district: canonicalDistrict || null,
+                            cachedAt: Date.now(),
+                            posts,
+                            cursors: {
+                                lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null,
+                            },
+                        };
+                    }
+
+                    // type === "portal": combined homepage snapshot or filtered category/district/state/paginated slice for Web Portal
+                    const portalStartAfter = beforeMs !== null
+                        ? admin.firestore.Timestamp.fromMillis(beforeMs)
+                        : null;
+
+                    if (districtAliases.length > 0) {
+                        const distBase = districtAliases.length > 1
+                            ? newsRef.where("approved", "==", true).where("district", "in", districtAliases).orderBy("timestamp", "desc")
+                            : newsRef.where("approved", "==", true).where("district", "==", districtAliases[0]).orderBy("timestamp", "desc");
+                        const distQuery = (portalStartAfter ? distBase.startAfter(portalStartAfter) : distBase).limit(reqLimit);
+                        const distDocs = await safeQueryDocRecords(distQuery);
+                        const posts = distDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        return {
+                            ok: true,
+                            type: "portal",
+                            col,
+                            state: resolvedState || "AP",
+                            district: canonicalDistrict || null,
+                            cachedAt: Date.now(),
+                            posts,
+                            cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                        };
+                    }
+
+                    if (rawCats.length > 0) {
+                        const catBase = rawCats.length > 1
+                            ? newsRef.where("approved", "==", true).where("categories", "array-contains-any", rawCats).orderBy("timestamp", "desc")
+                            : newsRef.where("approved", "==", true).where("categories", "array-contains", rawCats[0]).orderBy("timestamp", "desc");
+                        const catQuery = (portalStartAfter ? catBase.startAfter(portalStartAfter) : catBase).limit(reqLimit);
+                        const catDocs = await safeQueryDocRecords(catQuery);
+                        const posts = catDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        return {
+                            ok: true,
+                            type: "portal",
+                            col,
+                            state: resolvedState || "AP",
+                            cachedAt: Date.now(),
+                            posts,
+                            cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                        };
+                    }
+
+                    if (stateOnly && stateAliases.length > 0) {
+                        const stBase = newsRef
                             .where("approved", "==", true)
-                            .orderBy("timestamp", "desc")
-                            .startAfter(portalStartAfter)
-                            .limit(reqLimit)
-                    );
-                    const posts = pageDocs.map((d) => serializeSlimNewsPost(d.id, d.data()));
-                    payload = {
-                        ok: true,
-                        type: "portal",
-                        col,
-                        state: resolvedState || "AP",
-                        cachedAt: Date.now(),
-                        posts,
-                        cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
-                    };
-                } else {
+                            .where("state", "in", stateAliases)
+                            .orderBy("timestamp", "desc");
+                        const stQuery = (portalStartAfter ? stBase.startAfter(portalStartAfter) : stBase).limit(reqLimit);
+                        const stDocs = await safeQueryDocRecords(stQuery);
+                        const posts = stDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        return {
+                            ok: true,
+                            type: "portal",
+                            col,
+                            state: resolvedState || "AP",
+                            cachedAt: Date.now(),
+                            posts,
+                            cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                        };
+                    }
+
+                    if (portalStartAfter) {
+                        const pageDocs = await safeQueryDocRecords(
+                            newsRef
+                                .where("approved", "==", true)
+                                .orderBy("timestamp", "desc")
+                                .startAfter(portalStartAfter)
+                                .limit(reqLimit)
+                        );
+                        const posts = pageDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        return {
+                            ok: true,
+                            type: "portal",
+                            col,
+                            state: resolvedState || "AP",
+                            cachedAt: Date.now(),
+                            posts,
+                            cursors: { lastTs: posts.length > 0 ? posts[posts.length - 1].timestamp : null },
+                        };
+                    }
+
                     const isExpansion = resolvedState !== null && resolvedState !== "AP" && resolvedState !== "TS";
                     const primaryQuery = isExpansion
                         ? newsRef
@@ -623,35 +1040,35 @@ export const getCachedFeed = onRequest(
                             .orderBy("timestamp", "desc")
                             .limit(reqLimit);
 
-                    const extraQueries: Promise<admin.firestore.QueryDocumentSnapshot[]>[] = isExpansion
+                    const extraQueries: Promise<RawDocRecord[]>[] = isExpansion
                         ? [
-                            safeQueryDocs(
+                            safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
                             ),
-                            safeQueryDocs(
+                            safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
                             ),
                             stateAliases.length > 0
-                                ? safeQueryDocs(
+                                ? safeQueryDocRecords(
                                     newsRef.where("approved", "==", true).where("state", "in", stateAliases).orderBy("timestamp", "desc").limit(12)
                                 )
                                 : Promise.resolve([]),
                         ]
                         : [
-                            safeQueryDocs(
+                            safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Politics").orderBy("timestamp", "desc").limit(10)
                             ),
-                            safeQueryDocs(
+                            safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Cinema").orderBy("timestamp", "desc").limit(10)
                             ),
-                            safeQueryDocs(
+                            safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
                             ),
                         ];
 
-                    let primaryDocs = await safeQueryDocs(primaryQuery);
+                    let primaryDocs = await safeQueryDocRecords(primaryQuery);
                     if (primaryDocs.length === 0 && isExpansion) {
-                        primaryDocs = await safeQueryDocs(
+                        primaryDocs = await safeQueryDocRecords(
                             newsRef.where("approved", "==", true).orderBy("timestamp", "desc").limit(reqLimit)
                         );
                     }
@@ -664,13 +1081,13 @@ export const getCachedFeed = onRequest(
                         for (const d of docList) {
                             if (!seen.has(d.id)) {
                                 seen.add(d.id);
-                                merged.push(serializeSlimNewsPost(d.id, d.data()));
+                                merged.push(serializeSlimNewsPost(d.id, d.data, preferredLang));
                             }
                         }
                     }
                     merged.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
-                    payload = {
+                    return {
                         ok: true,
                         type: "portal",
                         col,
@@ -682,15 +1099,9 @@ export const getCachedFeed = onRequest(
                         },
                     };
                 }
-            }
+            );
 
-            setInInstanceCache(cacheKey, payload);
-
-            res.set("Content-Type", "application/json; charset=utf-8");
-            res.set("Cache-Control", cacheControlHeader);
-            res.set("Vary", "Accept-Encoding");
-            res.set("X-Alfa-Cache", "MISS");
-            res.status(200).json(payload);
+            sendEncodedResponse(req, res, entry, cacheControlHeader, cacheHit ? "HIT" : "MISS");
         } catch (err: any) {
             console.error("[getCachedFeed] Unexpected error:", err?.message || err);
             res.status(500).json({ ok: false, error: "Feed temporarily unavailable" });

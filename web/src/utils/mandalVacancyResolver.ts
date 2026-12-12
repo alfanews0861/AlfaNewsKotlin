@@ -43,6 +43,353 @@ export function areMandalNamesEquivalent(a?: string | null, b?: string | null): 
   return na === nb;
 }
 
+const TELUGU_VOWELS: Record<string, string> = {
+  'అ': 'a', 'ఆ': 'a', 'ఇ': 'i', 'ఈ': 'i', 'ఉ': 'u', 'ఊ': 'u', 'ఋ': 'ru',
+  'ఎ': 'e', 'ఏ': 'e', 'ఐ': 'ai', 'ఒ': 'o', 'ఓ': 'o', 'ఔ': 'au',
+};
+
+const TELUGU_CONSONANTS: Record<string, string> = {
+  'క': 'k', 'ఖ': 'kh', 'గ': 'g', 'ఘ': 'gh', 'ఙ': 'n',
+  'చ': 'ch', 'ఛ': 'ch', 'జ': 'j', 'ఝ': 'jh', 'ఞ': 'n',
+  'ట': 't', 'ఠ': 'th', 'డ': 'd', 'ఢ': 'dh', 'ణ': 'n',
+  'త': 't', 'థ': 'th', 'ద': 'd', 'ధ': 'dh', 'న': 'n',
+  'ప': 'p', 'ఫ': 'ph', 'బ': 'b', 'భ': 'bh', 'మ': 'm',
+  'య': 'y', 'ర': 'r', 'ఱ': 'r', 'ల': 'l', 'ళ': 'l', 'వ': 'v',
+  'శ': 'sh', 'ష': 'sh', 'స': 's', 'హ': 'h',
+};
+
+const TELUGU_MATRAS: Record<string, string> = {
+  'ా': 'a', 'ి': 'i', 'ీ': 'i', 'ు': 'u', 'ూ': 'u', 'ృ': 'ru',
+  'ె': 'e', 'ే': 'e', 'ై': 'ai', 'ొ': 'o', 'ో': 'o', 'ౌ': 'au',
+};
+
+const DEVANAGARI_MAP: Record<string, string> = {
+  'अ': 'a', 'आ': 'a', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ऋ': 'ri',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au',
+  'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'च': 'ch', 'छ': 'ch', 'ज': 'j', 'झ': 'jh',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v',
+  'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+  'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au',
+  'ं': 'n', 'ँ': 'n', '्': '',
+};
+
+const GURMUKHI_MAP: Record<string, string> = {
+  'ਅ': 'a', 'ਆ': 'a', 'ਇ': 'i', 'ਈ': 'i', 'ਉ': 'u', 'ਊ': 'u', 'ਏ': 'e', 'ਐ': 'ai', 'ਓ': 'o', 'ਔ': 'au',
+  'ਕ': 'k', 'ਖ': 'kh', 'ਗ': 'g', 'ਘ': 'gh', 'ਚ': 'ch', 'ਛ': 'ch', 'ਜ': 'j', 'ਝ': 'jh',
+  'ਟ': 't', 'ਠ': 'th', 'ਡ': 'd', 'ਢ': 'dh', 'ਣ': 'n', 'ਤ': 't', 'ਥ': 'th', 'ਦ': 'd', 'ਧ': 'dh', 'ਨ': 'n',
+  'ਪ': 'p', 'ਫ': 'ph', 'ਬ': 'b', 'ਭ': 'bh', 'ਮ': 'm', 'ਯ': 'y', 'ਰ': 'r', 'ਲ': 'l', 'ਵ': 'v', 'ਸ': 's', 'ਹ': 'h',
+  'ਾ': 'a', 'ਿ': 'i', 'ੀ': 'i', 'ੁ': 'u', 'ੂ': 'u', 'ੇ': 'e', 'ੈ': 'ai', 'ੋ': 'o', 'ੌ': 'au',
+  'ਂ': 'n', 'ੰ': 'n', '੍': '',
+};
+
+const GUJARATI_MAP: Record<string, string> = {
+  'અ': 'a', 'આ': 'a', 'ઇ': 'i', 'ઈ': 'i', 'ઉ': 'u', 'ઊ': 'u', 'એ': 'e', 'ઐ': 'ai', 'ઓ': 'o', 'ઔ': 'au',
+  'ક': 'k', 'ખ': 'kh', 'ગ': 'g', 'ઘ': 'gh', 'ચ': 'ch', 'છ': 'ch', 'જ': 'j', 'ઝ': 'jh',
+  'ટ': 't', 'ઠ': 'th', 'ડ': 'd', 'ઢ': 'dh', 'ણ': 'n', 'ત': 't', 'થ': 'th', 'દ': 'd', 'ધ': 'dh', 'ન': 'n',
+  'પ': 'p', 'ફ': 'ph', 'બ': 'b', 'ભ': 'bh', 'મ': 'm', 'ય': 'y', 'ર': 'r', 'લ': 'l', 'ળ': 'l', 'વ': 'v',
+  'શ': 'sh', 'ષ': 'sh', 'સ': 's', 'હ': 'h',
+  'ા': 'a', 'િ': 'i', 'ી': 'i', 'ુ': 'u', 'ૂ': 'u', 'ે': 'e', 'ૈ': 'ai', 'ો': 'o', 'ૌ': 'au',
+  'ં': 'n', '્': '',
+};
+
+/**
+ * Deterministically transliterates Telugu / Devanagari / Gurmukhi / Gujarati script into lowercase Latin
+ * so English reverse-geocoded place names (e.g. "Nellore", "Chejerla", "Kovur") match canonical Telugu/native mandals.
+ */
+export function transliterateIndicToLatin(input: string): string {
+  if (!input) return '';
+  const chars = Array.from(input.replace(/[\u200B-\u200D\uFEFF]/g, ''));
+  let out = '';
+
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const next = chars[i + 1];
+
+    if (TELUGU_CONSONANTS[ch]) {
+      out += TELUGU_CONSONANTS[ch];
+      if (next === '్') {
+        i++; // skip virama
+      } else if (next && TELUGU_MATRAS[next]) {
+        out += TELUGU_MATRAS[next];
+        i++;
+      } else {
+        out += 'a';
+      }
+      continue;
+    }
+    if (TELUGU_VOWELS[ch]) {
+      out += TELUGU_VOWELS[ch];
+      continue;
+    }
+    if (TELUGU_MATRAS[ch]) {
+      out += TELUGU_MATRAS[ch];
+      continue;
+    }
+    if (ch === 'ం' || ch === 'ఁ') {
+      out += 'n';
+      continue;
+    }
+    if (ch === 'ః') {
+      out += 'h';
+      continue;
+    }
+    if (ch === '్') continue;
+
+    if (DEVANAGARI_MAP[ch] !== undefined) {
+      out += DEVANAGARI_MAP[ch];
+      continue;
+    }
+    if (GURMUKHI_MAP[ch] !== undefined) {
+      out += GURMUKHI_MAP[ch];
+      continue;
+    }
+    if (GUJARATI_MAP[ch] !== undefined) {
+      out += GUJARATI_MAP[ch];
+      continue;
+    }
+
+    out += ch.toLowerCase();
+  }
+
+  return out;
+}
+
+type AreaQualifier = 'urban' | 'rural' | 'east' | 'west' | 'north' | 'south' | 'central';
+
+const GEO_ADMIN_NOISE =
+  /\b(municipal corporation|municipality|corporation|mandalam|mandal|tehsil|taluka|taluk|sub-division|subdivision|district|division|block|tahsil|urban local body|gram panchayat)\b|(మండలం|మండల|జిల్లా|మున్సిపాలిటీ|నగరపాలక సంస్థ|తహసీల్|తాలూకా|तहसील|जिला|ਤਹਿਸੀਲ|ਜ਼ਿਲ੍ਹਾ|તાલુકો|જિલ્લો)/gi;
+
+const QUALIFIER_PATTERNS: Array<{ qualifier: AreaQualifier; pattern: RegExp }> = [
+  { qualifier: 'rural', pattern: /(\brural\b|రూరల్|గ్రామీణ|ग्रामीण|ਗ੍ਰਾਮੀਣ|ગ્રામીણ)/gi },
+  { qualifier: 'urban', pattern: /(\burban\b|\bsadar\b|అర్బన్|నగర|शहरी|सदर|ਸ਼ਹਿਰੀ|શહેરી)/gi },
+  { qualifier: 'central', pattern: /(\bcentral\b|సెంట్రల్|మధ్య|मध्य)/gi },
+  { qualifier: 'east', pattern: /(\beast\b|తూర్పు|पूर्व|ਪੂਰਬ|પૂર્વ)/gi },
+  { qualifier: 'west', pattern: /(\bwest\b|పశ్చిమ|पश्चिम|ਪੱਛਮ|પશ્ચિમ)/gi },
+  { qualifier: 'north', pattern: /(\bnorth\b|ఉత్తర|उत्तर|ਉੱਤਰ|ઉત્તર)/gi },
+  { qualifier: 'south', pattern: /(\bsouth\b|దక్షిణ|दक्षिण|ਦੱਖਣ|દક્ષિણ)/gi },
+];
+
+function extractBaseAndQualifier(raw: string): {
+  baseRaw: string;
+  qualifier: AreaQualifier | null;
+} {
+  let working = String(raw || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[(),._/\-]+/g, ' ')
+    .replace(GEO_ADMIN_NOISE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let qualifier: AreaQualifier | null = null;
+  for (const { qualifier: q, pattern } of QUALIFIER_PATTERNS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(working)) {
+      qualifier = q;
+      pattern.lastIndex = 0;
+      working = working.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
+      break;
+    }
+  }
+
+  return { baseRaw: working, qualifier };
+}
+
+/**
+ * Produces a script-agnostic consonant skeleton so English spellings ("Nellore", "Kovur", "Chejerla", "Buchireddypalem")
+ * match Telugu spellings ("నెల్లూరు", "కోవూరు", "చేజర్ల", "బుచ్చిరెడ్డిపాలెం") accurately.
+ */
+export function toPhoneticSkeleton(raw?: string | null): string {
+  if (!raw) return '';
+  let latin = transliterateIndicToLatin(String(raw)).toLowerCase();
+  latin = latin.replace(/[^a-z]/g, '');
+  if (!latin) return '';
+
+  // Normalize common Indian English / Telugu phonetic variants
+  latin = latin
+    .replace(/c(?=[eiy])/g, 's')
+    .replace(/c(?!h)/g, 'k')
+    .replace(/ch/g, 'c')
+    .replace(/ph/g, 'p')
+    .replace(/bh/g, 'b')
+    .replace(/dh/g, 'd')
+    .replace(/th/g, 't')
+    .replace(/kh/g, 'k')
+    .replace(/gh/g, 'g')
+    .replace(/jh/g, 'j')
+    .replace(/sh/g, 's')
+    .replace(/zh/g, 'l')
+    .replace(/x/g, 'ks')
+    .replace(/q/g, 'k')
+    .replace(/w/g, 'v')
+    .replace(/z/g, 'j')
+    .replace(/y/g, 'i')
+    .replace(/m$/g, 'n');
+
+  // Collapse repeated letters (e.g. "ll" -> "l", "dd" -> "d", "oo" -> "o")
+  latin = latin.replace(/(.)\1+/g, '$1');
+
+  // Keep leading vowel (if any) and strip internal/trailing vowels
+  const first = latin[0];
+  const rest = latin.slice(1).replace(/[aeiou]/g, '');
+  const skeleton = (first + rest).replace(/(.)\1+/g, '$1');
+  return skeleton;
+}
+
+/**
+ * Matches reverse-geocoded Nominatim address fields (in Telugu, English, Hindi, Punjabi, or Gujarati)
+ * to the canonical mandal/tehsil/taluka name within a district's mandal list.
+ *
+ * Example:
+ * - "Nellore" / "Nellore Urban" -> "నెల్లూరు అర్బన్"
+ * - "Nellore Rural" -> "నెల్లూరు రూరల్"
+ * - "Chejerla" -> "చేజర్ల"
+ * - "Kovur" -> "కోవూరు"
+ */
+export function matchGeoAddressToMandal(params: {
+  districtMandals: string[];
+  geoCandidates: Array<string | null | undefined>;
+}): string | null {
+  const cleanMandals = params.districtMandals
+    .map((m) => String(m || '').trim())
+    .filter((m) => m.length > 0 && m !== 'మండలం/పట్టణం');
+
+  if (cleanMandals.length === 0) return null;
+
+  const indexedMandals = cleanMandals.map((name) => {
+    const norm = normalizeMandalName(name);
+    const { baseRaw, qualifier } = extractBaseAndQualifier(name);
+    const baseNorm = normalizeMandalName(baseRaw);
+    const baseSkeleton = toPhoneticSkeleton(baseRaw);
+    const fullSkeleton = toPhoneticSkeleton(name);
+    return { name, norm, baseNorm, baseSkeleton, fullSkeleton, qualifier };
+  });
+
+  const cleanCandidates = params.geoCandidates
+    .map((c) => String(c || '').trim())
+    .filter((c) => c.length >= 2);
+
+  for (const candidate of cleanCandidates) {
+    const candNorm = normalizeMandalName(candidate);
+    const { baseRaw, qualifier } = extractBaseAndQualifier(candidate);
+    const candBaseNorm = normalizeMandalName(baseRaw);
+    const candBaseSkel = toPhoneticSkeleton(baseRaw);
+    const candFullSkel = toPhoneticSkeleton(candidate);
+
+    // 1. Exact normalized match (same script, e.g. "చేజర్ల" === "చేజర్ల" or "Mohanlalganj" === "Mohanlalganj")
+    if (candNorm) {
+      const exact = indexedMandals.find((m) => m.norm === candNorm);
+      if (exact) return exact.name;
+    }
+
+    // 2. Exact full phonetic skeleton match when qualifier matches (e.g. "Nellore Rural" -> "నెల్లూరు రూరల్")
+    if (candBaseSkel.length >= 3) {
+      const baseMatches = indexedMandals.filter(
+        (m) =>
+          (candBaseNorm && m.baseNorm === candBaseNorm) ||
+          (m.baseSkeleton.length >= 3 && m.baseSkeleton === candBaseSkel)
+      );
+
+      if (baseMatches.length > 0) {
+        if (qualifier) {
+          const exactQual = baseMatches.find((m) => m.qualifier === qualifier);
+          if (exactQual) return exactQual.name;
+        } else {
+          // Bare city/mandal name (e.g. "Nellore"): prefer exact bare mandal, then Urban/Central, then first non-rural
+          const bare = baseMatches.find((m) => m.qualifier === null);
+          if (bare) return bare.name;
+          const urban = baseMatches.find((m) => m.qualifier === 'urban');
+          if (urban) return urban.name;
+          const central = baseMatches.find((m) => m.qualifier === 'central');
+          if (central) return central.name;
+          const nonRural = baseMatches.find((m) => m.qualifier !== 'rural');
+          if (nonRural) return nonRural.name;
+        }
+        return baseMatches[0].name;
+      }
+    }
+
+    // 3. Exact full skeleton fallback (e.g. multi-word names without recognized qualifiers)
+    if (candFullSkel.length >= 4) {
+      const fullMatch = indexedMandals.find((m) => m.fullSkeleton === candFullSkel);
+      if (fullMatch) return fullMatch.name;
+    }
+
+    // 4. Conservative containment fallback for longer names (min 5 chars to avoid false positives)
+    if (candBaseSkel.length >= 5) {
+      const contained = indexedMandals.filter(
+        (m) =>
+          m.baseSkeleton.length >= 5 &&
+          (candBaseSkel.includes(m.baseSkeleton) || m.baseSkeleton.includes(candBaseSkel))
+      );
+      if (contained.length === 1) {
+        return contained[0].name;
+      }
+      if (contained.length > 1 && qualifier) {
+        const qualMatch = contained.find((m) => m.qualifier === qualifier);
+        if (qualMatch) return qualMatch.name;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Matches reverse-geocoded district candidates (e.g. "Sri Potti Sriramulu Nellore", "Nellore", "Guntur")
+ * against a state's canonical district list using alias check + phonetic skeleton fallback.
+ */
+export function matchGeoDistrict(params: {
+  stateDistricts: string[];
+  geoDistrictCandidates: Array<string | null | undefined>;
+  isDistrictAliasMatch?: (candidate: string, canonicalDistrict: string) => boolean;
+}): string | null {
+  const cleanCandidates = params.geoDistrictCandidates
+    .map((c) => String(c || '').trim())
+    .filter((c) => c.length >= 2);
+
+  if (cleanCandidates.length === 0 || params.stateDistricts.length === 0) return null;
+
+  // Pass 1: Alias / direct substring match via DISTRICT_ALIASES
+  if (params.isDistrictAliasMatch) {
+    for (const cand of cleanCandidates) {
+      const matched = params.stateDistricts.find((dist) =>
+        params.isDistrictAliasMatch!(cand, dist)
+      );
+      if (matched) return matched;
+    }
+  }
+
+  // Pass 2: Phonetic skeleton match (handles English/Telugu spelling differences and multi-word district names)
+  for (const cand of cleanCandidates) {
+    const { baseRaw } = extractBaseAndQualifier(cand);
+    const candSkel = toPhoneticSkeleton(baseRaw);
+    if (candSkel.length < 3) continue;
+
+    const exact = params.stateDistricts.find((dist) => {
+      const distBase = extractBaseAndQualifier(dist).baseRaw;
+      const distSkel = toPhoneticSkeleton(distBase);
+      if (distSkel === candSkel) return true;
+
+      // Check individual word tokens (e.g. "Nellore" -> "nlr" matches "నెల్లూరు" inside "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు")
+      const distTokenSkels = distBase
+        .split(/\s+/)
+        .map((t) => toPhoneticSkeleton(t))
+        .filter((s) => s.length >= 3);
+      if (distTokenSkels.includes(candSkel)) return true;
+
+      return (
+        distSkel.length >= 4 &&
+        candSkel.length >= 4 &&
+        (candSkel.includes(distSkel) || distSkel.includes(candSkel))
+      );
+    });
+    if (exact) return exact;
+  }
+
+  return null;
+}
+
 export function isActiveReporterRole(role: unknown): boolean {
   if (role === null || role === undefined) return false;
   if (typeof role === 'number') {

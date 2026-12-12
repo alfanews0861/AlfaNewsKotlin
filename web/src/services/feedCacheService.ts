@@ -51,8 +51,29 @@ export interface VerifiedReportersResponse {
   names: string[];
 }
 
+export interface OccupiedMandalsResponse {
+  ok: boolean;
+  type: 'occupied_mandals';
+  district: string;
+  cachedAt: number;
+  occupiedMandals: string[];
+}
+
+export interface OccupiedMandalsMapResponse {
+  ok: boolean;
+  type: 'occupied_mandals_map';
+  cachedAt: number;
+  byDistrict: Record<string, string[]>;
+}
+
 export interface CachedFeedParams {
-  type: 'home' | 'local' | 'portal' | 'verified_reporters';
+  type:
+    | 'home'
+    | 'local'
+    | 'portal'
+    | 'verified_reporters'
+    | 'occupied_mandals'
+    | 'occupied_mandals_map';
   col?: string;
   state?: string | null;
   district?: string | null;
@@ -62,6 +83,7 @@ export interface CachedFeedParams {
   localBeforeMs?: number | null;
   categories?: string[] | null;
   stateOnly?: boolean;
+  lang?: string | null;
 }
 
 const PROD_FEED_ORIGIN = 'https://alfanews.app';
@@ -88,7 +110,13 @@ export function buildCachedFeedUrl(params: CachedFeedParams, hostname?: string):
   const base = resolveFeedApiBaseUrl(hostname);
   const qs = new URLSearchParams();
   qs.set('type', params.type);
-  if (params.type === 'verified_reporters') {
+  if (params.type === 'verified_reporters' || params.type === 'occupied_mandals_map') {
+    return `${base}?${qs.toString()}`;
+  }
+  if (params.type === 'occupied_mandals') {
+    if (params.district && params.district.trim()) {
+      qs.set('district', params.district.trim());
+    }
     return `${base}?${qs.toString()}`;
   }
   qs.set('col', params.col || 'news');
@@ -100,6 +128,9 @@ export function buildCachedFeedUrl(params: CachedFeedParams, hostname?: string):
   }
   if (params.limit && Number.isFinite(params.limit) && params.limit > 0) {
     qs.set('limit', String(Math.floor(params.limit)));
+  }
+  if (params.lang && params.lang.trim()) {
+    qs.set('lang', params.lang.trim().toLowerCase());
   }
   if (params.beforeMs && Number.isFinite(params.beforeMs) && params.beforeMs > 0) {
     qs.set('beforeMs', String(Math.floor(params.beforeMs)));
@@ -181,6 +212,28 @@ export async function fetchVerifiedReporters(): Promise<VerifiedReportersRespons
   const data = await fetchJsonWithTimeout<VerifiedReportersResponse>(url, 3500);
   if (!data || !Array.isArray(data.ids)) return null;
   return data;
+}
+
+export async function fetchOccupiedMandals(district: string): Promise<string[] | null> {
+  const clean = district.trim();
+  if (!clean) return null;
+  const url = buildCachedFeedUrl({ type: 'occupied_mandals', district: clean });
+  const data = await fetchJsonWithTimeout<OccupiedMandalsResponse>(url, 3500);
+  if (!data || !Array.isArray(data.occupiedMandals)) return null;
+  return data.occupiedMandals;
+}
+
+/**
+ * Fetches the single nationwide occupied mandals map across all Indian districts
+ * (~3-5 KB gzipped, cached 2 hours on global CDN). Zero direct Firestore reads/egress.
+ */
+export async function fetchOccupiedMandalsMap(): Promise<Record<string, string[]> | null> {
+  const url = buildCachedFeedUrl({ type: 'occupied_mandals_map' });
+  const data = await fetchJsonWithTimeout<OccupiedMandalsMapResponse>(url, 4000);
+  if (!data || !data.byDistrict || typeof data.byDistrict !== 'object' || Array.isArray(data.byDistrict)) {
+    return null;
+  }
+  return data.byDistrict;
 }
 
 export async function fetchCachedLocalFeed(params: {

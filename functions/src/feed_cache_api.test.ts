@@ -1,12 +1,18 @@
+import * as zlib from "zlib";
 import {
     buildFeedCacheKey,
+    buildOccupiedMandalsByDistrict,
     clampLimit,
+    encodePayloadWithGzip,
+    extractActiveOccupiedMandals,
     extractTimestampMs,
     extractVerifiedReporterEntry,
     getDistrictQueryAliases,
+    normalizePreferredLang,
     parseOptionalCursorMs,
     resolveSafeCollection,
     serializeSlimNewsPost,
+    trimLocalizedField,
 } from "./feed_cache_api";
 
 describe("feed_cache_api helpers", () => {
@@ -48,7 +54,7 @@ describe("feed_cache_api helpers", () => {
         const slim = serializeSlimNewsPost("post_123", {
             headline: { telugu: "హెడ్‌లైన్", english: "Headline" },
             content: { telugu: "సారాంశం", english: "Summary" },
-            fullStory: { telugu: "పూర్తి వార్త" },
+            fullStory: { telugu: "పూర్తి వార్త", english: "Full story" },
             mediaUrl: "https://example.com/pic.jpg",
             timestamp: { toMillis: () => 1730000000000 },
             approved: true,
@@ -65,11 +71,68 @@ describe("feed_cache_api helpers", () => {
         expect(slim.id).toBe("post_123");
         expect(slim.timestamp).toBe(1730000000000);
         expect(slim.approved).toBe(true);
-        expect(slim.fullStory).toEqual({ telugu: "పూర్తి వార్త" });
+        expect(slim.fullStory).toEqual({ telugu: "పూర్తి వార్త", english: "Full story" });
         expect(slim.rawText).toBeUndefined();
         expect(slim.scrapedHtml).toBeUndefined();
         expect(slim.aiDebugLog).toBeUndefined();
         expect(slim.internalEmbedding).toBeUndefined();
+    });
+
+    test("serializeSlimNewsPost trims localized fields when preferredLang is specified and preserves survey fields", () => {
+        const teOnly = serializeSlimNewsPost(
+            "post_te",
+            {
+                headline: { telugu: "తెలుగు హెడ్‌లైన్", english: "English Headline" },
+                content: { telugu: "తెలుగు సారాంశం", english: "English Summary" },
+                fullStory: { telugu: "పూర్తి కథనం", english: "Full English Story" },
+                approved: true,
+                type: "survey",
+                surveyQuestions: [{ id: "q1", questionText: { telugu: "ప్రశ్న" }, options: [{ id: "o1", text: { telugu: "అవును" } }] }],
+                votes: { o1: 5 },
+                realVotesCount: 5,
+                fakeVotesBase: 11000,
+                expiryTimestamp: 1800000000000,
+            },
+            "te"
+        );
+
+        expect(teOnly.headline).toEqual({ telugu: "తెలుగు హెడ్‌లైన్" });
+        expect(teOnly.content).toEqual({ telugu: "తెలుగు సారాంశం" });
+        expect(teOnly.fullStory).toEqual({ telugu: "పూర్తి కథనం" });
+        expect(teOnly.surveyQuestions).toHaveLength(1);
+        expect(teOnly.votes).toEqual({ o1: 5 });
+        expect(teOnly.expiryTimestamp).toBe(1800000000000);
+    });
+
+    test("normalizePreferredLang and trimLocalizedField safely handle all languages and fallbacks", () => {
+        expect(normalizePreferredLang("te")).toBe("te");
+        expect(normalizePreferredLang("TELUGU")).toBe("te");
+        expect(normalizePreferredLang("en")).toBe("en");
+        expect(normalizePreferredLang("hi")).toBe("hi");
+        expect(normalizePreferredLang("pa")).toBe("pa");
+        expect(normalizePreferredLang("gu")).toBe("gu");
+        expect(normalizePreferredLang("unknown")).toBeNull();
+        expect(normalizePreferredLang(undefined)).toBeNull();
+
+        expect(trimLocalizedField({ telugu: "తెలుగు", english: "Eng" }, "en")).toEqual({ english: "Eng" });
+        // Falls back to original object when requested language is missing
+        expect(trimLocalizedField({ telugu: "తెలుగు" }, "en")).toEqual({ telugu: "తెలుగు" });
+    });
+
+    test("encodePayloadWithGzip produces valid compressed gzip buffer significantly smaller than raw JSON", () => {
+        const sample = {
+            ok: true,
+            main: Array.from({ length: 15 }, (_, i) => ({
+                id: `post_${i}`,
+                headline: { telugu: "ఆంధ్రప్రదేశ్ తాజా వార్తలు - ముఖ్యమంత్రి కీలక సమీక్ష" },
+                content: { telugu: "రాష్ట్ర అభివృద్ధి ప్రాజెక్టులపై సమగ్ర సమీక్ష నిర్వహించారు. ".repeat(6) },
+            })),
+        };
+        const { jsonBuf, gzipBuf } = encodePayloadWithGzip(sample);
+        expect(gzipBuf.length).toBeLessThan(jsonBuf.length * 0.4);
+        const inflated = JSON.parse(zlib.gunzipSync(gzipBuf).toString("utf8"));
+        expect(inflated.ok).toBe(true);
+        expect(inflated.main).toHaveLength(15);
     });
 
     test("extractTimestampMs handles numbers, Firestore-like timestamps, and Dates", () => {
@@ -79,14 +142,16 @@ describe("feed_cache_api helpers", () => {
         expect(extractTimestampMs(new Date(1725000000000))).toBe(1725000000000);
     });
 
-    test("buildFeedCacheKey produces deterministic normalized cache keys", () => {
+    test("buildFeedCacheKey produces deterministic normalized cache keys including optional lang", () => {
         const key1 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 25);
         const key2 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 25);
         const key3 = buildFeedCacheKey("local", "news_hi", "UP", "Lucknow", 20);
         const key4 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 20, "m1700000000000_l1700000000000");
+        const key5 = buildFeedCacheKey("home", "news", "AP", "గుంటూరు", 25, "", "te");
         expect(key1).toBe(key2);
         expect(key1).not.toBe(key3);
         expect(key1).not.toBe(key4);
+        expect(key1).not.toBe(key5);
     });
 
     test("parseOptionalCursorMs validates positive epoch ms cursors", () => {
@@ -131,5 +196,31 @@ describe("feed_cache_api helpers", () => {
                 assignedMandal: "Tirupati",
             })
         ).toBeNull();
+    });
+
+    test("extractActiveOccupiedMandals returns only active reporter mandals and excludes suspended/subscribers", () => {
+        const occupied = extractActiveOccupiedMandals([
+            { id: "r1", data: { role: "REPORTER", assignedMandal: "గుంటూరు తూర్పు" } },
+            { id: "r2", data: { role: "STAFF_REPORTER", mandal: "తెనాలి" } },
+            { id: "r3", data: { role: "REPORTER", assignedMandal: "మంగళగిరి", suspended: true } },
+            { id: "r4", data: { role: "SUBSCRIBER", selectedMandal: "పొన్నూరు" } },
+        ]);
+        expect(occupied).toEqual(["గుంటూరు తూర్పు", "తెనాలి"]);
+    });
+
+    test("buildOccupiedMandalsByDistrict groups nationwide active reporters by canonical district", () => {
+        const map = buildOccupiedMandalsByDistrict([
+            { id: "r1", data: { role: "REPORTER", district: "Guntur", assignedMandal: "తెనాలి" } },
+            { id: "r2", data: { role: "STAFF_REPORTER", district: "గుంటూరు", mandal: "మంగళగిరి" } },
+            { id: "r3", data: { role: "REPORTER", district: "Lucknow", assignedMandal: "Bakshi Ka Talab" } },
+            { id: "r4", data: { role: "REPORTER", district: "Guntur", assignedMandal: "పొన్నూరు", suspended: true } },
+            { id: "r5", data: { role: "SUBSCRIBER", district: "Lucknow", selectedMandal: "Malihabad" } },
+        ]);
+        expect(map["Lucknow"]).toEqual(["Bakshi Ka Talab"]);
+        const gunturMandals = Object.values(map).flat();
+        expect(gunturMandals).toContain("తెనాలి");
+        expect(gunturMandals).toContain("మంగళగిరి");
+        expect(gunturMandals).not.toContain("పొన్నూరు");
+        expect(gunturMandals).not.toContain("Malihabad");
     });
 });

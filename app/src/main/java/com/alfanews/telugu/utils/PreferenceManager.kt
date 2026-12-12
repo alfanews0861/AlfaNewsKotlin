@@ -63,6 +63,8 @@ class PreferenceManager(context: Context) {
         private const val KEY_SEEN_LOCAL_ADS = "key_seen_local_ads"
         private const val KEY_LOCAL_ADS_CACHE_PREFIX = "key_local_ads_cache_"
         private const val KEY_LOCAL_ADS_TS_PREFIX = "key_local_ads_ts_"
+        private const val KEY_OCCUPIED_MANDALS_MAP_CACHE = "key_occupied_mandals_map_cache_v1"
+        private const val KEY_OCCUPIED_MANDALS_MAP_TS = "key_occupied_mandals_map_ts_v1"
         private const val KEY_REFERRED_BY = "key_referred_by"
         private const val KEY_REFERRER_PROCESSED = "key_referrer_processed"
         private const val KEY_INSTALL_ID = "key_app_install_id"
@@ -543,6 +545,34 @@ class PreferenceManager(context: Context) {
     fun getLocalAdsTimestamp(district: String): Long {
         return try {
             prefs.getLong("$KEY_LOCAL_ADS_TS_PREFIX$district", 0L)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    /**
+     * దేశవ్యాప్త ఆక్యుపైడ్ మండలాల మ్యాప్ మెటాడేటా కాషింగ్ (Zero Firestore Egress)
+     */
+    fun saveOccupiedMandalsMapCache(mapJson: String) {
+        try {
+            prefs.edit()
+                .putString(KEY_OCCUPIED_MANDALS_MAP_CACHE, mapJson)
+                .putLong(KEY_OCCUPIED_MANDALS_MAP_TS, System.currentTimeMillis())
+                .apply()
+        } catch (_: Exception) {}
+    }
+
+    fun getOccupiedMandalsMapCache(): String? {
+        return try {
+            prefs.getString(KEY_OCCUPIED_MANDALS_MAP_CACHE, null)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getOccupiedMandalsMapTimestamp(): Long {
+        return try {
+            prefs.getLong(KEY_OCCUPIED_MANDALS_MAP_TS, 0L)
         } catch (_: Exception) {
             0L
         }

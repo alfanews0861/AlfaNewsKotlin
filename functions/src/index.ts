@@ -542,14 +542,16 @@ async function findNewsDocAcrossCollections(
     return { doc: null, collectionName: fallbackCol };
 }
 
-const NEWS_CARD_CACHE_MAX = 25;
-const NEWS_CARD_CACHE_TTL_MS = 10 * 60 * 1000;
+const NEWS_CARD_CACHE_MAX = 80;
+const NEWS_CARD_CACHE_TTL_MS = 30 * 60 * 1000;
 const newsCardImageCache = new Map<string, { buf: Buffer; cacheHeader: string; expiresAt: number }>();
 
 export const getNewsCardImage = onRequest({
     region: REGION,
     memory: "512MiB",
-    cpu: 1
+    cpu: 1,
+    maxInstances: 5,
+    concurrency: 20
 }, async (req, res) => {
     const pathSegments = req.path.split('/').filter(Boolean);
     let fileName = pathSegments.pop() || "";
@@ -869,7 +871,12 @@ function fetchBaseWebHtml(): Promise<string> {
     });
 }
 
-export const shareNews = onRequest(async (req, res) => {
+export const shareNews = onRequest({
+    region: REGION,
+    memory: "256MiB",
+    maxInstances: 5,
+    concurrency: 60
+}, async (req, res) => {
     const rawRef = (req.query.ref as string) || (req.query.referrer as string) || (req.query.referrer_uid as string) || '';
     const cleanRef = typeof rawRef === 'string' ? rawRef.trim() : '';
 
@@ -1116,7 +1123,12 @@ export const shareNews = onRequest(async (req, res) => {
 
 // Dynamic SEO & Google News Sitemap Generator for Search Engines (Google, Bing)
 // Cost-optimized, loop-free, and partitioned to handle 100,000+ news articles cleanly.
-export const serveSitemap = onRequest(async (req, res) => {
+export const serveSitemap = onRequest({
+    region: REGION,
+    memory: "256MiB",
+    maxInstances: 2,
+    concurrency: 40
+}, async (req, res) => {
     try {
         const baseUrl = "https://alfanews.app";
         const path = (req.path || "").toLowerCase();

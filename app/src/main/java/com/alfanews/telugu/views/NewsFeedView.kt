@@ -37,6 +37,8 @@ import com.alfanews.telugu.models.User
 import com.alfanews.telugu.models.NewsPost
 import com.alfanews.telugu.services.AdMobService
 import com.alfanews.telugu.services.AdState
+import com.alfanews.telugu.services.MandalVacancyService
+import com.alfanews.telugu.services.RecruitmentApplyPrefill
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.alfanews.telugu.viewmodels.NewsFeedViewModel
 import com.google.android.gms.ads.nativead.NativeAd
@@ -53,7 +55,8 @@ fun NewsFeedView(
     onDistrictClick: () -> Unit = {},
     initialPostId: String? = null,
     onEditClick: (NewsPost) -> Unit = {},
-    onMenuClick: () -> Unit = {}
+    onMenuClick: () -> Unit = {},
+    onJoinReporterClick: (RecruitmentApplyPrefill?) -> Unit = {}
 ) {
     val news by viewModel.news.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
@@ -73,7 +76,9 @@ fun NewsFeedView(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
+            MandalVacancyService.invalidateGeoCache()
             viewModel.detectLocation(context, currentUser, language)
+            MandalVacancyService.preloadVacancy(context, currentUser, viewModelActiveDistrict)
         }
     }
 
@@ -156,7 +161,13 @@ fun NewsFeedView(
     val onProfileClickRemembered = remember(onProfileClick) { onProfileClick }
     val onDistrictClickRemembered = remember(onDistrictClick) { onDistrictClick }
     val onEditClickRemembered = remember(onEditClick) { onEditClick }
+    val onJoinReporterClickRemembered = remember(onJoinReporterClick) { onJoinReporterClick }
     val onAutoShareDoneRemembered = remember { { viewModel.setSharedPostId(null) } }
+
+    // Preload dynamic reporter recruitment vacancy in background before user reaches card #5
+    LaunchedEffect(currentUser?.id, viewModelActiveDistrict) {
+        MandalVacancyService.preloadVacancy(context, currentUser, viewModelActiveDistrict)
+    }
 
     LaunchedEffect(pagerState, news.size) {
         snapshotFlow { pagerState.currentPage }.collect { page ->
@@ -197,13 +208,13 @@ fun NewsFeedView(
                 }
             }
 
-            // 🚀 LOCAL AD PRELOADING: limit to 2 slots ahead to minimize concurrent network streams
+            // 🚀 LOCAL AD PRELOADING: limit to 2 slots ahead to minimize concurrent network streams (slot 0 is Reporter Recruitment card)
             (1..2).forEach { offset ->
                 val futurePage = page + offset
                 val isAdPage = (futurePage + 1) % 6 == 0
                 if (isAdPage && futurePage < totalCount) {
                     val adIndex = futurePage / 6
-                    if (adIndex < localAds.size) {
+                    if (adIndex > 0 && adIndex < localAds.size) {
                         val ad = localAds[adIndex]
                         if (ad.bannerUrl.isNotEmpty() && ad.adMediaType == com.alfanews.telugu.models.AdMediaType.IMAGE) {
                             val optimizedAdUrl = getOptimizedImageUrl(ad.bannerUrl)
@@ -227,11 +238,11 @@ fun NewsFeedView(
                 preloadedAds.remove(key)
             }
 
-            // 🚀 ADMOB PRELOADING: limit to 12 slots ahead
+            // 🚀 ADMOB PRELOADING: limit to 3 slots ahead (skip slot 0 which is Reporter Recruitment card)
             (1..3).forEach { offset ->
                 val futurePage = page + offset
                 val isAdSlot = (futurePage + 1) % 6 == 0
-                if (isAdSlot && futurePage < totalCount) {
+                if (isAdSlot && futurePage < totalCount && (futurePage / 6) > 0) {
                     loadAdForPage(futurePage)
                 }
             }
@@ -273,16 +284,26 @@ fun NewsFeedView(
                     val isAdPage = (page + 1) % 6 == 0
                     if (isAdPage) {
                         val adIndex = page / 6
+                        if (adIndex == 0) {
+                            // First ad slot right after the 5th news card -> Dynamic Reporter Wanted card
+                            ReporterRecruitmentAdCardView(
+                                currentUser = currentUser,
+                                selectedDistrict = viewModelActiveDistrict,
+                                onApplyClick = onJoinReporterClickRemembered,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
                         val adState = preloadedAds[page]
                         val totalLocalCount = localAds.size
                         // 🚀 derivedStateOf → recompose only when actual active state changes
                         val isCurrentPage by remember { derivedStateOf { pagerState.currentPage == page } }
                         
                         // 🚀 PRIORITY LOGIC:
-                        // Slot 1 (Page 6) & Slot 2 (Page 12) -> Prefer Local Ads
+                        // Slot 1 (Page 6) -> Dynamic Reporter Recruitment card
+                        // Slot 2 (Page 12) -> Prefer Local Ads
                         // Slot 3+ -> Alternate between AdMob and Local Ads
                         
-                        val strictlyLocal = adIndex == 0 || adIndex == 1
+                        val strictlyLocal = adIndex == 1
                         val preferAdMob = if (strictlyLocal) false else adIndex % 2 == 0
 
                         if (preferAdMob) {
@@ -313,6 +334,7 @@ fun NewsFeedView(
                                 // Loading state (no local ads)
                                 AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true)
                             }
+                        }
                         }
                     } else {
                         val newsIndex = page - (page / 6)

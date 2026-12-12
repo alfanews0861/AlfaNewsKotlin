@@ -42,6 +42,15 @@ val Mallanna = FontFamily(
     Font(R.font.mallanna_regular, FontWeight.Normal)
 )
 
+// Anek Telugu (Regular weight ONLY - used on the dynamic reporter recruitment card)
+val AnekTelugu = FontFamily(
+    GoogleFontImpl(
+        googleFont = GoogleFont("Anek Telugu"),
+        fontProvider = GoogleFontsProvider,
+        weight = FontWeight.Normal
+    )
+)
+
 // Hindi / Devanagari (Ek Type Rounded)
 val Baloo2 = FontFamily(
     GoogleFontImpl(

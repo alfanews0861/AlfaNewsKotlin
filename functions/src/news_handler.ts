@@ -1232,7 +1232,8 @@ export async function processNewsPostUpdateTransition(
 export const onNewsPostUpdated = onDocumentUpdated({
     document: "news/{postId}",
     region: REGION,
-    memory: "512MiB",
+    memory: "256MiB",
+    concurrency: 40,
     timeoutSeconds: 60,
     maxInstances: 3
 }, async (event) => {
@@ -3307,7 +3308,8 @@ function createEditionUpdatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'ne
     return onDocumentUpdated({
         document: `${collectionName}/{postId}`,
         region: REGION,
-        memory: "512MiB",
+        memory: "256MiB",
+        concurrency: 40,
         timeoutSeconds: 60,
         maxInstances: 3
     }, async (event) => {

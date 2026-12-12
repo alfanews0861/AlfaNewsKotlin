@@ -50,4 +50,14 @@ test('buildCachedFeedUrl builds normalized query strings without user-specific c
 
   const vrUrl = buildCachedFeedUrl({ type: 'verified_reporters' }, 'alfanews.app');
   assert.equal(vrUrl, '/api/feed?type=verified_reporters');
+
+  const omUrl = buildCachedFeedUrl({ type: 'occupied_mandals', district: 'గుంటూరు' }, 'alfanews.app');
+  assert.ok(omUrl.startsWith('/api/feed?type=occupied_mandals'));
+  assert.ok(omUrl.includes('district='));
+
+  const omMapUrl = buildCachedFeedUrl({ type: 'occupied_mandals_map' }, 'alfanews.app');
+  assert.equal(omMapUrl, '/api/feed?type=occupied_mandals_map');
+
+  const langUrl = buildCachedFeedUrl({ type: 'home', col: 'news', state: 'AP', limit: 25, lang: 'TE' }, 'alfanews.app');
+  assert.ok(langUrl.includes('lang=te'));
 });

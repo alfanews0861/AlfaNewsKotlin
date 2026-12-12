@@ -29,6 +29,7 @@ import com.alfanews.telugu.models.ThemeMode
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.models.UserRole
 import com.alfanews.telugu.BuildConfig
+import com.alfanews.telugu.services.RecruitmentApplyPrefill
 import com.alfanews.telugu.ui.theme.Mallanna
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.alfanews.telugu.viewmodels.MainViewModel
@@ -120,6 +121,7 @@ fun MainScreen(
     var showPostNewsPage by remember { mutableStateOf(false) }
     var showPostSurveyPage by remember { mutableStateOf(false) }
     var showJoinReporterPage by remember { mutableStateOf(false) }
+    var joinReporterPrefill by remember { mutableStateOf<RecruitmentApplyPrefill?>(null) }
     var showEditProfilePage by remember { mutableStateOf(false) }
     var showIdCardPage by remember { mutableStateOf(false) }
     var editingNewsPost by remember { mutableStateOf<NewsPost?>(null) }
@@ -158,7 +160,10 @@ fun MainScreen(
                     showPostSurveyPage = false
                     mainViewModel.setActiveTab("home")
                 }
-                showJoinReporterPage -> showJoinReporterPage = false
+                showJoinReporterPage -> {
+                    showJoinReporterPage = false
+                    joinReporterPrefill = null
+                }
                 showEditProfilePage -> showEditProfilePage = false
                 showIdCardPage -> showIdCardPage = false
                 activeTab == "profile" && adminActivePage != "profile" -> mainViewModel.setAdminActivePage("profile")
@@ -196,6 +201,7 @@ fun MainScreen(
                     showPostNewsPage = false
                     showPostSurveyPage = false
                     showJoinReporterPage = false
+                    joinReporterPrefill = null
                     showEditProfilePage = false
                     showIdCardPage = false
                     mainViewModel.setReporterIdToShow(null)
@@ -229,6 +235,7 @@ fun MainScreen(
                     showPostNewsPage = false
                     showPostSurveyPage = false
                     showJoinReporterPage = false
+                    joinReporterPrefill = null
                     showEditProfilePage = false
                     showIdCardPage = false
                     mainViewModel.setReporterIdToShow(null)
@@ -356,7 +363,10 @@ fun MainScreen(
                                         showPostSurveyPage = false
                                         mainViewModel.setActiveTab("home")
                                     }
-                                    showJoinReporterPage -> showJoinReporterPage = false
+                                    showJoinReporterPage -> {
+                                        showJoinReporterPage = false
+                                        joinReporterPrefill = null
+                                    }
                                     showEditProfilePage -> showEditProfilePage = false
                                     showIdCardPage -> showIdCardPage = false
                                     activeTab == "profile" && adminActivePage != "profile" -> mainViewModel.setAdminActivePage("profile")
@@ -419,6 +429,7 @@ fun MainScreen(
                             // Reset overlay states when switching tabs via footer
                             showPostNewsPage = false
                             showJoinReporterPage = false
+                            joinReporterPrefill = null
                             showEditProfilePage = false
                             showIdCardPage = false
                             mainViewModel.setReporterIdToShow(null)
@@ -626,15 +637,21 @@ fun MainScreen(
                         )
                     } else if (showJoinReporterPage) {
                         JoinReporterPageView(
-                            onClose = { showJoinReporterPage = false },
+                            onClose = {
+                                showJoinReporterPage = false
+                                joinReporterPrefill = null
+                            },
                             onNavigateToLogin = {
                                 showJoinReporterPage = false
+                                joinReporterPrefill = null
                                 mainViewModel.setActiveTab("profile")
                             },
                             onOpenChat = {
                                 showJoinReporterPage = false
+                                joinReporterPrefill = null
                                 mainViewModel.setActiveTab("messages")
-                            }
+                            },
+                            prefill = joinReporterPrefill
                         )
                     } else if (showEditProfilePage && user != null) {
                         EditProfilePageView(
@@ -670,7 +687,11 @@ fun MainScreen(
                                     editingNewsPost = post
                                     showPostNewsPage = true
                                 },
-                                onMenuClick = { scope.launch { drawerState.open() } }
+                                onMenuClick = { scope.launch { drawerState.open() } },
+                                onJoinReporterClick = { prefill ->
+                                    joinReporterPrefill = prefill
+                                    showJoinReporterPage = true
+                                }
                             )
                             "local" -> {
                                 if (localNewsFeedViewModel != null) {
@@ -685,7 +706,11 @@ fun MainScreen(
                                             editingNewsPost = post
                                             showPostNewsPage = true
                                         },
-                                        onMenuClick = { scope.launch { drawerState.open() } }
+                                        onMenuClick = { scope.launch { drawerState.open() } },
+                                        onJoinReporterClick = { prefill ->
+                                            joinReporterPrefill = prefill
+                                            showJoinReporterPage = true
+                                        }
                                     )
                                 } else {
                                     LocalNewsFeedView(
@@ -698,7 +723,11 @@ fun MainScreen(
                                             editingNewsPost = post
                                             showPostNewsPage = true
                                         },
-                                        onMenuClick = { scope.launch { drawerState.open() } }
+                                        onMenuClick = { scope.launch { drawerState.open() } },
+                                        onJoinReporterClick = { prefill ->
+                                            joinReporterPrefill = prefill
+                                            showJoinReporterPage = true
+                                        }
                                     )
                                 }
                             }
@@ -722,6 +751,7 @@ fun MainScreen(
                                                     showPostSurveyPage = true
                                                 }
                                                 "join_reporter" -> {
+                                                    joinReporterPrefill = null
                                                     showJoinReporterPage = true
                                                 }
                                                 "classified" -> {
@@ -823,7 +853,11 @@ fun MainScreen(
                                     editingNewsPost = post
                                     showPostNewsPage = true
                                 },
-                                onMenuClick = { scope.launch { drawerState.open() } }
+                                onMenuClick = { scope.launch { drawerState.open() } },
+                                onJoinReporterClick = { prefill ->
+                                    joinReporterPrefill = prefill
+                                    showJoinReporterPage = true
+                                }
                             )
                         }
                     }

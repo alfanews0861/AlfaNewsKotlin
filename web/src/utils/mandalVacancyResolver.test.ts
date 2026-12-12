@@ -5,8 +5,11 @@ import {
   extractActiveOccupiedMandals,
   getAdjacentDistrictCandidates,
   getRecruitmentAdCopy,
+  matchGeoAddressToMandal,
+  matchGeoDistrict,
   normalizeMandalName,
   resolveVacantMandalInDistrict,
+  toPhoneticSkeleton,
 } from './mandalVacancyResolver.ts';
 
 test('normalizeMandalName strips spaces, zero-width chars, punctuation, and mandal suffixes', () => {
@@ -85,6 +88,140 @@ test('returns null when every mandal in the district is already occupied', () =>
 test('getAdjacentDistrictCandidates returns nearest districts in the state', () => {
   const districts = ['గుంటూరు', 'బాపట్ల', 'పల్నాడు', 'ప్రకాశం'];
   assert.deepEqual(getAdjacentDistrictCandidates(districts, 'బాపట్ల', 2), ['పల్నాడు', 'గుంటూరు']);
+});
+
+test('toPhoneticSkeleton aligns English and Telugu mandal spellings accurately', () => {
+  assert.equal(toPhoneticSkeleton('Nellore'), toPhoneticSkeleton('నెల్లూరు'));
+  assert.equal(toPhoneticSkeleton('Chejerla'), toPhoneticSkeleton('చేజర్ల'));
+  assert.equal(toPhoneticSkeleton('Kovur'), toPhoneticSkeleton('కోవూరు'));
+  assert.equal(toPhoneticSkeleton('Buchireddypalem'), toPhoneticSkeleton('బుచ్చిరెడ్డిపాలెం'));
+  assert.equal(toPhoneticSkeleton('Muthukur'), toPhoneticSkeleton('ముత్తుకూరు'));
+  assert.equal(toPhoneticSkeleton('Indukurpet'), toPhoneticSkeleton('ఇందుకూరుపేట'));
+  assert.equal(toPhoneticSkeleton('Secunderabad'), toPhoneticSkeleton('సికింద్రాబాద్'));
+});
+
+test('matchGeoAddressToMandal resolves Nellore Urban, Nellore Rural, Chejerla, Kovur, and expansion tehsils from English or Telugu Nominatim responses', () => {
+  const nelloreMandals = [
+    'నెల్లూరు అర్బన్',
+    'నెల్లూరు రూరల్',
+    'బుచ్చిరెడ్డిపాలెం',
+    'కోవూరు',
+    'ఇందుకూరుపేట',
+    'తోటపల్లిగూడూరు',
+    'ముత్తుకూరు',
+    'వెంకటాచలం',
+    'చేజర్ల',
+  ];
+
+  // User physically in Nellore Urban (suburb not a mandal -> falls through to city/county "Nellore")
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: nelloreMandals,
+      geoCandidates: ['Magunta Layout', 'Nellore', 'Nellore Municipal Corporation'],
+    }),
+    'నెల్లూరు అర్బన్'
+  );
+
+  // Explicit Nellore Rural
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: nelloreMandals,
+      geoCandidates: ['Pottepalem', 'Nellore Rural', 'Nellore'],
+    }),
+    'నెల్లూరు రూరల్'
+  );
+
+  // English mandal names match canonical Telugu mandals
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: nelloreMandals,
+      geoCandidates: ['Chejerla Mandal'],
+    }),
+    'చేజర్ల'
+  );
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: nelloreMandals,
+      geoCandidates: ['Inamadugu', 'Kovur', 'Nellore'],
+    }),
+    'కోవూరు'
+  );
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: nelloreMandals,
+      geoCandidates: ['Buchireddypalem'],
+    }),
+    'బుచ్చిరెడ్డిపాలెం'
+  );
+
+  // Directional qualifier matching (e.g. Guntur West)
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: ['గుంటూరు తూర్పు', 'గుంటూరు పశ్చిమ', 'గుంటూరు రూరల్', 'మంగళగిరి'],
+      geoCandidates: ['Guntur West'],
+    }),
+    'గుంటూరు పశ్చిమ'
+  );
+
+  // Expansion state headquarter tehsil ("Lucknow" -> "Lucknow Sadar")
+  assert.equal(
+    matchGeoAddressToMandal({
+      districtMandals: ['Lucknow Sadar', 'Mohanlalganj', 'Malihabad'],
+      geoCandidates: ['Lucknow'],
+    }),
+    'Lucknow Sadar'
+  );
+
+  // End-to-end Nellore Urban scenario: live GPS detects Nellore Urban; when vacant, announces Nellore Urban (not Chejerla)
+  const detectedLiveMandal = matchGeoAddressToMandal({
+    districtMandals: nelloreMandals,
+    geoCandidates: ['Vedayapalem', 'Nellore'],
+  });
+  assert.equal(detectedLiveMandal, 'నెల్లూరు అర్బన్');
+
+  const vacantLive = resolveVacantMandalInDistrict({
+    districtMandals: nelloreMandals,
+    occupiedMandals: ['కోవూరు'],
+    userMandal: detectedLiveMandal,
+  });
+  assert.ok(vacantLive);
+  assert.equal(vacantLive.targetMandal, 'నెల్లూరు అర్బన్');
+  assert.equal(vacantLive.isNeighborMandal, false);
+
+  // If Nellore Urban already has a reporter, picks nearest vacant neighbor (Nellore Rural), NOT Chejerla
+  const occupiedLive = resolveVacantMandalInDistrict({
+    districtMandals: nelloreMandals,
+    occupiedMandals: ['నెల్లూరు అర్బన్'],
+    userMandal: detectedLiveMandal,
+  });
+  assert.ok(occupiedLive);
+  assert.equal(occupiedLive.targetMandal, 'నెల్లూరు రూరల్');
+  assert.equal(occupiedLive.isNeighborMandal, true);
+});
+
+test('matchGeoDistrict resolves English & Telugu Nominatim district names to canonical districts', () => {
+  const apDistricts = ['గుంటూరు', 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', 'విశాఖపట్నం', 'తిరుపతి'];
+  assert.equal(
+    matchGeoDistrict({
+      stateDistricts: apDistricts,
+      geoDistrictCandidates: ['Sri Potti Sriramulu Nellore'],
+    }),
+    'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు'
+  );
+  assert.equal(
+    matchGeoDistrict({
+      stateDistricts: apDistricts,
+      geoDistrictCandidates: ['Nellore'],
+    }),
+    'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు'
+  );
+  assert.equal(
+    matchGeoDistrict({
+      stateDistricts: apDistricts,
+      geoDistrictCandidates: ['Guntur District'],
+    }),
+    'గుంటూరు'
+  );
 });
 
 test('getRecruitmentAdCopy renders native local language for UP (Hindi), PB (Punjabi), GJ (Gujarati), AP/TS (Telugu), and GA (English)', () => {

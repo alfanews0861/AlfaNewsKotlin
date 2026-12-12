@@ -39,6 +39,8 @@ import com.alfanews.telugu.models.User
 import com.alfanews.telugu.models.NewsPost
 import com.alfanews.telugu.services.AdMobService
 import com.alfanews.telugu.services.AdState
+import com.alfanews.telugu.services.MandalVacancyService
+import com.alfanews.telugu.services.RecruitmentApplyPrefill
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.alfanews.telugu.utils.Constants
 import com.alfanews.telugu.viewmodels.LocalNewsFeedViewModel
@@ -60,7 +62,8 @@ fun LocalNewsFeedView(
     onProfileClick: () -> Unit = {},
     onReporterClick: (String) -> Unit = {},
     onEditClick: (NewsPost) -> Unit = {},
-    onMenuClick: () -> Unit = {}
+    onMenuClick: () -> Unit = {},
+    onJoinReporterClick: (RecruitmentApplyPrefill?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,7 +103,9 @@ fun LocalNewsFeedView(
     ) { isGranted ->
         hasLocationPermission = isGranted
         if (isGranted) {
+            MandalVacancyService.invalidateGeoCache()
             viewModel.detectLocation(context, currentUser)
+            MandalVacancyService.preloadVacancy(context, currentUser, viewModelActiveDistrict)
         }
     }
 
@@ -143,6 +148,12 @@ fun LocalNewsFeedView(
     val onReporterClickRemembered = remember(onReporterClick) { onReporterClick }
     val onProfileClickRemembered = remember(onProfileClick) { onProfileClick }
     val onEditClickRemembered = remember(onEditClick) { onEditClick }
+    val onJoinReporterClickRemembered = remember(onJoinReporterClick) { onJoinReporterClick }
+
+    // Preload dynamic reporter recruitment vacancy in background before user reaches card #5
+    LaunchedEffect(currentUser?.id, viewModelActiveDistrict) {
+        MandalVacancyService.preloadVacancy(context, currentUser, viewModelActiveDistrict)
+    }
 
     val totalCount = remember(news.size) {
         val newsCount = news.size
@@ -206,27 +217,29 @@ fun LocalNewsFeedView(
                 }
             }
 
-            // 🚀 LOCAL AD PRELOADING: limit to 2 slots ahead
+            // 🚀 LOCAL AD & ADMOB PRELOADING: limit to 2 slots ahead (skip slot 0 which is Reporter Recruitment card)
             (1..2).forEach { offset ->
                 val futurePage = page + offset
                 val isAdPage = (futurePage + 1) % 6 == 0
                 if (isAdPage && futurePage < totalCount) {
                     val adIndex = futurePage / 6
-                    if (adIndex < localAds.size) {
-                        val ad = localAds[adIndex]
-                        if (ad.bannerUrl.isNotEmpty() && ad.adMediaType == com.alfanews.telugu.models.AdMediaType.IMAGE) {
-                            val optimizedAdUrl = getOptimizedImageUrl(ad.bannerUrl)
-                            val request = ImageRequest.Builder(context)
-                                .data(optimizedAdUrl)
-                                .allowHardware(true)
-                                .crossfade(false)
-                                .build()
-                            SingletonImageLoader.get(context).enqueue(request)
+                    if (adIndex > 0) {
+                        if (adIndex < localAds.size) {
+                            val ad = localAds[adIndex]
+                            if (ad.bannerUrl.isNotEmpty() && ad.adMediaType == com.alfanews.telugu.models.AdMediaType.IMAGE) {
+                                val optimizedAdUrl = getOptimizedImageUrl(ad.bannerUrl)
+                                val request = ImageRequest.Builder(context)
+                                    .data(optimizedAdUrl)
+                                    .allowHardware(true)
+                                    .crossfade(false)
+                                    .build()
+                                SingletonImageLoader.get(context).enqueue(request)
+                            }
                         }
+
+                        // AdMob preloading
+                        loadAdForPage(futurePage)
                     }
-                    
-                    // AdMob preloading
-                    loadAdForPage(futurePage)
                 }
             }
 
@@ -309,16 +322,26 @@ fun LocalNewsFeedView(
                 val isAdPagePager = (page + 1) % 6 == 0
                 if (isAdPagePager) {
                     val adIndex = page / 6
+                    if (adIndex == 0) {
+                        // First ad slot right after the 5th news card -> Dynamic Reporter Wanted card
+                        ReporterRecruitmentAdCardView(
+                            currentUser = currentUser,
+                            selectedDistrict = viewModelActiveDistrict,
+                            onApplyClick = onJoinReporterClickRemembered,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
                     val adState = preloadedAds[page]
                     val totalLocalCount = localAds.size
                     // 🚀 derivedStateOf → recompose only when active state actually changes
                     val isCurrentPage by remember { derivedStateOf { pagerState.currentPage == page } }
  
                     // 🚀 PRIORITY LOGIC:
-                    // Slot 1 (Page 6) & Slot 2 (Page 12) -> Prefer Local Ads
+                    // Slot 1 (Page 6) -> Dynamic Reporter Recruitment card
+                    // Slot 2 (Page 12) -> Prefer Local Ads
                     // Slot 3+ -> Alternate between AdMob and Local Ads
                     
-                    val strictlyLocal = adIndex == 0 || adIndex == 1
+                    val strictlyLocal = adIndex == 1
                     val preferAdMob = if (strictlyLocal) false else adIndex % 2 == 0
  
                     if (preferAdMob) {
@@ -352,6 +375,7 @@ fun LocalNewsFeedView(
                             // Loading state (no local ads)
                             AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true)
                         }
+                    }
                     }
                 } else {
                     val newsIndex = page - (page / 6)

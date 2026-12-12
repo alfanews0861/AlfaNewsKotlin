@@ -477,16 +477,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                     } else null
                 }
 
-                // 🚀 PARALLEL SURVEY FETCH: Run concurrently so it never adds serial latency
-                val surveyDeferred = async(Dispatchers.IO) {
-                    if (initialPostId == null) {
-                        try {
-                            fetchActiveSurvey()
-                        } catch (_: Exception) { null }
-                    } else null
-                }
-
-                // 🌐 PHASE 2: Server-Side CDN Edge Cache (/api/feed?type=home) — ~25 KB Gzipped, 0 Firestore Internet Egress, 0 device disk cache!
+                // 🌐 PHASE 2: Server-Side CDN Edge Cache (/api/feed?type=home) — ~30 KB Gzipped, 0 Firestore Internet Egress, 0 device disk cache!
                 val edgeFeed = com.alfanews.telugu.services.FeedEdgeCacheService.fetchHomeFeed(
                     collection = collectionName,
                     stateCode = activeStateCode.name,
@@ -510,7 +501,15 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                         val edgeGreeting = edgeFeed.greeting?.takeIf {
                             initialPostId == null && prefs.getPostViewCount(it.id) < 2
                         }
-                        val edgeSurvey = kotlinx.coroutines.withTimeoutOrNull(400L) { surveyDeferred.await() }
+                        val edgeSurvey = if (initialPostId == null) {
+                            if (edgeFeed.hasSurveysField) {
+                                selectMatchingActiveSurvey(edgeFeed.activeSurveys, district)
+                            } else {
+                                kotlinx.coroutines.withTimeoutOrNull(400L) {
+                                    try { fetchActiveSurvey() } catch (_: Exception) { null }
+                                }
+                            }
+                        } else null
 
                         val edgeBlended = withContext(Dispatchers.Default) {
                             val fastCandidates = edgeFilteredMain.filter {
@@ -675,7 +674,13 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                     } else null
                 }
 
-                // surveyDeferred already launched in parallel above before Edge CDN / Firestore split
+                val surveyDeferred = async(Dispatchers.IO) {
+                    if (initialPostId == null) {
+                        try {
+                            fetchActiveSurvey()
+                        } catch (_: Exception) { null }
+                    } else null
+                }
 
                 // ⚡ SERVER FAST PATH (< 300ms): Await lightweight 10-doc query FIRST & display Top 3 immediately
                 // Anchoring these exact 3 posts prevents UI flicker and keeps Fast Path 3 intact while 40/30/30 blends from index 3+
@@ -1141,6 +1146,38 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         } catch (e: Exception) { null }
     }
 
+    private fun selectMatchingActiveSurvey(surveys: List<NewsPost>, currentDist: String?): NewsPost? {
+        if (surveys.isEmpty()) return null
+        val userState: String? = when {
+            currentDist == null -> null
+            currentDist == "హైదరాబాద్" -> AnalyticsService.getStateEngagementRatio()
+            else -> mapDistrictToState(currentDist)
+        }
+
+        return surveys.firstOrNull { survey ->
+            if (survey.isExpired) return@firstOrNull false
+
+            // 1. Filter by State
+            if (userState != null && userState != "BOTH") {
+                val surveyState = survey.state
+                if (surveyState != null && surveyState != userState) {
+                    return@firstOrNull false
+                }
+            }
+
+            // 2. Filter by District (if not global/state-wide)
+            if (!survey.isGlobal) {
+                if (currentDist != null) {
+                    val matchesUserDistrict = (survey.district.equals(currentDist, ignoreCase = true) ||
+                        survey.categories.any { it.equals(currentDist, ignoreCase = true) })
+                    if (!matchesUserDistrict) return@firstOrNull false
+                }
+            }
+
+            true
+        }
+    }
+
     private suspend fun fetchActiveSurvey(): NewsPost? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val currentDist = _userDistrict.value
@@ -1161,35 +1198,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                 .get().await()
             
             val surveys = snapshot.documents.mapNotNull { mapDocumentToNewsPost(it) }
-            
-            val userState: String? = when {
-                currentDist == null -> null
-                currentDist == "హైదరాబాద్" -> AnalyticsService.getStateEngagementRatio()
-                else -> mapDistrictToState(currentDist)
-            }
-
-            val matchingSurvey = surveys.firstOrNull { survey ->
-                if (survey.isExpired) return@firstOrNull false
-
-                // 1. Filter by State
-                if (userState != null && userState != "BOTH") {
-                    val surveyState = survey.state
-                    if (surveyState != null && surveyState != userState) {
-                        return@firstOrNull false
-                    }
-                }
-
-                // 2. Filter by District (if not global/state-wide)
-                if (!survey.isGlobal) {
-                    if (currentDist != null) {
-                        val matchesUserDistrict = (survey.district.equals(currentDist, ignoreCase = true) ||
-                            survey.categories.any { it.equals(currentDist, ignoreCase = true) })
-                        if (!matchesUserDistrict) return@firstOrNull false
-                    }
-                }
-
-                true
-            }
+            val matchingSurvey = selectMatchingActiveSurvey(surveys, currentDist)
 
             if (matchingSurvey != null) {
                 cachedActiveSurvey = matchingSurvey

@@ -20,7 +20,9 @@ data class CachedHomeFeedResult(
     val greeting: NewsPost?,
     val mainLastTs: Long?,
     val stateLastTs: Long?,
-    val localLastTs: Long?
+    val localLastTs: Long?,
+    val activeSurveys: List<NewsPost> = emptyList(),
+    val hasSurveysField: Boolean = false
 )
 
 data class CachedLocalFeedResult(
@@ -71,6 +73,7 @@ object FeedEdgeCacheService {
                 .addQueryParameter("type", "home")
                 .addQueryParameter("col", collection.ifBlank { "news" })
                 .addQueryParameter("limit", limit.coerceIn(5, 35).toString())
+                .addQueryParameter("lang", language.code)
 
             if (!stateCode.isNullOrBlank()) {
                 urlBuilder.addQueryParameter("state", stateCode.trim())
@@ -92,6 +95,8 @@ object FeedEdgeCacheService {
             val statePosts = parsePostList(root["statePosts"], language)
             val local = parsePostList(root["local"], language)
             val greeting = parseSinglePost(root["greeting"], language)
+            val hasSurveysField = root.containsKey("activeSurveys")
+            val activeSurveys = if (hasSurveysField) parsePostList(root["activeSurveys"], language) else emptyList()
 
             if (main.isEmpty() && statePosts.isEmpty() && local.isEmpty()) {
                 return@withContext null
@@ -112,7 +117,9 @@ object FeedEdgeCacheService {
                 greeting = greeting,
                 mainLastTs = mainLastTs,
                 stateLastTs = stateLastTs,
-                localLastTs = localLastTs
+                localLastTs = localLastTs,
+                activeSurveys = activeSurveys,
+                hasSurveysField = hasSurveysField
             )
         } catch (e: Exception) {
             Log.w(TAG, "fetchHomeFeed fallback to Firestore: ${e.message}")
@@ -133,6 +140,7 @@ object FeedEdgeCacheService {
                 .addQueryParameter("type", "local")
                 .addQueryParameter("col", collection.ifBlank { "news" })
                 .addQueryParameter("limit", limit.coerceIn(5, 35).toString())
+                .addQueryParameter("lang", language.code)
 
             if (!stateCode.isNullOrBlank()) {
                 urlBuilder.addQueryParameter("state", stateCode.trim())
@@ -184,6 +192,58 @@ object FeedEdgeCacheService {
             CachedVerifiedReportersResult(ids = ids, names = names)
         } catch (e: Exception) {
             Log.w(TAG, "fetchVerifiedReporters edge fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchOccupiedMandals(district: String): List<String>? = withContext(Dispatchers.IO) {
+        val clean = district.trim()
+        if (clean.isEmpty()) return@withContext null
+        try {
+            val url = FEED_ENDPOINT.toHttpUrl().newBuilder()
+                .addQueryParameter("type", "occupied_mandals")
+                .addQueryParameter("district", clean)
+                .build()
+                .toString()
+
+            val root = executeGetJson(url) ?: return@withContext null
+            if (root["ok"] != true) return@withContext null
+            val rawList = (root["occupiedMandals"] as? List<*>) ?: return@withContext null
+            rawList.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchOccupiedMandals edge fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Fetches the single nationwide occupied mandals map across all Indian districts
+     * (~3-5 KB gzipped, cached 2 hours on global CDN). Zero direct Firestore reads/egress.
+     */
+    suspend fun fetchOccupiedMandalsMap(): Map<String, List<String>>? = withContext(Dispatchers.IO) {
+        try {
+            val url = FEED_ENDPOINT.toHttpUrl().newBuilder()
+                .addQueryParameter("type", "occupied_mandals_map")
+                .build()
+                .toString()
+
+            val root = executeGetJson(url) ?: return@withContext null
+            if (root["ok"] != true) return@withContext null
+            val rawByDistrict = (root["byDistrict"] as? Map<*, *>) ?: return@withContext null
+
+            val result = HashMap<String, List<String>>(rawByDistrict.size)
+            for ((k, v) in rawByDistrict) {
+                val distKey = k?.toString()?.trim() ?: continue
+                if (distKey.isEmpty()) continue
+                val rawList = v as? List<*> ?: continue
+                val mandals = rawList.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                if (mandals.isNotEmpty()) {
+                    result[distKey] = mandals
+                }
+            }
+            result
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchOccupiedMandalsMap edge fetch failed: ${e.message}")
             null
         }
     }
