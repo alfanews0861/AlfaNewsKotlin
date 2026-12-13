@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { NewsPost, Language } from '../../types';
 import { CloudSun, Wind, Droplets, Image as ImageIcon, Flame, Share2, CheckCircle, ExternalLink, HelpCircle } from 'lucide-react';
-import { formatRelativeTime } from './portalUtils';
+import { formatRelativeTime, FALLBACK_NEWS_IMAGE } from './portalUtils';
 import { getPreferredPlayStoreUrl, openNativePlayStore } from '../../utils/playStoreHelper';
 import { getOptimizedImageUrl } from '../../utils/imageHelper';
 import {
@@ -350,7 +350,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ posts, language = 'te', active
   const rawCartoonImg = (cartoonPost?.mediaUrl || cartoonPost?.mediaUrls?.[0] || '').trim();
   const cartoonImg = rawCartoonImg
     ? getOptimizedImageUrl(rawCartoonImg, 720)
-    : 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=800&auto=format&fit=crop&q=60';
+    : FALLBACK_NEWS_IMAGE;
   const cartoonHeadline = (cartoonPost ? getLocalizedText(cartoonPost.headline, langCode) : '') || ui.defaultCartoonHead;
   const cartoonPunchline =
     (cartoonPost ? (getLocalizedText(cartoonPost.fullStory, langCode) || getLocalizedText(cartoonPost.content, langCode)) : '') ||
@@ -533,7 +533,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ posts, language = 'te', active
                     src={img}
                     alt=""
                     className="w-14 h-12 object-cover object-top rounded-lg shrink-0 group-hover:opacity-90"
-                    onError={(e: any) => { e.target.style.display = 'none'; }}
+                    onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                   />
                 )}
               </div>

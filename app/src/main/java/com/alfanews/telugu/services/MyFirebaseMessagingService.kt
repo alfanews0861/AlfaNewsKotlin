@@ -517,7 +517,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
      */
     private fun getDefaultLargeIcon(): Bitmap? {
         return try {
-            BitmapFactory.decodeResource(resources, R.drawable.app_icon_new)
+            BitmapFactory.decodeResource(resources, R.drawable.fallback_news_image)
         } catch (e: Exception) {
             null
         }
@@ -887,7 +887,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     if (squareThumbBitmap != null) {
                         setImageViewBitmap(R.id.notif_thumb, squareThumbBitmap)
                     } else {
-                        setImageViewResource(R.id.notif_thumb, R.drawable.app_icon_new)
+                        setImageViewResource(R.id.notif_thumb, R.drawable.fallback_news_image)
                     }
                     if (hasBadgeRow) {
                         setViewVisibility(R.id.notif_badge_row, View.VISIBLE)

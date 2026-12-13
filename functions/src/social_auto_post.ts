@@ -704,7 +704,7 @@ export const testDistrictSocialPost = onCall({
 
     const sampleHeadline = customMessage || `ఆల్ఫా న్యూస్ (${districtId}) టెస్ట్ పోస్ట్ - Alfa News Test`;
     const sampleContent = `ఇది ఆల్ఫా న్యూస్ సిస్టమ్ ద్వారా ఆటోమేటిక్‌గా పంపబడిన టెస్ట్ పోస్ట్. పేజీ కనెక్షన్ విజయవంతంగా పూర్తయింది.`;
-    const sampleImageUrl = customImageUrl || "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1080&h=1080&fit=crop&fm=jpg";
+    const sampleImageUrl = customImageUrl || "https://wsrv.nl/?url=https%3A%2F%2Falfanews.app%2Fdefault_news_image.jpg&w=1080&output=jpg&q=85";
 
 
     const caption = buildPostCaption(

@@ -30,7 +30,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.NewsPost
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.models.UserRole
@@ -477,6 +479,8 @@ fun ManagePostsPageView(
                                 ) {
                                     AsyncImage(
                                         model = getOptimizedImageUrl(post.mediaUrl),
+                                        fallback = painterResource(id = R.drawable.fallback_news_image),
+                                        error = painterResource(id = R.drawable.fallback_news_image),
                                         contentDescription = null,
                                         modifier = Modifier
                                             .size(90.dp)

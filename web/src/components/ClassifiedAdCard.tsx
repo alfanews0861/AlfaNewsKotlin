@@ -1,6 +1,7 @@
 
 import React, { useMemo } from 'react';
 import { ClassifiedAd } from '../types';
+import { DEFAULT_IMAGE } from '../utils/imageHelper';
 
 interface ClassifiedAdCardProps {
   ad: ClassifiedAd;
@@ -70,11 +71,11 @@ const ClassifiedAdCard: React.FC<ClassifiedAdCardProps> = ({ ad, isOwner, onDele
       {/* Image */}
       <div className="h-48 bg-gray-200 relative">
         <img 
-          src={imageUrl || 'https://via.placeholder.com/300x200?text=No+Image'} 
+          src={imageUrl || DEFAULT_IMAGE} 
           alt={title} 
           className="w-full h-full object-cover object-top"
           onError={(e) => {
-              (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x200?text=Image+Error';
+              (e.target as HTMLImageElement).src = DEFAULT_IMAGE;
           }}
         />
         <div className="absolute top-2 right-2 bg-black/60 text-white px-2 py-1 text-xs rounded">

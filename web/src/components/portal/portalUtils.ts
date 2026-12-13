@@ -1,7 +1,7 @@
 /**
  * Utility functions for AlfaNews Portal
  */
-import { getOptimizedImageUrl } from '../../utils/imageHelper';
+import { getOptimizedImageUrl, DEFAULT_IMAGE } from '../../utils/imageHelper';
 
 const MONTHS_BY_LANG: Record<string, string[]> = {
   te: ['జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'మే', 'జూన్', 'జూలై', 'ఆగస్టు', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్'],
@@ -60,8 +60,8 @@ export function formatRelativeTimeTelugu(timestamp?: number | null): string {
   return formatRelativeTime(timestamp, 'te');
 }
 
-export const FALLBACK_NEWS_IMAGE = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800&auto=format&fit=crop&q=60';
-export const FALLBACK_SPECIAL_IMAGE = 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=800&auto=format&fit=crop&q=60';
+export const FALLBACK_NEWS_IMAGE = DEFAULT_IMAGE;
+export const FALLBACK_SPECIAL_IMAGE = DEFAULT_IMAGE;
 
 /**
  * Resolves a portal article image through the Cloudflare wsrv.nl edge cache proxy,

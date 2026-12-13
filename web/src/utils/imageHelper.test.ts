@@ -3,9 +3,9 @@ import assert from 'node:assert';
 import { getOptimizedImageUrl } from './imageHelper.ts';
 
 test('imageHelper - returns default image when url is empty or null', () => {
-  assert.match(getOptimizedImageUrl(''), /bg\.png/);
-  assert.match(getOptimizedImageUrl(null), /bg\.png/);
-  assert.match(getOptimizedImageUrl(undefined), /bg\.png/);
+  assert.match(getOptimizedImageUrl(''), /default_news_image\.jpg/);
+  assert.match(getOptimizedImageUrl(null), /default_news_image\.jpg/);
+  assert.match(getOptimizedImageUrl(undefined), /default_news_image\.jpg/);
 });
 
 test('imageHelper - preserves existing wsrv.nl urls without re-encoding', () => {

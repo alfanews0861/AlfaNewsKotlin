@@ -376,6 +376,13 @@ fun NewsCardView(
                             }
                         }
                     }
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.fallback_news_image),
+                        contentDescription = headlineText,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
                 }
 
                 if ((isSpecialCard || isCartoonCard) && (post.youtubeUrl == null || post.youtubeUrl.isEmpty())) {
@@ -535,6 +542,13 @@ fun NewsCardView(
                                 }
                             }
                         }
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.fallback_news_image),
+                            contentDescription = headlineText,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
                     }
                 }
                 
@@ -983,6 +997,22 @@ fun SmartNewsImage(
     fallbackResId: Int = R.drawable.fallback_news_image,
     onClick: (() -> Unit)? = null
 ) {
+    if (url.isBlank()) {
+        Box(
+            modifier = modifier
+                .background(Color(0xFF14161B))
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = fallbackResId),
+                contentDescription = headlineText,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imageUrl = remember(url) { getOptimizedImageUrl(url) }
@@ -2951,18 +2981,16 @@ fun FullStoryBottomSheet(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Photo below Headline & Meta
-                if (post.mediaUrl.isNotBlank()) {
-                    SmartNewsImage(
-                        url = post.mediaUrl,
-                        headlineText = headlineText,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(230.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                        onClick = { fullscreenStoryImage = post.mediaUrl }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
+                SmartNewsImage(
+                    url = post.mediaUrl,
+                    headlineText = headlineText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    onClick = if (post.mediaUrl.isNotBlank()) ({ fullscreenStoryImage = post.mediaUrl }) else null
+                )
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Full Story Paragraphs
                 paragraphs.forEach { paragraph ->

@@ -1,4 +1,4 @@
-const DEFAULT_IMAGE = "https://firebasestorage.googleapis.com/v0/b/alfa-news-31bf7.firebasestorage.app/o/news-media%2Fbg.png?alt=media&token=70bb37fd-c13d-4f97-84e1-11fb6c0d1061";
+export const DEFAULT_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Falfanews.app%2Fdefault_news_image.jpg&w=640&output=webp&q=75";
 
 /**
  * Returns an optimized Cloudflare-backed WebP image URL via wsrv.nl proxy.

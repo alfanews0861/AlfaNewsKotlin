@@ -14,7 +14,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.ClassifiedAd
 import java.text.NumberFormat
 import com.alfanews.telugu.utils.DateTimeUtils
@@ -65,7 +67,9 @@ fun ClassifiedAdCardView(
                     .height(140.dp)
             ) {
                 AsyncImage(
-                    model = if (imageUrl.isNotEmpty()) getOptimizedImageUrl(imageUrl) else "https://via.placeholder.com/300x200?text=No+Image",
+                    model = if (imageUrl.isNotEmpty()) getOptimizedImageUrl(imageUrl) else R.drawable.fallback_news_image,
+                    fallback = painterResource(id = R.drawable.fallback_news_image),
+                    error = painterResource(id = R.drawable.fallback_news_image),
                     contentDescription = title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,

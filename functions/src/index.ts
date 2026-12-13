@@ -804,6 +804,9 @@ export const getNewsCardImage = onRequest({
         if (!photo && candidateUrls.length > 0) {
             photo = await loadPhotoFast(candidateUrls[0], 8000);
         }
+        if (!photo) {
+            photo = await loadPhotoFast('https://wsrv.nl/?url=https%3A%2F%2Falfanews.app%2Fdefault_news_image.jpg&w=900&output=webp&q=80', 5000);
+        }
         if (photo && photo.width > 0 && photo.height > 0) {
             try {
                 const imgRatio = photo.width / photo.height;

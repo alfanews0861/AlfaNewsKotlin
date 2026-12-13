@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.alfanews.telugu.R
 import com.alfanews.telugu.models.AdMediaType
@@ -153,6 +154,8 @@ fun LocalAdCardView(
                     AdMediaType.IMAGE -> {
                         AsyncImage(
                             model = getOptimizedImageUrl(ad.bannerUrl),
+                            fallback = painterResource(id = R.drawable.fallback_news_image),
+                            error = painterResource(id = R.drawable.fallback_news_image),
                             contentDescription = "Ad Image",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit

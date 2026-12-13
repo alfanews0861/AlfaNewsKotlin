@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.alfanews.telugu.R
 import com.alfanews.telugu.models.ClassifiedAd
@@ -521,7 +522,9 @@ fun ClassifiedAdDetailView(
         // Large Image
         Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
             AsyncImage(
-                model = if (ad.imageUrl.isNotEmpty()) getOptimizedImageUrl(ad.imageUrl) else "https://via.placeholder.com/600x400?text=No+Image",
+                model = if (ad.imageUrl.isNotEmpty()) getOptimizedImageUrl(ad.imageUrl) else R.drawable.fallback_news_image,
+                fallback = painterResource(id = R.drawable.fallback_news_image),
+                error = painterResource(id = R.drawable.fallback_news_image),
                 contentDescription = ad.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
