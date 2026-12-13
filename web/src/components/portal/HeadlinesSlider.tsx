@@ -69,7 +69,7 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, languag
             <img
               src={slideImage}
               alt={slideHeadline}
-              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
               onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
             />
             {/* Black Gradient ONLY at the bottom 50% so upper image is completely clear */}
@@ -174,7 +174,7 @@ export const HeadlinesSlider: React.FC<HeadlinesSliderProps> = ({ posts, languag
                   <img
                     src={img}
                     alt={hLine}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                   />
                   <span className={`absolute top-2 left-2 bg-slate-900/80 backdrop-blur-sm text-white text-[11px] ${headlineFont} px-2 py-0.5 rounded`}>

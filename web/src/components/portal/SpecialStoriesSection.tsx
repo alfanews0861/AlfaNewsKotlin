@@ -77,7 +77,7 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
                   <img
                     src={image}
                     alt={headline}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     onError={(e: any) => {
                       e.target.src = FALLBACK_SPECIAL_IMAGE;
                     }}

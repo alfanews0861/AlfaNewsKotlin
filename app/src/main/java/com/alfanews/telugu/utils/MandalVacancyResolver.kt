@@ -901,36 +901,6 @@ object MandalVacancyResolver {
                 )
             }
 
-            else -> {
-                val subEn = sub.ifEmpty { "Area" }
-                val kicker = when {
-                    isNeighbor && dist.isNotEmpty() -> "Nearby $subEn · $dist District"
-                    dist.isNotEmpty() -> "$dist District · Local Reporter Opening"
-                    else -> "Alfa News · Local Reporter Opening"
-                }
-                val bodyText = when {
-                    mandal.isNotEmpty() && isNeighbor && ownMandal.isNotEmpty() ->
-                        "We are looking for a dedicated reporter to cover breaking local news, civic issues, and community updates across nearby $mandal $subEn (near $ownMandal)."
-                    mandal.isNotEmpty() ->
-                        "We are looking for a dedicated local reporter to cover breaking local news, civic issues, and community updates across $mandal $subEn${if (dist.isNotEmpty()) ", $dist district" else ""}."
-                    else ->
-                        "We are looking for dedicated local reporters to cover breaking local news, civic issues, and community updates in your area."
-                }
-                RecruitmentAdLocalizedCopy(
-                    lang = Language.ENGLISH,
-                    topTag = "Announcement · Editorial Desk",
-                    loadingText = "Checking local openings in your area...",
-                    kicker = kicker,
-                    subHeadline = "Reporter Wanted for $subEn",
-                    fallbackHeadline = "Local Reporters Wanted in Your Area",
-                    bodyText = bodyText,
-                    highlights = Triple("Press ID Card", "Fast News Publishing", "Editorial Support"),
-                    ctaLabel = "Apply Now",
-                    swipeHint = "↑ Swipe up for next story",
-                    contentDescription = if (mandal.isNotEmpty()) "Reporter wanted for $mandal $subEn - Apply Now" else "Local reporters wanted - Apply Now"
-                )
-            }
-
             Language.TELUGU -> {
                 val subTe = sub.ifEmpty { "మండలం" }
                 val kicker = when {
@@ -958,6 +928,36 @@ object MandalVacancyResolver {
                     ctaLabel = "ఇప్పుడే అప్లై చేయండి",
                     swipeHint = "↑ తదుపరి వార్త కోసం పైకి స్వైప్ చేయండి",
                     contentDescription = if (mandal.isNotEmpty()) "$mandal మండలానికి విలేకరి కావలెను - ఇప్పుడే అప్లై చేయండి" else "మండలాల వారీగా విలేకరులు కావలెను - ఇప్పుడే అప్లై చేయండి"
+                )
+            }
+
+            else -> {
+                val subEn = sub.ifEmpty { "Area" }
+                val kicker = when {
+                    isNeighbor && dist.isNotEmpty() -> "Nearby $subEn · $dist District"
+                    dist.isNotEmpty() -> "$dist District · Local Reporter Opening"
+                    else -> "Alfa News · Local Reporter Opening"
+                }
+                val bodyText = when {
+                    mandal.isNotEmpty() && isNeighbor && ownMandal.isNotEmpty() ->
+                        "We are looking for a dedicated reporter to cover breaking local news, civic issues, and community updates across nearby $mandal $subEn (near $ownMandal)."
+                    mandal.isNotEmpty() ->
+                        "We are looking for a dedicated local reporter to cover breaking local news, civic issues, and community updates across $mandal $subEn${if (dist.isNotEmpty()) ", $dist district" else ""}."
+                    else ->
+                        "We are looking for dedicated local reporters to cover breaking local news, civic issues, and community updates in your area."
+                }
+                RecruitmentAdLocalizedCopy(
+                    lang = Language.ENGLISH,
+                    topTag = "Announcement · Editorial Desk",
+                    loadingText = "Checking local openings in your area...",
+                    kicker = kicker,
+                    subHeadline = "Reporter Wanted for $subEn",
+                    fallbackHeadline = "Local Reporters Wanted in Your Area",
+                    bodyText = bodyText,
+                    highlights = Triple("Press ID Card", "Fast News Publishing", "Editorial Support"),
+                    ctaLabel = "Apply Now",
+                    swipeHint = "↑ Swipe up for next story",
+                    contentDescription = if (mandal.isNotEmpty()) "Reporter wanted for $mandal $subEn - Apply Now" else "Local reporters wanted - Apply Now"
                 )
             }
         }

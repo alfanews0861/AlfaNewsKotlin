@@ -78,7 +78,7 @@ fun LocalAdCardView(
     val view = LocalView.current
     val isPreview = ad.id.isEmpty() || ad.id.startsWith("preview_")
     val activeLang = remember(context) {
-        com.alfanews.telugu.utils.PreferenceManager.getInstance(context).selectedLanguage
+        com.alfanews.telugu.utils.PreferenceManager.getInstance(context).language
     }
     val ctaFontFamily = remember(activeLang) { getHeadlineFontFamily(activeLang) }
 

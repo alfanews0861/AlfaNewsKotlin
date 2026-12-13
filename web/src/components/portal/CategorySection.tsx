@@ -80,7 +80,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                 <img
                   src={getPortalImageUrl(leadPost.mediaUrl || leadPost.mediaUrls?.[0], 640, FALLBACK_NEWS_IMAGE)}
                   alt={leadHeadline}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                   onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                 />
                 <span className={`absolute top-2.5 left-2.5 bg-red-600 text-white text-[11px] ${headlineFont} px-2.5 py-0.5 rounded-full shadow`}>
@@ -162,7 +162,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
                     <img
                       src={img}
                       alt={hLine}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                       onError={(e: any) => { e.target.src = FALLBACK_NEWS_IMAGE; }}
                     />
                   </div>

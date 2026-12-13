@@ -257,7 +257,11 @@ function cleanTeluguHeadline(headline) {
     // 3. Remove leading or trailing hyphens, dashes, commas, dots, colons, or spaces
     clean = clean.replace(/^[\s.,:;!?'"“”‘’\-\—]+|[\s.,:;!?'"“”‘’\-\—]+$/g, '');
 
-    // 4. Normalize multiple whitespace
+    // 4. Fix absurd predictive-comment future tense (e.g. "ఆసక్తికర వ్యాఖ్యలు చేయనున్న" -> "ఆసక్తికర వ్యాఖ్యలు చేసిన")
+    clean = clean.replace(/వ్యాఖ్యలు\s+చేయనున్న/g, 'వ్యాఖ్యలు చేసిన');
+    clean = clean.replace(/వ్యాఖ్యానించనున్న/g, 'వ్యాఖ్యానించిన');
+
+    // 5. Normalize multiple whitespace
     clean = clean.replace(/\s+/g, ' ').trim();
 
     return sanitizeTeluguText(clean);

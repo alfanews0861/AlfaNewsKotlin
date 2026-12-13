@@ -814,7 +814,7 @@ export const getNewsCardImage = onRequest({
                     sx = (photo.width - sw) / 2;
                 } else {
                     sh = photo.width / targetRatio;
-                    sy = Math.max(0, (photo.height - sh) * 0.25); // Slight bias to upper-center for faces
+                    sy = Math.max(0, (photo.height - sh) * 0.08); // Head-safe upper framing for vertical portraits
                 }
                 ctx.drawImage(photo, sx, sy, sw, sh, 0, photoY, width, photoH);
             } catch (e) {

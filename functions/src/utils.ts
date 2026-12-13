@@ -500,7 +500,11 @@ export function cleanTeluguHeadline(headline: string): string {
     clean = clean.replace(/\s*\?+$/, '?');
     if (clean === '?') clean = '';
 
-    // 6. Normalize multiple whitespace and trim
+    // 6. Fix absurd predictive-comment future tense (e.g. "ఆసక్తికర వ్యాఖ్యలు చేయనున్న" -> "ఆసక్తికర వ్యాఖ్యలు చేసిన")
+    clean = clean.replace(/వ్యాఖ్యలు\s+చేయనున్న/g, 'వ్యాఖ్యలు చేసిన');
+    clean = clean.replace(/వ్యాఖ్యానించనున్న/g, 'వ్యాఖ్యానించిన');
+
+    // 7. Normalize multiple whitespace and trim
     clean = clean.replace(/\s+/g, ' ').trim();
 
     return sanitizeTeluguText(clean);
@@ -831,20 +835,25 @@ export async function saveImageLocally(externalUrl: string, prefix: string): Pro
  * Uses facial skin chrominance (YCbCr) and edge density to dynamically locate people in vertical/portrait photos.
  */
 /**
- * Uses Gemini AI Vision to detect all human heads/faces in the image.
- * Returns normalized bounding boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale.
+ * Uses Gemini AI Vision to detect all human heads/faces (from top of hair/crown to chin).
+ * Returns normalized bounding boxes { ymin, xmin, ymax, xmax } strictly on a 0-1000 scale.
  */
 export async function detectFacesWithGeminiAI(
     imageBuffer: Buffer
 ): Promise<{ ymin: number; ymax: number; xmin: number; xmax: number }[] | null> {
     try {
+        // CRITICAL: .rotate() auto-orients mobile EXIF portrait photos so Gemini sees the upright image
         const jpegBuffer = await sharp(imageBuffer)
+            .rotate()
             .resize(640, 640, { fit: 'inside' })
-            .jpeg({ quality: 80 })
+            .jpeg({ quality: 82 })
             .toBuffer();
 
         const base64 = jpegBuffer.toString('base64');
-        const prompt = `Identify bounding boxes [ymin, xmin, ymax, xmax] for up to 15 key human heads/faces and key subjects in this news photo. Scale 0-1000.`;
+        const prompt = `Detect all human heads (including full hair/forehead at the top down to the chin at the bottom) in this news photo.
+Return bounding boxes as [ymin, xmin, ymax, xmax] integers on a 0-1000 normalized scale (0 = top/left edge, 1000 = bottom/right edge).
+CRITICAL: ymin MUST start at the very top of the person's hair/head so heads are never cropped off.
+Only if there are NO people or faces in the photo, return the bounding box of the single most important visual subject instead.`;
 
         const schema = {
             type: Type.OBJECT,
@@ -856,7 +865,7 @@ export async function detectFacesWithGeminiAI(
                         properties: {
                             box_2d: {
                                 type: Type.ARRAY,
-                                items: { type: Type.INTEGER }
+                                items: { type: Type.NUMBER }
                             }
                         },
                         required: ["box_2d"]
@@ -889,15 +898,32 @@ export async function detectFacesWithGeminiAI(
             const text = res.text || res.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!text) return null;
             const parsed = parseAIJson(text);
-            if (parsed && Array.isArray(parsed.faces) && parsed.faces.length > 0) {
-                return parsed.faces
-                    .filter((f: any) => Array.isArray(f.box_2d) && f.box_2d.length === 4)
-                    .map((f: any) => ({
-                        ymin: f.box_2d[0],
-                        xmin: f.box_2d[1],
-                        ymax: f.box_2d[2],
-                        xmax: f.box_2d[3]
-                    }));
+            const rawList = Array.isArray(parsed?.faces)
+                ? parsed.faces
+                : (Array.isArray(parsed?.heads) ? parsed.heads : []);
+
+            if (rawList.length > 0) {
+                const boxes: { ymin: number; ymax: number; xmin: number; xmax: number }[] = [];
+                for (const item of rawList) {
+                    const coords = Array.isArray(item?.box_2d) ? item.box_2d : (Array.isArray(item) ? item : null);
+                    if (!coords || coords.length !== 4) continue;
+                    const nums = coords.map((v: any) => Number(v));
+                    if (nums.some((n: number) => !Number.isFinite(n))) continue;
+
+                    // Support both 0..1 normalized floats and 0..1000 integer scale
+                    const maxCoord = Math.max(...nums);
+                    const scale = maxCoord > 0 && maxCoord <= 1.05 ? 1000 : 1;
+
+                    const ymin = Math.max(0, Math.min(1000, Math.round(nums[0] * scale)));
+                    const xmin = Math.max(0, Math.min(1000, Math.round(nums[1] * scale)));
+                    const ymax = Math.max(0, Math.min(1000, Math.round(nums[2] * scale)));
+                    const xmax = Math.max(0, Math.min(1000, Math.round(nums[3] * scale)));
+
+                    if (ymax - ymin >= 15 && xmax - xmin >= 10) {
+                        boxes.push({ ymin, xmin, ymax, xmax });
+                    }
+                }
+                return boxes;
             }
             return [];
         }, IMAGE_ANALYSIS_MODELS);
@@ -910,7 +936,148 @@ export async function detectFacesWithGeminiAI(
 }
 
 /**
- * Calculates a clean 16:9 crop box using Gemini AI Vision face detection.
+ * Fast local YCbCr skin-chrominance fallback when AI vision is unavailable or finds no faces.
+ * Detects vertical face/skin cluster bands so heads situated mid-frame are preserved without cutting.
+ */
+async function detectLocalSkinBandNorm(
+    buffer: Buffer
+): Promise<{ minY: number; maxY: number } | null> {
+    try {
+        const sampleW = 64;
+        const sampleH = 128;
+        const raw = await sharp(buffer)
+            .rotate()
+            .resize(sampleW, sampleH, { fit: 'fill' })
+            .removeAlpha()
+            .raw()
+            .toBuffer();
+
+        if (raw.length < sampleW * sampleH * 3) return null;
+
+        const rowScores = new Float32Array(sampleH);
+        let totalSkinPixels = 0;
+
+        for (let y = 0; y < sampleH; y++) {
+            let rowSkin = 0;
+            for (let x = 0; x < sampleW; x++) {
+                const idx = (y * sampleW + x) * 3;
+                const r = raw[idx];
+                const g = raw[idx + 1];
+                const b = raw[idx + 2];
+
+                // YCbCr human skin chrominance range (works across South Asian & global skin tones)
+                const yVal = 0.299 * r + 0.587 * g + 0.114 * b;
+                const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+                const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+
+                if (yVal > 50 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > b) {
+                    rowSkin++;
+                }
+            }
+            // Slight bias toward upper-central horizontal rows where heads sit
+            rowScores[y] = rowSkin / sampleW;
+            totalSkinPixels += rowSkin;
+        }
+
+        if (totalSkinPixels < sampleW * 1.5) return null;
+
+        // Smooth row scores with a 5-row moving average to isolate true face clusters
+        const smoothed = new Float32Array(sampleH);
+        let maxScore = 0;
+        let peakRow = 0;
+        for (let y = 0; y < sampleH; y++) {
+            let sum = 0;
+            let count = 0;
+            for (let dy = -2; dy <= 2; dy++) {
+                const ny = y + dy;
+                if (ny >= 0 && ny < sampleH) {
+                    sum += rowScores[ny];
+                    count++;
+                }
+            }
+            smoothed[y] = sum / count;
+            if (smoothed[y] > maxScore) {
+                maxScore = smoothed[y];
+                peakRow = y;
+            }
+        }
+
+        if (maxScore < 0.08) return null;
+
+        // Find the top-most significant skin cluster (head) rather than lower arms/hands
+        const threshold = Math.max(0.06, maxScore * 0.45);
+        let topRow = peakRow;
+        for (let y = 0; y < sampleH; y++) {
+            if (smoothed[y] >= threshold) {
+                topRow = y;
+                break;
+            }
+        }
+        let bottomRow = topRow;
+        for (let y = topRow; y < sampleH; y++) {
+            if (smoothed[y] >= threshold) {
+                bottomRow = y;
+            } else if (y - topRow > 6) {
+                break;
+            }
+        }
+
+        const minY = Math.max(0, Math.round((topRow / sampleH) * 1000));
+        const maxY = Math.min(1000, Math.round(((bottomRow + 1) / sampleH) * 1000));
+        return { minY, maxY };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Pure helper to compute a head-safe vertical cropTop pixel coordinate from normalized (0-1000) head boxes.
+ * Guarantees the highest detected head is NEVER cut off while keeping natural headroom and lower face/chest in view.
+ */
+export function computeHeadSafeCropTop(
+    faces: { ymin: number; ymax: number }[],
+    height: number,
+    cropHeight: number
+): number {
+    const maxCropTop = Math.max(0, height - cropHeight);
+    if (maxCropTop === 0 || !faces || faces.length === 0) return 0;
+
+    const minFaceY = Math.min(...faces.map(f => Math.max(0, Math.min(1000, f.ymin))));
+    const maxFaceY = Math.max(...faces.map(f => Math.max(0, Math.min(1000, f.ymax))));
+    const avgFaceH = faces.reduce((acc, f) => acc + Math.max(20, f.ymax - f.ymin), 0) / faces.length;
+
+    const cropHeightNorm = (cropHeight / height) * 1000;
+    const faceSpanNorm = Math.max(0, maxFaceY - minFaceY);
+
+    // Give generous headroom above hair/crown (35% of head height, clamped 45..110 on 0-1000 scale)
+    const idealHeadroomNorm = Math.max(45, Math.min(110, Math.round(avgFaceH * 0.35)));
+    let desiredTopNorm: number;
+
+    if (faceSpanNorm <= cropHeightNorm) {
+        const slackNorm = cropHeightNorm - faceSpanNorm;
+        // Keep headroom balanced without pushing lowest face out of bottom edge
+        const headroomNorm = Math.min(idealHeadroomNorm, Math.round(slackNorm * 0.4));
+        desiredTopNorm = minFaceY - headroomNorm;
+        // Ensure lowest face fits inside bottom edge, while NEVER pushing crop top below minFaceY
+        if (desiredTopNorm + cropHeightNorm < maxFaceY) {
+            desiredTopNorm = Math.min(minFaceY, maxFaceY - cropHeightNorm);
+        }
+    } else {
+        // Tall vertical span (multiple faces far apart): prioritize highest head with safe headroom
+        const headroomNorm = Math.min(60, Math.round(cropHeightNorm * 0.14));
+        desiredTopNorm = minFaceY - headroomNorm;
+    }
+
+    // Hard guarantee: cropTop NEVER exceeds the top of the highest head
+    const highestHeadPx = Math.floor((minFaceY / 1000) * height);
+    let cropTop = Math.round((Math.max(0, desiredTopNorm) / 1000) * height);
+    cropTop = Math.min(cropTop, highestHeadPx);
+    cropTop = Math.max(0, Math.min(cropTop, maxCropTop));
+    return cropTop;
+}
+
+/**
+ * Calculates a clean 16:9 crop box using Gemini AI Vision face detection (with local YCbCr fallback).
  * Ensures heads and faces are 100% visible in the upper frame without being cut.
  */
 export async function calculateSmartCrop16x9(
@@ -927,7 +1094,7 @@ export async function calculateSmartCrop16x9(
         return { left: 0, top: 0, width, height };
     }
 
-    // 2. Only for vertical / portrait / square photos (e.g. 9:16, 3:4, 1:1)
+    // 2. Vertical / portrait / square / 4:3 photos (taller than 16:9)
     if (currentAspect < targetAspect) {
         const cropWidth = width;
         const cropHeight = Math.round(width / targetAspect);
@@ -936,34 +1103,29 @@ export async function calculateSmartCrop16x9(
         }
 
         try {
-            console.log(`[AI_SMART_CROP] Vertical photo detected (${width}x${height}, aspect: ${currentAspect.toFixed(2)}). Running AI Face Detection...`);
-            // AI-Powered Face and Head Detection via Gemini Vision
+            console.log(`[AI_SMART_CROP] Non-16:9 vertical/tall photo detected (${width}x${height}, aspect: ${currentAspect.toFixed(2)}). Running AI Head Detection...`);
             const aiFaces = await detectFacesWithGeminiAI(buffer);
 
             if (aiFaces && aiFaces.length > 0) {
-                const minFaceY = Math.min(...aiFaces.map(f => f.ymin)); // 0-1000 scale
+                const cropTop = computeHeadSafeCropTop(aiFaces, height, cropHeight);
+                const minFaceY = Math.min(...aiFaces.map(f => f.ymin));
                 const maxFaceY = Math.max(...aiFaces.map(f => f.ymax));
-
-                console.log(`[AI_SMART_CROP] Found ${aiFaces.length} faces via AI. Top face at ${minFaceY}/1000, Bottom face at ${maxFaceY}/1000.`);
-
-                // If faces are in the upper region of the photo (top 25%), keep top = 0 to guarantee 100% hair/headroom
-                if (minFaceY <= 250) {
-                    return { left: 0, top: 0, width: cropWidth, height: cropHeight };
-                }
-
-                // If faces are situated lower down in the frame (e.g. seated people),
-                // calculate top with 80 units (8% headroom) above highest head
-                const targetHeadroomPx = Math.max(0, Math.round(((minFaceY - 80) / 1000) * height));
-                let cropTop = Math.min(targetHeadroomPx, height - cropHeight);
-                cropTop = Math.max(0, cropTop);
-
+                console.log(`[AI_SMART_CROP] Found ${aiFaces.length} head(s) via AI (y=${minFaceY}..${maxFaceY}/1000). Selected cropTop=${cropTop}px/${height}px.`);
                 return { left: 0, top: cropTop, width: cropWidth, height: cropHeight };
             }
         } catch (err: any) {
             console.warn('[AI_SMART_CROP] Error during AI face detection:', err.message);
         }
 
-        // Fallback: Default to top-aligned crop (top = 0) so heads are never cut
+        // Local YCbCr skin-cluster fallback when AI is unavailable or returns empty
+        const skinBand = await detectLocalSkinBandNorm(buffer);
+        if (skinBand) {
+            const cropTop = computeHeadSafeCropTop([{ ymin: skinBand.minY, ymax: skinBand.maxY }], height, cropHeight);
+            console.log(`[AI_SMART_CROP] Local skin fallback band (y=${skinBand.minY}..${skinBand.maxY}/1000). Selected cropTop=${cropTop}px/${height}px.`);
+            return { left: 0, top: cropTop, width: cropWidth, height: cropHeight };
+        }
+
+        // Ultimate Fallback: Top-aligned crop (top = 0) so heads are never cut
         return { left: 0, top: 0, width: cropWidth, height: cropHeight };
     }
 
@@ -1507,7 +1669,17 @@ export async function processAndOptimizeNewsImage(
         }
 
         const arrayBuffer = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
+        const rawBuffer = Buffer.from(arrayBuffer);
+
+        // CRITICAL: Normalize EXIF orientation ONCE before metadata, AI vision, and smart cropping.
+        // Without .rotate(), mobile vertical photos with EXIF orientation 6/8 appear as 16:9 landscape
+        // in sharp metadata, bypassing smart crop completely and cutting off heads.
+        let buffer: Buffer;
+        try {
+            buffer = await sharp(rawBuffer).rotate().toBuffer();
+        } catch {
+            buffer = rawBuffer;
+        }
 
         // 🛡️ STEP 1: AI Obscenity & Safety Scan (Instant Guard against adult/vulgar images)
         const safetyResult = await scanImageSafetyWithGeminiAI(buffer);

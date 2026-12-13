@@ -335,7 +335,7 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
                 <img
                   src={imagePreview || imageUrl}
                   alt="Preview"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-top"
                 />
                 <button
                   type="button"

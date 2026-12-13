@@ -532,7 +532,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ posts, language = 'te', active
                   <img
                     src={img}
                     alt=""
-                    className="w-14 h-12 object-cover rounded-lg shrink-0 group-hover:opacity-90"
+                    className="w-14 h-12 object-cover object-top rounded-lg shrink-0 group-hover:opacity-90"
                     onError={(e: any) => { e.target.style.display = 'none'; }}
                   />
                 )}

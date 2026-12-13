@@ -619,7 +619,11 @@ function cleanTeluguHeadline(headline) {
     // 3. Remove leading or trailing punctuation
     clean = clean.replace(/^[\s.,:;!?'"“”‘’\-\—]+|[\s.,:;!?'"“”‘’\-\—]+$/g, '');
 
-    // 4. Normalize multiple whitespace
+    // 4. Fix absurd predictive-comment future tense (e.g. "ఆసక్తికర వ్యాఖ్యలు చేయనున్న" -> "ఆసక్తికర వ్యాఖ్యలు చేసిన")
+    clean = clean.replace(/వ్యాఖ్యలు\s+చేయనున్న/g, 'వ్యాఖ్యలు చేసిన');
+    clean = clean.replace(/వ్యాఖ్యానించనున్న/g, 'వ్యాఖ్యానించిన');
+
+    // 5. Normalize multiple whitespace
     clean = clean.replace(/\s+/g, ' ').trim();
 
     return sanitizeTeluguText(clean);
@@ -1812,16 +1816,115 @@ const ALFA_NEWS_LOGO = "https://alfanews.app/logo.png";
 const FORCE_SCRAPER_STORAGE_UPLOAD = process.env.FORCE_SCRAPER_STORAGE_UPLOAD === 'true';
 
 /**
+ * Pure-JS image dimension reader (JPEG / PNG / WebP) with zero external dependencies.
+ * Used to detect vertical/portrait photos so wsrv.nl applies head-safe 16:9 smart cropping.
+ */
+function getImageDimensionsFromBuffer(buf) {
+    if (!buf || !Buffer.isBuffer(buf) || buf.length < 24) return null;
+    try {
+        // PNG: bytes 16..23 contain big-endian width & height
+        if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
+            return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+        }
+        // WebP (RIFF....WEBP)
+        if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+            const chunk = buf.toString('ascii', 12, 16);
+            if (chunk === 'VP8X' && buf.length >= 30) {
+                const width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+                const height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+                return { width, height };
+            }
+            if (chunk === 'VP8 ' && buf.length >= 30) {
+                const width = buf.readUInt16LE(26) & 0x3fff;
+                const height = buf.readUInt16LE(28) & 0x3fff;
+                return { width, height };
+            }
+            if (chunk === 'VP8L' && buf.length >= 25) {
+                const bits = buf.readUInt32LE(21);
+                const width = (bits & 0x3fff) + 1;
+                const height = ((bits >> 14) & 0x3fff) + 1;
+                return { width, height };
+            }
+        }
+        // JPEG: scan SOF0..SOF3 markers (accounting for EXIF orientation 5-8 which swaps width/height)
+        if (buf[0] === 0xFF && buf[1] === 0xD8) {
+            let offset = 2;
+            let exifSwapped = false;
+            while (offset + 4 < buf.length) {
+                if (buf[offset] !== 0xFF) {
+                    offset++;
+                    continue;
+                }
+                const marker = buf[offset + 1];
+                if (marker === 0xD9 || marker === 0xDA) break;
+                const len = buf.readUInt16BE(offset + 2);
+                if (len < 2 || offset + 2 + len > buf.length) break;
+                // APP1 EXIF orientation check
+                if (marker === 0xE1 && buf.toString('ascii', offset + 4, offset + 10) === 'Exif\0\0') {
+                    const tiffStart = offset + 10;
+                    if (tiffStart + 8 < buf.length) {
+                        const isLE = buf.toString('ascii', tiffStart, tiffStart + 2) === 'II';
+                        const read16 = (p) => (isLE ? buf.readUInt16LE(p) : buf.readUInt16BE(p));
+                        const read32 = (p) => (isLE ? buf.readUInt32LE(p) : buf.readUInt32BE(p));
+                        const ifdOffset = tiffStart + read32(tiffStart + 4);
+                        if (ifdOffset + 2 < buf.length) {
+                            const entries = read16(ifdOffset);
+                            for (let i = 0; i < entries; i++) {
+                                const entryPos = ifdOffset + 2 + i * 12;
+                                if (entryPos + 12 > buf.length) break;
+                                if (read16(entryPos) === 0x0112) {
+                                    const orient = read16(entryPos + 8);
+                                    if (orient >= 5 && orient <= 8) exifSwapped = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if ((marker >= 0xC0 && marker <= 0xC3) || (marker >= 0xC5 && marker <= 0xC7) || (marker >= 0xC9 && marker <= 0xCB) || (marker >= 0xCD && marker <= 0xCF)) {
+                    const height = buf.readUInt16BE(offset + 5);
+                    const width = buf.readUInt16BE(offset + 7);
+                    return exifSwapped ? { width: height, height: width } : { width, height };
+                }
+                offset += 2 + len;
+            }
+        }
+    } catch (_) {}
+    return null;
+}
+
+/**
  * Zero Storage Cost & Zero Egress Policy for scraped external news images:
  * Routes external news/social image URLs via Cloudflare wsrv.nl edge cache instead of
  * duplicating them into Firebase Storage (keeps eenadu.net direct because Eenadu returns 404 to wsrv.nl).
+ * For vertical/portrait images, applies head-safe 16:9 edge smart cropping using AI-detected headTopY.
  */
-function buildZeroEgressExternalImageUrl(rawUrl) {
+function buildZeroEgressExternalImageUrl(rawUrl, options = {}) {
     if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.startsWith('http')) return null;
     const lower = rawUrl.toLowerCase();
     if (lower.includes('wsrv.nl') || lower.includes('alfanews.app') || lower.includes('eenadu.net')) {
         return rawUrl;
     }
+
+    const dims = options?.buffer ? getImageDimensionsFromBuffer(options.buffer) : null;
+    const aspect = dims && dims.width > 0 && dims.height > 0 ? dims.width / dims.height : null;
+    const isPortraitOrTall = aspect !== null
+        ? aspect < 1.45
+        : (options?.isWide === false && options?.forcePortraitCrop === true);
+
+    if (isPortraitOrTall) {
+        const rawHeadTop = typeof options?.headTopY === 'number' && Number.isFinite(options.headTopY)
+            ? Math.max(0, Math.min(1000, options.headTopY))
+            : null;
+        // If head is situated lower in the frame (> 22% from top), align focal point just below top of head
+        // so both hair/headroom and face stay centered cleanly; otherwise anchor to top so heads are never cut.
+        if (rawHeadTop !== null && rawHeadTop > 220) {
+            const focalPct = Math.max(15, Math.min(75, Math.round((rawHeadTop / 1000) * 100 + 12)));
+            return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1080&h=608&fit=cover&a=focal-50%25-${focalPct}%25&we&output=webp&q=82`;
+        }
+        return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1080&h=608&fit=cover&a=top&we&output=webp&q=82`;
+    }
+
     return `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=1080&we&output=webp&q=82`;
 }
 
@@ -2212,10 +2315,11 @@ Core Rules:
    - isRelevant = false: PR self-promotion, birthday greetings, photo-op ribbon cuttings without news value, memes/trolls, ads, horoscopes.
    - isRelevant = true: Government decisions, welfare schemes, infrastructure, budgets, major political statements, civic issues, accidents, crime, sports, cinema, education/jobs.
 
-4. Image Logo/Watermark Visual Check (STRICT VISUAL CHECK ONLY):
-   - Inspect pixels ONLY if an image is attached; if no image is attached, ALWAYS return "hasLogo": false.
+4. Image Logo/Watermark & Head Position Visual Check (STRICT VISUAL CHECK ONLY):
+   - Inspect pixels ONLY if an image is attached; if no image is attached, ALWAYS return "hasLogo": false and "headTopY": null.
    - Return "hasLogo": true if the image has news channel logos, website URLs/watermarks, TV ticker bars, or red-circle/arrow thumbnail overlays.
    - Return "hasLogo": false for clean real photos (people, roads, buildings, official press notes).
+   - "headTopY": If human faces/heads are visible in the attached image, return an integer 0-1000 for the top edge of the highest person's hair/head (0 = top edge, 1000 = bottom edge); otherwise null.
 
 5. Metadata & Score:
    - location: Specific district, tehsil/taluka/sub-division, or city in ${stateName}.
@@ -2224,7 +2328,7 @@ Core Rules:
    - qualityScore (0.0-10.0): 9-10 major policy/disaster/public impact; 6-8 standard news; 1-4 filler.
 
 Strict JSON Output ONLY:
-{"isRelevant": true, "qualityScore": 8.0, "headline": "6-10 word ${langMeta.nameEn} headline", "contentLocal": "50-65 word single-paragraph ${langMeta.nameEn} summary", "fullStoryLocal": "${hasSubstantialSource ? `2-4 paragraph ${langMeta.nameEn} full story (\\\\n\\\\n)` : ""}", "headlineEn": "6-10 word English headline", "contentEn": "50-65 word English summary", "fullStoryEn": "${hasSubstantialSource ? "2-4 paragraph English full story (\\\\n\\\\n)" : ""}", "location": "Location", "storyFingerprint": "short-english-slug", "refinedCategory": "Category", "tags": [], "entities": {"people": [], "organizations": [], "locations": []}, "hasLogo": false, "mediaUrl": "${imageUrl}", "mediaType": "image", "isWide": false}`;
+{"isRelevant": true, "qualityScore": 8.0, "headline": "6-10 word ${langMeta.nameEn} headline", "contentLocal": "50-65 word single-paragraph ${langMeta.nameEn} summary", "fullStoryLocal": "${hasSubstantialSource ? `2-4 paragraph ${langMeta.nameEn} full story (\\\\n\\\\n)` : ""}", "headlineEn": "6-10 word English headline", "contentEn": "50-65 word English summary", "fullStoryEn": "${hasSubstantialSource ? "2-4 paragraph English full story (\\\\n\\\\n)" : ""}", "location": "Location", "storyFingerprint": "short-english-slug", "refinedCategory": "Category", "tags": [], "entities": {"people": [], "organizations": [], "locations": []}, "hasLogo": false, "mediaUrl": "${imageUrl}", "mediaType": "image", "isWide": false, "headTopY": null}`;
     }
 
     const contextHeader = isSocial
@@ -2254,7 +2358,9 @@ ${contextHeader}
 ప్రధాన నియమాలు:
 1. భాష, హెడ్‌లైన్ & సారాంశం (READER-FIRST):
    - ఇన్‌పుట్ ఏ భాషలో ఉన్నా, ముందుగా స్వచ్ఛమైన తెలుగు లిపిలో (Unicode U+0C00-U+0C7F) 'headline' మరియు 'contentTe' రాయండి (ఇంగ్లీష్ వాక్యాలు, హిందీ/కన్నడ/ఉర్దూ లిపి ఉండకూడదు; అబ్రివియేషన్లు మాత్రమే అనుమతి: TDP, BRS, BJP, ₹).
-   - 'headline': పాఠకుడు 2 సెకన్లలో ఆగి చదివేలా 6 నుండి 10 పదాలలో ఒకే సరళమైన తెలుగు వాక్యం. అసలు సంఘటన, ప్రాంతం, అంకె లేదా ప్రజలపై ప్రభావాన్ని సూటిగా చెప్పండి (ఉదా: "విజయవాడ హైవేపై లారీ ఢీకొని ముగ్గురు మృతి", "రైతుల ఖాతాల్లోకి నేడే రూ. 5 వేలు జమ చేయనున్న ప్రభుత్వం"). కోలన్ (:), సెమీకోలన్ (;), కొటేషన్లు, "కీలక వ్యాఖ్యలు/సమీక్ష" లాంటి అస్పష్టత, "తీపి కబురు:/షాకింగ్:" లాంటి క్లీషేలు వద్దు.
+   - 'headline': పాఠకుడు 2 సెకన్లలో ఆగి చదివేలా 6 నుండి 10 పదాలలో ఒకే సరళమైన తెలుగు వాక్యం. అసలు సంఘటన, ప్రాంతం, అంకె లేదా ప్రజలపై ప్రభావాన్ని సూటిగా చెప్పండి (ఉదా: "విజయవాడ హైవేపై లారీ ఢీకొని ముగ్గురు మృతి", "రైతుల ఖాతాల్లోకి నేడే రూ. 5 వేలు జమ", "కోహ్లీ ఆటతీరుపై మహ్మద్ కైఫ్ ప్రశంసలు").
+     * కాలం ఖచ్చితత్వం (CRITICAL TENSE RULE): ఇప్పటికే జరిగిన సంఘటనలు లేదా ఇప్పటికే చేసిన వ్యాఖ్యలకు ఎప్పుడూ భూత/వర్తమాన కాలం ("చేసిన", "చేశారు", "తెలిపారు", "అన్నారు", "ప్రశంసలు") మాత్రమే వాడాలి. ముందుగా ఊహించి వార్త రాస్తున్నట్లు కనిపించే తప్పుడు భవిష్యత్ కాలం ("వ్యాఖ్యలు చేయనున్న", "చెప్పనున్న", "అననున్న", "స్పందించనున్న") ఎట్టిపరిస్థితుల్లోనూ వాడకూడదు (అధికారికంగా భవిష్యత్తులో జరగబోయే షెడ్యూల్డ్ కార్యక్రమం అయితే తప్ప)!
+     * అస్పష్టత/క్లిక్‌బైట్ వద్దు: "ఆసక్తికర వ్యాఖ్యలు", "కీలక వ్యాఖ్యలు", "సంచలన వ్యాఖ్యలు", "మాజీ క్రికెటర్", "ఓ ప్రముఖ నాయకుడు" వంటి అస్పష్ట పదబంధాల బదులు మాట్లాడిన వ్యక్తి అసలు పేరు, వారు చెప్పిన నిర్దిష్ట విషయాన్ని సూటిగా రాయండి. కోలన్ (:), సెమీకోలన్ (;), కొటేషన్లు, "తీపి కబురు:/షాకింగ్:" లాంటి క్లీషేలు వద్దు.
    - 'contentTe': 50 నుండి 65 పదాలలో ఒకే సింగిల్ పేరాగ్రాఫ్ (న్యూలైన్లు లేకుండా). మొదటి వాక్యంలోనే అసలు వార్త & ప్రజలపై ప్రభావం సూటిగా చెప్పండి ("ఫలానా చోట సమావేశం జరిగింది" వంటి పొడి ప్రారంభాలు వద్దు). వ్యక్తుల పేర్లు, ప్రాంతం, బడ్జెట్/అంకెలు స్పష్టంగా ఉండాలి.
    - 'headlineEn' (6-10 words), 'contentEn' (50-65 words): మీరు రాసిన తెలుగు వార్తకు ఖచ్చితమైన ఇంగ్లీష్ అనువాదం.
    ${fullStoryRule}
@@ -2269,10 +2375,11 @@ ${contextHeader}
    - isRelevant = false: వార్తా విలువ లేని స్వీయ ప్రచారం/నాయకుల భజన/పీఆర్ రీల్స్, కేవలం పోస్టర్ ఆవిష్కరణలు/పుష్పగుచ్ఛాల ఫోటో-ఆప్స్, వ్యక్తిగత పుట్టినరోజు శుభాకాంక్షలు, బూతులు/ట్రోల్ మీమ్స్, కమర్షియల్ ప్రకటనలు, రాశిఫలాలు.
    - isRelevant = true: ప్రభుత్వ నిర్ణయాలు, సంక్షేమ పథకాలు, బడ్జెట్, అభివృద్ధి పనులు, నిర్దిష్ట రాజకీయ ప్రకటనలు/ప్రెస్ మీట్లు, ప్రజా సమస్యలు, ప్రమాదాలు, నేరాలు, క్రీడలు, సినిమా, విద్య/ఉద్యోగాలు.
 
-4. ఫోటో లోగో/వాటర్‌మార్క్ దృశ్య పరిశీలన (STRICT VISUAL CHECK ONLY):
-   - జతచేసిన చిత్రం (attached image) ఉన్నప్పుడు మాత్రమే దాని పిక్సెల్స్ పరిశీలించండి. చిత్రం జతచేయబడకపోతే ఎప్పుడూ "hasLogo": false ఇవ్వండి (URL చూసి ఊహించకండి).
+4. ఫోటో లోగో/వాటర్‌మార్క్ & హెడ్ పొజిషన్ దృశ్య పరిశీలన (STRICT VISUAL CHECK ONLY):
+   - జతచేసిన చిత్రం (attached image) ఉన్నప్పుడు మాత్రమే దాని పిక్సెల్స్ పరిశీలించండి. చిత్రం జతచేయబడకపోతే ఎప్పుడూ "hasLogo": false మరియు "headTopY": null ఇవ్వండి (URL చూసి ఊహించకండి).
    - "hasLogo": true ఎప్పుడు ఇవ్వాలి: చిత్రంపై ఎక్కడైనా న్యూస్ ఛానల్ లోగో, వెబ్‌సైట్ URL/క్రెడిట్ టెక్స్ట్ (ఉదా: "Source: ...", ".com", TV9, NTV, Samayam, Eenadu, Sakshi, ABN, Telugu Scribe), టీవీ న్యూస్ టిక్కర్ బార్, ఎడిట్ చేసిన ఎర్ర వృత్తాలు/బాణాలు (red circle/arrow overlays) లేదా థంబ్‌నెయిల్ టెక్స్ట్ బ్యానర్ ఉంటే ఖచ్చితంగా "hasLogo": true ఇవ్వండి!
    - "hasLogo": false ఎప్పుడు ఇవ్వాలి: క్లీన్ అసలు ఫోటో (మనుషులు, నాయకులు, రైళ్లు, రోడ్లు, భవనాలు, అధికారిక ప్రెస్ నోట్/జీవో) అయితే — బ్యాక్‌గ్రౌండ్‌లో సహజంగా ఉన్న ప్రభుత్వ ఫ్లెక్సీ/షాప్ బోర్డు వల్ల తప్పుగా తిరస్కరించకుండా "hasLogo": false ఇవ్వండి!
+   - "headTopY": జతచేసిన ఫోటోలో మనుషులు/ముఖాలు కనిపిస్తే, అందరికంటే పైన ఉన్న వ్యక్తి తల/జుట్టు పైభాగం Y-స్థానాన్ని 0 నుండి 1000 స్కేల్‌లో పూర్ణాంకంగా ఇవ్వండి (0 = ఫోటో పై అంచు, 1000 = కింది అంచు); మనుషులు లేకపోతే null ఇవ్వండి.
 
 5. మెటాడేటా & స్కోర్:
    - location: AP/TS జిల్లా లేదా మండలం పేరు.
@@ -2281,7 +2388,7 @@ ${contextHeader}
    - qualityScore (0.0-10.0): 9-10 major policy/public impact/disaster/top leader news; 6-8 standard news; 1-4 filler/gossip.
 
 JSON అవుట్‌పుట్ (Strict JSON only):
-{"isRelevant": true, "qualityScore": 8.0, "headline": "6-10 పదాల నిర్దిష్టమైన సహజ తెలుగు శీర్షిక", "contentTe": "50-65 పదాల తెలుగు వార్త (మొదటి వాక్యంలోనే ప్రధాన వార్త, ఒకే పేరా)", "fullStoryTe": "${hasSubstantialSource ? "2-4 పేరాగ్రాఫ్‌ల పూర్తి తెలుగు వార్త (\\\\n\\\\n తో, రిపీట్ లేకుండా)" : ""}", "headlineEn": "6-10 word English headline", "contentEn": "50-65 word English summary", "fullStoryEn": "${hasSubstantialSource ? "2-4 paragraph English full story (\\\\n\\\\n)" : ""}", "location": "Location", "storyFingerprint": "short-english-slug", "refinedCategory": "Category", "tags": [], "entities": {"people": [], "organizations": [], "locations": []}, "hasLogo": false, "mediaUrl": "${imageUrl}", "mediaType": "image", "isWide": false}`;
+{"isRelevant": true, "qualityScore": 8.0, "headline": "6-10 పదాల నిర్దిష్టమైన సహజ తెలుగు శీర్షిక", "contentTe": "50-65 పదాల తెలుగు వార్త (మొదటి వాక్యంలోనే ప్రధాన వార్త, ఒకే పేరా)", "fullStoryTe": "${hasSubstantialSource ? "2-4 పేరాగ్రాఫ్‌ల పూర్తి తెలుగు వార్త (\\\\n\\\\n తో, రిపీట్ లేకుండా)" : ""}", "headlineEn": "6-10 word English headline", "contentEn": "50-65 word English summary", "fullStoryEn": "${hasSubstantialSource ? "2-4 paragraph English full story (\\\\n\\\\n)" : ""}", "location": "Location", "storyFingerprint": "short-english-slug", "refinedCategory": "Category", "tags": [], "entities": {"people": [], "organizations": [], "locations": []}, "hasLogo": false, "mediaUrl": "${imageUrl}", "mediaType": "image", "isWide": false, "headTopY": null}`;
 }
 
 function repairMalformedJson(raw) {
@@ -2374,18 +2481,20 @@ async function checkImageCleanWithGemini(imageUrl, signal = null) {
     const fetched = await fetchValidatedImageBuffer(imageUrl, { maxWidth: 1024, timeout: 10000 });
     if (!fetched || signal?.aborted) return { ok: false, hasLogo: false, fetched: null };
 
-    const checkPrompt = `Inspect this photograph strictly for overlaid media branding or edited graphics.
-Return JSON only: {"hasLogo": true|false, "isWide": true|false}
+    const checkPrompt = `Inspect this photograph strictly for overlaid media branding or edited graphics, and locate the highest human head if people are present.
+Return JSON only: {"hasLogo": true|false, "isWide": true|false, "headTopY": null|0-1000}
 - Set hasLogo = true ONLY if there is an overlaid TV channel logo, website URL/credit watermark (e.g. "Source: ...", ".com", TV9, NTV, Samayam, Eenadu, Sakshi, ABN, Telugu Scribe), TV news ticker bar, or edited red circle/arrow/text banner overlay.
-- Set hasLogo = false for a clean real photograph (do NOT reject natural real-world signs or stage banners in the background).`;
+- Set hasLogo = false for a clean real photograph (do NOT reject natural real-world signs or stage banners in the background).
+- Set headTopY to an integer 0-1000 for the top of the highest person's hair/head (0 = top edge, 1000 = bottom edge), or null if no people.`;
 
     const result = await processWithGemini("Check image", checkPrompt, null, 2, fetched, { signal });
-    if (!result) return { ok: true, hasLogo: false, fetched };
+    if (!result) return { ok: true, hasLogo: false, headTopY: null, fetched };
     try {
         const parsed = parseAIJson(result);
-        return { ok: true, hasLogo: parsed.hasLogo === true, isWide: parsed.isWide === true, fetched };
+        const headTopY = typeof parsed.headTopY === 'number' && Number.isFinite(parsed.headTopY) ? parsed.headTopY : null;
+        return { ok: true, hasLogo: parsed.hasLogo === true, isWide: parsed.isWide === true, headTopY, fetched };
     } catch (e) {
-        return { ok: true, hasLogo: false, fetched };
+        return { ok: true, hasLogo: false, headTopY: null, fetched };
     }
 }
 
@@ -3051,6 +3160,7 @@ async function processSingleWebSource(doc, signal = null) {
                     let chosenMediaUrl = null;
                     let preFetchedImageForUpload = null;
                     let detectedIsWide = parsed.isWide === true;
+                    let detectedHeadTopY = typeof parsed.headTopY === 'number' && Number.isFinite(parsed.headTopY) ? parsed.headTopY : null;
 
                     if (parsed.hasLogo !== true) {
                         if (activePrimaryImageUrl && activePrimaryImageUrl.startsWith('http') && !isGenericImage(activePrimaryImageUrl)) {
@@ -3071,6 +3181,7 @@ async function processSingleWebSource(doc, signal = null) {
                                 chosenMediaUrl = candidateUrl;
                                 preFetchedImageForUpload = checkRes.fetched || null;
                                 detectedIsWide = checkRes.isWide === true;
+                                detectedHeadTopY = typeof checkRes.headTopY === 'number' ? checkRes.headTopY : null;
                                 console.log(`[IMAGE] ✅ Found clean fallback candidate image for "${parsed.headline}".`);
                                 break;
                             }
@@ -3095,7 +3206,11 @@ async function processSingleWebSource(doc, signal = null) {
                                 finalMediaUrl = resolvedUrl;
                                 postFormat = detectedIsWide ? '16:9' : '9:16';
                             } else {
-                                finalMediaUrl = buildZeroEgressExternalImageUrl(chosenMediaUrl) || chosenMediaUrl;
+                                finalMediaUrl = buildZeroEgressExternalImageUrl(chosenMediaUrl, {
+                                    buffer: preFetchedImageForUpload?.buffer || null,
+                                    isWide: detectedIsWide,
+                                    headTopY: detectedHeadTopY
+                                }) || chosenMediaUrl;
                                 postFormat = detectedIsWide ? '16:9' : '9:16';
                             }
                         }
@@ -4069,7 +4184,10 @@ async function processSingleTwitterFeed(doc, signal = null) {
                     !item.mediaUrl.includes('profile_images')
                 );
                 const imageToProcess = hasGenuineTweetPhoto ? item.mediaUrl : null;
-                const aiResult = await processWithGemini(postInputText, prompt, imageToProcess, 4, null, { signal });
+                const preFetchedTweetImage = imageToProcess
+                    ? await fetchValidatedImageBuffer(imageToProcess, { maxWidth: 1024, timeout: 12000 })
+                    : null;
+                const aiResult = await processWithGemini(postInputText, prompt, imageToProcess, 4, preFetchedTweetImage, { signal });
                 if (!aiResult || signal?.aborted) continue;
 
                 try {
@@ -4079,7 +4197,7 @@ async function processSingleTwitterFeed(doc, signal = null) {
                     } catch (initialParseErr) {
                         if (signal?.aborted) break;
                         console.warn(`[TWITTER] Malformed JSON for @${handle} (${initialParseErr.message}). Retrying once at low temperature...`);
-                        const retryResult = await processWithGemini(postInputText, prompt, imageToProcess, 2, null, { signal, temperature: 0.1 });
+                        const retryResult = await processWithGemini(postInputText, prompt, imageToProcess, 2, preFetchedTweetImage, { signal, temperature: 0.1 });
                         if (!retryResult || signal?.aborted) throw initialParseErr;
                         parsed = parseAIJson(retryResult);
                     }
@@ -4215,9 +4333,15 @@ async function processSingleTwitterFeed(doc, signal = null) {
                     if (rawMedia && !isGenericImage(rawMedia)) {
                         let resolvedUrl = null;
                         if (FORCE_SCRAPER_STORAGE_UPLOAD) {
-                            resolvedUrl = await uploadMediaToStorage(rawMedia);
+                            resolvedUrl = await uploadMediaToStorage(rawMedia, 'news-media', !usedAvatarFallback ? preFetchedTweetImage : null);
                         }
-                        finalMediaUrl = resolvedUrl || buildZeroEgressExternalImageUrl(rawMedia) || rawMedia;
+                        const tweetHeadTopY = typeof parsed.headTopY === 'number' && Number.isFinite(parsed.headTopY) ? parsed.headTopY : null;
+                        finalMediaUrl = resolvedUrl || buildZeroEgressExternalImageUrl(rawMedia, {
+                            buffer: !usedAvatarFallback ? (preFetchedTweetImage?.buffer || null) : null,
+                            isWide: parsed.isWide === true,
+                            headTopY: tweetHeadTopY,
+                            forcePortraitCrop: !usedAvatarFallback && parsed.isWide === false
+                        }) || rawMedia;
                     }
 
                     // Enforce target script purity & Single Paragraph (legacy Telugu path for 'te', native script for 'hi'/'pa'/'gu'/'en')
