@@ -324,15 +324,44 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
                     ads
                 }
 
+                val userStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
+                    prefs.selectedState,
+                    district
+                ) ?: prefs.getEffectiveStateCode()
+                val userState = userStateCode.code
+                val isTeluguEdition = userStateCode == com.alfanews.telugu.utils.StateCode.AP ||
+                    userStateCode == com.alfanews.telugu.utils.StateCode.TS
+                val teluguScriptRegex = Regex("[\\u0C00-\\u0C7F]")
+
                 val validAds = allAds.filter { ad ->
-                    val isForDistrict = ad.targetDistrict == "ALL" || ad.targetDistrict == district
+                    val targetDist = ad.targetDistrict.trim()
+                    val isForDistrict = targetDist.equals("ALL", ignoreCase = true) ||
+                        targetDist.isEmpty() ||
+                        targetDist.equals(district, ignoreCase = true)
+
+                    val rawTargetState = ad.targetState.trim()
+                    val isAllStates = rawTargetState.equals("ALL", ignoreCase = true) || rawTargetState.isEmpty()
+                    val isForState = if (isAllStates) {
+                        val inferredDistState = if (targetDist.isNotEmpty() && !targetDist.equals("ALL", ignoreCase = true)) {
+                            com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, targetDist)
+                        } else null
+                        val hasLegacyTeluguText = !isTeluguEdition && (
+                            teluguScriptRegex.containsMatchIn(ad.actionText) ||
+                                teluguScriptRegex.containsMatchIn(targetDist)
+                            )
+                        (inferredDistState == null || inferredDistState == userStateCode) && !hasLegacyTeluguText
+                    } else {
+                        val resolvedTargetState = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(rawTargetState, null)
+                        resolvedTargetState == userStateCode || rawTargetState.equals(userState, ignoreCase = true)
+                    }
+
                     val isWithinDate = if (ad.adType == com.alfanews.telugu.models.AdType.TIME_BASED_FIXED) {
                         (ad.startDate ?: 0) <= now && (ad.endDate ?: Long.MAX_VALUE) >= now
                     } else true
                     val isNotFinished = if (ad.adType == com.alfanews.telugu.models.AdType.VIEWS_BASED) {
                         ad.viewsCurrent < ad.viewsOrdered
                     } else true
-                    isForDistrict && isWithinDate && isNotFinished
+                    isForDistrict && isForState && isWithinDate && isNotFinished
                 }
                 
                 // 2. Queue Logic (Seen vs Unseen)

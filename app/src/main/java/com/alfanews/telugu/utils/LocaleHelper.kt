@@ -15,10 +15,12 @@ object LocaleHelper {
         config.fontScale = 1.0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             config.setLocale(locale)
+            config.setLayoutDirection(locale)
             return context.createConfigurationContext(config)
         } else {
             @Suppress("DEPRECATION")
             config.locale = locale
+            config.setLayoutDirection(locale)
             @Suppress("DEPRECATION")
             context.resources.updateConfiguration(config, context.resources.displayMetrics)
             return context

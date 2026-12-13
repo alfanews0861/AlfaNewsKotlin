@@ -208,7 +208,7 @@
     <string name="reliance_desc">ఈ వెబ్‌సైట్‌లోని సమాచారంపై మీరు ఉంచే ఏదైనా నమ్మకం పూర్తిగా మీ స్వంత పూచీపై ఆధారపడి ఉంటుంది. ఈ వెబ్‌సైట్ వాడకం వలన కలిగే ఏదైనా నష్టం లేదా హానికి మేము బాధ్యత వహించము.</string>
 
     <!-- News Reporting & Mini Disclaimer -->
-    <string name="article_disclaimer_note">ఈ వార్తా సమాచారం అధీకృత పబ్లిక్ సోర్స్‌లు, సిటిజన్ రిపోర్టర్లు మరియు AI సారాంశం ద్వారా అందించబడినది. ఏదైనా అభ్యంతరం ఉంటే \'Report\' చేయండి.</string>
+    <string name="article_disclaimer_note">ఈ వార్తా సమాచారం అధీకృత పబ్లిక్ సోర్స్‌లు, సిటిజన్ రిపోర్టర్లు మరియు మా ఎడిటోరియల్ డెస్క్ ద్వారా అందించబడినది. ఏదైనా అభ్యంతరం ఉంటే \'Report\' చేయండి.</string>
     <string name="report">రిపోర్ట్</string>
     <string name="report_news">వార్తపై ఫిర్యాదు చేయండి</string>
     <string name="report_reason_title">ఫిర్యాదు చేయడానికి కారణాన్ని ఎంచుకోండి:</string>
@@ -286,6 +286,10 @@
     <string name="publish_news">వార్తను పబ్లిష్ చేయండి</string>
     <string name="update_news">వార్తను అప్‌డేట్ చేయండి</string>
     <string name="uploading_media">మీడియాను అప్‌లోడ్ చేస్తోంది...</string>
+    <string name="uploading_video_progress">వీడియో అప్‌లోడ్ అవుతోంది: %1$d%%</string>
+    <string name="uploading_photo">ఫోటో అప్‌లోడ్ అవుతోంది...</string>
+    <string name="sending_news_to_server">సబ్ ఎడిటర్లు మీ వార్తను సమీక్షిస్తున్నారు...</string>
+    <string name="video_duration_limit">వీడియో నిడివి 10 నిమిషాల లోపు మాత్రమే ఉండాలి.</string>
     <string name="news_published_successfully">వార్త పంపబడింది! నేపథ్యంలో ప్రాసెస్ అవుతోంది, పూర్తయ్యాక మీకు నోటిఫికేషన్ వస్తుంది.</string>
     <string name="news_updated_successfully">వార్త అప్‌డేట్ చేయబడింది! నేపథ్యంలో ప్రాసెస్ అవుతోంది.</string>
     <string name="error_publishing_news">వార్తను పబ్లిష్ చేయడంలో లోపం: %1$s</string>

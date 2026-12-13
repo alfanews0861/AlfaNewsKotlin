@@ -288,6 +288,10 @@
     <string name="publish_news">સમાચાર પ્રકાશિત કરો</string>
     <string name="update_news">સમાચાર અપડેટ કરો</string>
     <string name="uploading_media">મીડિયા અપલોડ થઈ રહ્યું છે...</string>
+    <string name="uploading_video_progress">વીડિયો અપલોડ થઈ રહ્યો છે: %1$d%%</string>
+    <string name="uploading_photo">ફોટો અપલોડ થઈ રહ્યો છે...</string>
+    <string name="sending_news_to_server">સંપાદકીય ડેસ્ક તમારા સમાચારની સમીક્ષા કરી રહ્યું છે...</string>
+    <string name="video_duration_limit">વીડિયોની અવધિ 10 મિનિટથી ઓછી હોવી જોઈએ.</string>
     <string name="news_published_successfully">સમાચાર સબમિટ થયા! સબ-એડિટર તેની સમીક્ષા કરી રહ્યા છે, પ્રકાશિત થતાં જ તમને સૂચના મળશે.</string>
     <string name="news_updated_successfully">સમાચાર અપડેટ થયા! સંપાદકીય સમીક્ષા શરૂ થઈ ગઈ છે.</string>
     <string name="error_publishing_news">સમાચાર પ્રકાશિત કરવામાં ભૂલ: %1$s</string>

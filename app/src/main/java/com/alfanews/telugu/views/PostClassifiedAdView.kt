@@ -14,10 +14,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.ClassifiedCategories
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.services.FirebaseService
@@ -25,6 +27,18 @@ import com.alfanews.telugu.utils.rememberImagePicker
 import com.alfanews.telugu.utils.uploadImageToStorage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+@Composable
+private fun localizedClassifiedCategory(raw: String): String = when {
+    raw.contains("స్థిరాస్తి") || raw.contains("Real Estate", ignoreCase = true) -> stringResource(R.string.cls_real_estate)
+    raw.contains("వాహనాలు") || raw.contains("Vehicles", ignoreCase = true) -> stringResource(R.string.cls_vehicles)
+    raw.contains("ఎలక్ట్రానిక్స్") || raw.contains("Electronics", ignoreCase = true) -> stringResource(R.string.cls_electronics)
+    raw.contains("ఉద్యోగాలు") || raw.contains("Jobs", ignoreCase = true) -> stringResource(R.string.cls_jobs)
+    raw.contains("సేవలు") || raw.contains("Services", ignoreCase = true) -> stringResource(R.string.cls_services)
+    raw.contains("ఫర్నిచర్") || raw.contains("Furniture", ignoreCase = true) -> stringResource(R.string.cls_furniture)
+    raw.contains("పర్సనల్") || raw.contains("Personal", ignoreCase = true) -> stringResource(R.string.cls_personal)
+    else -> stringResource(R.string.cls_others)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +61,7 @@ fun PostClassifiedAdView(
 
     fun handleSubmit() {
         if (title.isEmpty() || price.isEmpty() || imageUri == null) {
-            Toast.makeText(context, "ప్రకటన వివరాలు పూర్తి చేయండి.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.fill_details_error), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -59,10 +73,14 @@ fun PostClassifiedAdView(
                 } ?: ""
 
                 if (imageUrl.isEmpty()) {
-                    Toast.makeText(context, "దయచేసి ఫోటోను అప్‌లోడ్ చేయండి.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.choose_photo), Toast.LENGTH_SHORT).show()
                     isSubmitting = false
                     return@launch
                 }
+
+                val prefs = com.alfanews.telugu.utils.PreferenceManager.getInstance(context)
+                val activeStateCode = prefs.getEffectiveStateCode()
+                val activeDistrict = prefs.getEffectiveDistrict() ?: ""
 
                 val adData = hashMapOf(
                     "userId" to currentUser.id,
@@ -71,7 +89,9 @@ fun PostClassifiedAdView(
                     "description" to description,
                     "price" to (price.toDoubleOrNull() ?: 0.0),
                     "category" to category,
-                    "location" to location,
+                    "stateCode" to activeStateCode.code,
+                    "district" to activeDistrict,
+                    "location" to location.ifBlank { activeDistrict },
                     "contactPhone" to contactPhone,
                     "imageUrl" to imageUrl,
                     "timestamp" to com.google.firebase.Timestamp.now()
@@ -81,11 +101,15 @@ fun PostClassifiedAdView(
                     .add(adData)
                     .await()
 
-                Toast.makeText(context, "ప్రకటన పబ్లిష్ అయింది!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.post_ad), Toast.LENGTH_SHORT).show()
                 onSuccess()
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    Toast.makeText(context, "ప్రకటన పోస్ట్ చేయడంలో లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.error_occurred, e.message ?: ""),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } finally {
                 isSubmitting = false
@@ -107,13 +131,13 @@ fun PostClassifiedAdView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "కొత్త ప్రకటన",
+                text = stringResource(R.string.post_new_classified),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             TextButton(onClick = onCancel) {
-                Text("రద్దు", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -123,8 +147,8 @@ fun PostClassifiedAdView(
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("వస్తువు పేరు") },
-            placeholder = { Text("ఉదా: బైక్ అమ్మబడును") },
+            label = { Text(stringResource(R.string.headline)) },
+            placeholder = { Text(stringResource(R.string.post_ad)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -136,8 +160,8 @@ fun PostClassifiedAdView(
             OutlinedTextField(
                 value = price,
                 onValueChange = { price = it },
-                label = { Text("ధర (₹)") },
-                placeholder = { Text("ధర") },
+                label = { Text("₹") },
+                placeholder = { Text("₹") },
                 modifier = Modifier.weight(1f),
                 singleLine = true
             )
@@ -153,9 +177,9 @@ fun PostClassifiedAdView(
                 OutlinedTextField(
                     modifier = Modifier.menuAnchor().fillMaxWidth(),
                     readOnly = true,
-                    value = category,
+                    value = localizedClassifiedCategory(category),
                     onValueChange = {},
-                    label = { Text("కేటగిరి") },
+                    label = { Text(stringResource(R.string.category)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
                 )
@@ -165,7 +189,7 @@ fun PostClassifiedAdView(
                 ) {
                     ClassifiedCategories.categories.forEach { cat ->
                         DropdownMenuItem(
-                            text = { Text(cat) },
+                            text = { Text(localizedClassifiedCategory(cat)) },
                             onClick = {
                                 category = cat
                                 categoryExpanded = false
@@ -179,8 +203,8 @@ fun PostClassifiedAdView(
         OutlinedTextField(
             value = location,
             onValueChange = { location = it },
-            label = { Text("లొకేషన్") },
-            placeholder = { Text("మీ ఊరు/నగరం") },
+            label = { Text(stringResource(R.string.location_placeholder)) },
+            placeholder = { Text(stringResource(R.string.district)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -188,7 +212,7 @@ fun PostClassifiedAdView(
         OutlinedTextField(
             value = contactPhone,
             onValueChange = { contactPhone = it },
-            label = { Text("ఫోన్ నెంబర్") },
+            label = { Text(stringResource(R.string.phone_number)) },
             placeholder = { Text("9876543210") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -207,13 +231,13 @@ fun PostClassifiedAdView(
                 modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("ఫోటో", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.select_media), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (imageUri != null) {
                     AsyncImage(
                         model = imageUri,
-                        contentDescription = "Selected Image",
+                        contentDescription = stringResource(R.string.select_media),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
@@ -224,7 +248,7 @@ fun PostClassifiedAdView(
                 }
 
                 Button(onClick = { pickImage() }) {
-                    Text(if (imageUri != null) "ఫోటోను మార్చండి" else "ఫోటోను ఎంచుకోండి")
+                    Text(stringResource(R.string.choose_photo))
                 }
             }
         }
@@ -232,8 +256,8 @@ fun PostClassifiedAdView(
         OutlinedTextField(
             value = description,
             onValueChange = { description = it },
-            label = { Text("వివరాలు") },
-            placeholder = { Text("పూర్తి వివరాలు ఇక్కడ రాయండి...") },
+            label = { Text(stringResource(R.string.ad_details)) },
+            placeholder = { Text(stringResource(R.string.message_placeholder)) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp),
@@ -250,7 +274,11 @@ fun PostClassifiedAdView(
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            Text(if (isSubmitting) "పబ్లిష్ అవుతోంది..." else "ప్రకటనను పోస్ట్ చేయి", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (isSubmitting) stringResource(R.string.sending) else stringResource(R.string.post_ad),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

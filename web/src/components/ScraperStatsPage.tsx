@@ -14,6 +14,14 @@ const SCRAPER_REPORTER_IDS_BY_COL: Record<NewsCollectionName, string[]> = {
     news_pa: ['rep_pa_1', 'rep_pa_2', 'rep_pa_3', 'rep_pa_4', 'rep_pa_5', 'rep_pa_6', 'rep_pa_7', 'rep_pa_8', 'rep_pa_9', 'rep_pa_10'],
     news_gu: ['rep_gu_1', 'rep_gu_2', 'rep_gu_3', 'rep_gu_4', 'rep_gu_5', 'rep_gu_6', 'rep_gu_7', 'rep_gu_8', 'rep_gu_9', 'rep_gu_10'],
     news_en: ['rep_en_1', 'rep_en_2', 'rep_en_3', 'rep_en_4', 'rep_en_5', 'rep_en_6', 'rep_en_7', 'rep_en_8', 'rep_en_9', 'rep_en_10'],
+    news_ta: ['rep_ta_1', 'rep_ta_2', 'rep_ta_3', 'rep_ta_4', 'rep_ta_5', 'rep_ta_6', 'rep_ta_7', 'rep_ta_8', 'rep_ta_9', 'rep_ta_10'],
+    news_kn: ['rep_kn_1', 'rep_kn_2', 'rep_kn_3', 'rep_kn_4', 'rep_kn_5', 'rep_kn_6', 'rep_kn_7', 'rep_kn_8', 'rep_kn_9', 'rep_kn_10'],
+    news_ml: ['rep_ml_1', 'rep_ml_2', 'rep_ml_3', 'rep_ml_4', 'rep_ml_5', 'rep_ml_6', 'rep_ml_7', 'rep_ml_8', 'rep_ml_9', 'rep_ml_10'],
+    news_mr: ['rep_mr_1', 'rep_mr_2', 'rep_mr_3', 'rep_mr_4', 'rep_mr_5', 'rep_mr_6', 'rep_mr_7', 'rep_mr_8', 'rep_mr_9', 'rep_mr_10'],
+    news_bn: ['rep_bn_1', 'rep_bn_2', 'rep_bn_3', 'rep_bn_4', 'rep_bn_5', 'rep_bn_6', 'rep_bn_7', 'rep_bn_8', 'rep_bn_9', 'rep_bn_10'],
+    news_or: ['rep_or_1', 'rep_or_2', 'rep_or_3', 'rep_or_4', 'rep_or_5', 'rep_or_6', 'rep_or_7', 'rep_or_8', 'rep_or_9', 'rep_or_10'],
+    news_as: ['rep_as_1', 'rep_as_2', 'rep_as_3', 'rep_as_4', 'rep_as_5', 'rep_as_6', 'rep_as_7', 'rep_as_8', 'rep_as_9', 'rep_as_10'],
+    news_ur: ['rep_ur_1', 'rep_ur_2', 'rep_ur_3', 'rep_ur_4', 'rep_ur_5', 'rep_ur_6', 'rep_ur_7', 'rep_ur_8', 'rep_ur_9', 'rep_ur_10'],
 };
 
 interface DailyStats {
@@ -100,7 +108,7 @@ const ScraperStatsPage: React.FC = () => {
                         <Activity className="w-8 h-8 text-blue-600" />
                         స్క్రాపర్ రిపోర్ట్ (Scraper Stats)
                     </h1>
-                    <p className="text-gray-500 mt-2 text-lg">గత 7 రోజుల్లో 9 రాష్ట్రాల వెబ్ స్క్రాపర్ ద్వారా వచ్చిన వార్తల వివరాలు</p>
+                    <p className="text-gray-500 mt-2 text-lg">గత 7 రోజుల్లో అన్ని 36 రాష్ట్రాలు & UTల వెబ్ స్క్రాపర్ ద్వారా వచ్చిన వార్తల వివరాలు</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <select
@@ -108,12 +116,20 @@ const ScraperStatsPage: React.FC = () => {
                         onChange={(e) => setSelectedCol(e.target.value as 'ALL' | NewsCollectionName)}
                         className="border border-gray-300 rounded-xl px-3 py-2 text-sm font-bold bg-white text-gray-800 outline-none"
                     >
-                        <option value="ALL">అన్ని కలెక్షన్లు (All 5)</option>
-                        <option value="news">AP / TS (news)</option>
-                        <option value="news_hi">UP / UK / HP (news_hi)</option>
-                        <option value="news_pa">Punjab (news_pa)</option>
-                        <option value="news_gu">Gujarat (news_gu)</option>
-                        <option value="news_en">Goa / Manipur (news_en)</option>
+                        <option value="ALL">అన్ని కలెక్షన్లు (All 13)</option>
+                        <option value="news">తెలుగు — AP / TS (news)</option>
+                        <option value="news_hi">हिन्दी — North/Central (news_hi)</option>
+                        <option value="news_ta">தமிழ் — TN / PY (news_ta)</option>
+                        <option value="news_kn">ಕನ್ನಡ — KA (news_kn)</option>
+                        <option value="news_ml">മലയാളം — KL / LD (news_ml)</option>
+                        <option value="news_mr">मराठी — MH / GA (news_mr)</option>
+                        <option value="news_gu">ગુજરાતી — GJ / DN (news_gu)</option>
+                        <option value="news_pa">ਪੰਜਾਬੀ — PB / CH (news_pa)</option>
+                        <option value="news_bn">বাংলা — WB / TR (news_bn)</option>
+                        <option value="news_or">ଓଡ଼ିଆ — OD (news_or)</option>
+                        <option value="news_as">অসমীয়া — AS (news_as)</option>
+                        <option value="news_ur">اردو — JK / UR (news_ur)</option>
+                        <option value="news_en">English — Pan-India (news_en)</option>
                     </select>
                     <button 
                         onClick={() => fetchStats(selectedCol)} 

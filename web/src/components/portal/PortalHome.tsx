@@ -26,6 +26,7 @@ import {
 import {
   EDITIONS,
   ALL_STATE_CODES,
+  ALL_NEWS_COLLECTIONS,
   StateCode,
   getCollectionForEdition,
   resolveStateCode,
@@ -233,13 +234,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   ? new URLSearchParams(window.location.search).get('col')
                   : null;
                 const lookupOrder = Array.from(new Set([
-                  ...(urlCol && ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'].includes(urlCol) ? [urlCol] : []),
+                  ...(urlCol && (ALL_NEWS_COLLECTIONS as string[]).includes(urlCol) ? [urlCol] : []),
                   activeCollection,
-                  'news',
-                  'news_hi',
-                  'news_pa',
-                  'news_gu',
-                  'news_en',
+                  ...ALL_NEWS_COLLECTIONS,
                 ]));
                 (async () => {
                   for (const colName of lookupOrder) {
@@ -320,13 +317,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               ? new URLSearchParams(window.location.search).get('col')
               : null;
             const lookupOrder = Array.from(new Set([
-              ...(urlCol && ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'].includes(urlCol) ? [urlCol] : []),
+              ...(urlCol && (ALL_NEWS_COLLECTIONS as string[]).includes(urlCol) ? [urlCol] : []),
               activeCollection,
-              'news',
-              'news_hi',
-              'news_pa',
-              'news_gu',
-              'news_en',
+              ...ALL_NEWS_COLLECTIONS,
             ]));
             (async () => {
               for (const colName of lookupOrder) {
@@ -443,7 +436,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           activeEditionState,
           validateLanguageForState(activeEditionState, language)
         );
-        const lookupCols = Array.from(new Set([activeColForDeepLink, 'news', 'news_hi', 'news_pa', 'news_gu', 'news_en', 'localAds']));
+        const lookupCols = Array.from(new Set([activeColForDeepLink, ...ALL_NEWS_COLLECTIONS, 'localAds']));
         (async () => {
           for (const colName of lookupCols) {
             try {

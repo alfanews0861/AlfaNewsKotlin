@@ -216,7 +216,7 @@ export interface Comment {
 export interface DistrictSocialConfig {
   id: string;
   district: string;
-  state: 'TS' | 'AP' | 'UP' | 'PB' | 'UK' | 'GA' | 'MN' | 'HP' | 'GJ';
+  state: string;
   enabled: boolean;
   facebook?: {
     enabled: boolean;

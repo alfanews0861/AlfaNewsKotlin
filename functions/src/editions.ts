@@ -1,25 +1,96 @@
 /**
- * Alfa News Backend Edition Registry (9 States × 5 Languages)
- * Strict State-Bound Languages:
- * - AP, TS  -> te, en   -> collection 'news' (100% untouched for 98K+ legacy docs)
- * - UP, UK, HP -> hi, en -> 'news_hi' (or 'news_en' when English)
- * - PB      -> pa, hi, en -> 'news_pa' (or 'news_hi' / 'news_en')
- * - GJ      -> gu, en   -> 'news_gu' (or 'news_en')
- * - GA, MN  -> en, hi   -> 'news_en' (or 'news_hi')
+ * Alfa News Backend Pan-India Edition Registry (28 States + 8 UTs = 36 Regions × 13 Languages)
+ *
+ * Strict State-Bound Languages (Zero Cross-State Translation or Bleed):
+ * - AP, TS        -> te, en            -> 'news' (100% untouched for 98K+ legacy docs)
+ * - UP, UK, HP, RJ, MP, CG, HR, BR, JH, DL -> hi, en -> 'news_hi' / 'news_en'
+ * - PB            -> pa, hi, en        -> 'news_pa' / 'news_hi' / 'news_en'
+ * - CH            -> hi, pa, en        -> 'news_hi' / 'news_pa' / 'news_en'
+ * - GJ, DN        -> gu, en, hi        -> 'news_gu' / 'news_en' / 'news_hi'
+ * - TN, PY        -> ta, en            -> 'news_ta' / 'news_en'
+ * - KA            -> kn, en            -> 'news_kn' / 'news_en'
+ * - KL, LD        -> ml, en            -> 'news_ml' / 'news_en'
+ * - MH            -> mr, en, hi        -> 'news_mr' / 'news_en' / 'news_hi'
+ * - GA            -> en, mr, hi        -> 'news_en' / 'news_mr' / 'news_hi'
+ * - WB, TR        -> bn, en            -> 'news_bn' / 'news_en'
+ * - OD            -> or, en            -> 'news_or' / 'news_en'
+ * - AS            -> as, bn, en        -> 'news_as' / 'news_bn' / 'news_en'
+ * - JK            -> ur, hi, en        -> 'news_ur' / 'news_hi' / 'news_en'
+ * - LA            -> en, hi, ur        -> 'news_en' / 'news_hi' / 'news_ur'
+ * - AN            -> en, hi, bn, ta    -> 'news_en' / 'news_hi' / 'news_bn' / 'news_ta'
+ * - MN, AR, ML, MZ, NL, SK -> en, hi   -> 'news_en' / 'news_hi'
  */
 
-export type StateCode = 'AP' | 'TS' | 'UP' | 'PB' | 'UK' | 'GA' | 'MN' | 'HP' | 'GJ';
-export type LanguageCode = 'te' | 'hi' | 'pa' | 'gu' | 'en';
-export type NewsCollectionName = 'news' | 'news_hi' | 'news_pa' | 'news_gu' | 'news_en';
+export type StateCode =
+  | 'AP' | 'TS'
+  | 'TN' | 'KA' | 'KL'
+  | 'MH' | 'GJ' | 'GA' | 'RJ' | 'MP' | 'CG'
+  | 'UP' | 'UK' | 'HP' | 'PB' | 'HR'
+  | 'BR' | 'JH' | 'WB' | 'OD'
+  | 'AS' | 'TR' | 'MN' | 'AR' | 'ML' | 'MZ' | 'NL' | 'SK'
+  | 'DL' | 'JK' | 'LA' | 'CH' | 'PY' | 'DN' | 'AN' | 'LD';
 
-export const ALL_STATE_CODES: StateCode[] = ['AP', 'TS', 'UP', 'PB', 'UK', 'GA', 'MN', 'HP', 'GJ'];
-export const ALL_NEWS_COLLECTIONS: NewsCollectionName[] = ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'];
-export const EXPANSION_NEWS_COLLECTIONS: NewsCollectionName[] = ['news_hi', 'news_pa', 'news_gu', 'news_en'];
+export type LanguageCode =
+  | 'te' | 'hi' | 'pa' | 'gu' | 'en'
+  | 'ta' | 'kn' | 'ml' | 'mr' | 'bn' | 'or' | 'as' | 'ur';
+
+export type NewsCollectionName =
+  | 'news' | 'news_hi' | 'news_pa' | 'news_gu' | 'news_en'
+  | 'news_ta' | 'news_kn' | 'news_ml' | 'news_mr' | 'news_bn' | 'news_or' | 'news_as' | 'news_ur';
+
+export type ExpansionNewsCollectionName = Exclude<NewsCollectionName, 'news'>;
+
+export const ALL_STATE_CODES: StateCode[] = [
+  'AP', 'TS',
+  'TN', 'KA', 'KL',
+  'MH', 'GJ', 'GA', 'RJ', 'MP', 'CG',
+  'UP', 'UK', 'HP', 'PB', 'HR',
+  'BR', 'JH', 'WB', 'OD',
+  'AS', 'TR', 'MN', 'AR', 'ML', 'MZ', 'NL', 'SK',
+  'DL', 'JK', 'LA', 'CH', 'PY', 'DN', 'AN', 'LD',
+];
+
+export const ALL_LANGUAGE_CODES: LanguageCode[] = [
+  'te', 'hi', 'pa', 'gu', 'en',
+  'ta', 'kn', 'ml', 'mr', 'bn', 'or', 'as', 'ur',
+];
+
+export const ALL_NEWS_COLLECTIONS: NewsCollectionName[] = [
+  'news', 'news_hi', 'news_pa', 'news_gu', 'news_en',
+  'news_ta', 'news_kn', 'news_ml', 'news_mr', 'news_bn', 'news_or', 'news_as', 'news_ur',
+];
+
+export const EXPANSION_NEWS_COLLECTIONS: ExpansionNewsCollectionName[] = [
+  'news_hi', 'news_pa', 'news_gu', 'news_en',
+  'news_ta', 'news_kn', 'news_ml', 'news_mr', 'news_bn', 'news_or', 'news_as', 'news_ur',
+];
+
+export const COLLECTION_TO_DEFAULT_LANG: Record<NewsCollectionName, LanguageCode> = {
+  news: 'te',
+  news_hi: 'hi',
+  news_pa: 'pa',
+  news_gu: 'gu',
+  news_en: 'en',
+  news_ta: 'ta',
+  news_kn: 'kn',
+  news_ml: 'ml',
+  news_mr: 'mr',
+  news_bn: 'bn',
+  news_or: 'or',
+  news_as: 'as',
+  news_ur: 'ur',
+};
+
+export function isRtlLanguage(lang?: string | null): boolean {
+  return String(lang || '').trim().toLowerCase() === 'ur';
+}
 
 export interface BackendEditionConfig {
   stateCode: StateCode;
   nameEn: string;
   nameNative: string;
+  isUnionTerritory?: boolean;
+  regionGroup: 'south' | 'north' | 'west_central' | 'east' | 'northeast' | 'ut';
   primaryLanguage: LanguageCode;
   supportedLanguages: LanguageCode[];
   firestoreCollection: NewsCollectionName;
@@ -29,10 +100,12 @@ export interface BackendEditionConfig {
 }
 
 export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
+  // ======================= SOUTH INDIA =======================
   AP: {
     stateCode: 'AP',
     nameEn: 'Andhra Pradesh',
     nameNative: 'ఆంధ్రప్రదేశ్',
+    regionGroup: 'south',
     primaryLanguage: 'te',
     supportedLanguages: ['te', 'en'],
     firestoreCollection: 'news',
@@ -43,13 +116,14 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
       'తూర్పు గోదావరి', 'ఏలూరు', 'గుంటూరు', 'కాకినాడ', 'కృష్ణా', 'కర్నూలు', 'నంద్యాల', 'ఎన్టీఆర్',
       'పల్నాడు', 'పార్వతీపురం మన్యం', 'ప్రకాశం', 'మార్కాపురం', 'పోలవరం', 'మదనపల్లె',
       'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', 'శ్రీ సత్యసాయి', 'శ్రీకాకుళం', 'తిరుపతి', 'విశాఖపట్నం',
-      'విజయనగరం', 'పశ్చిమ గోదావరి', 'వైఎస్ఆర్ కడప'
-    ]
+      'విజయనగరం', 'పశ్చిమ గోదావరి', 'వైఎస్ఆర్ కడప',
+    ],
   },
   TS: {
     stateCode: 'TS',
     nameEn: 'Telangana',
     nameNative: 'తెలంగాణ',
+    regionGroup: 'south',
     primaryLanguage: 'te',
     supportedLanguages: ['te', 'en'],
     firestoreCollection: 'news',
@@ -61,13 +135,175 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
       'కుమ్రం భీమ్ ఆసిఫాబాద్', 'మహబూబాబాద్', 'మహబూబ్ నగర్', 'మంచిర్యాల', 'మెదక్',
       'మేడ్చల్ మల్కాజిగిరి', 'ములుగు', 'నాగర్ కర్నూల్', 'నల్గొండ', 'నారాయణపేట', 'నిర్మల్',
       'నిజామాబాద్', 'పెద్దపల్లి', 'రాజన్న సిరిసిల్ల', 'రంగారెడ్డి', 'సంగారెడ్డి', 'సిద్దిపేట',
-      'సూర్యాపేట', 'వికారాబాద్', 'వనపర్తి', 'వరంగల్', 'యాదాద్రి భువనగిరి'
-    ]
+      'సూర్యాపేట', 'వికారాబాద్', 'వనపర్తి', 'వరంగల్', 'యాదాద్రి భువనగిరి',
+    ],
   },
+  TN: {
+    stateCode: 'TN',
+    nameEn: 'Tamil Nadu',
+    nameNative: 'தமிழ்நாடு',
+    regionGroup: 'south',
+    primaryLanguage: 'ta',
+    supportedLanguages: ['ta', 'en'],
+    firestoreCollection: 'news_ta',
+    stateAliases: ['TN', 'Tamil Nadu', 'Tamilnadu', 'தமிழ்நாடு', 'तमिलनाडु'],
+    subDistrictLabel: 'Taluk',
+    districts: [
+      'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore', 'Dharmapuri', 'Dindigul',
+      'Erode', 'Kallakurichi', 'Kancheepuram', 'Kanniyakumari', 'Karur', 'Krishnagiri', 'Madurai',
+      'Mayiladuthurai', 'Nagapattinam', 'Namakkal', 'Nilgiris', 'Perambalur', 'Pudukkottai',
+      'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga', 'Tenkasi', 'Thanjavur', 'Theni',
+      'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli', 'Tirupathur', 'Tiruppur', 'Tiruvallur',
+      'Tiruvannamalai', 'Tiruvarur', 'Vellore', 'Viluppuram', 'Virudhunagar',
+    ],
+  },
+  KA: {
+    stateCode: 'KA',
+    nameEn: 'Karnataka',
+    nameNative: 'ಕರ್ನಾಟಕ',
+    regionGroup: 'south',
+    primaryLanguage: 'kn',
+    supportedLanguages: ['kn', 'en'],
+    firestoreCollection: 'news_kn',
+    stateAliases: ['KA', 'Karnataka', 'ಕರ್ನಾಟಕ', 'कर्नाटक'],
+    subDistrictLabel: 'Taluk',
+    districts: [
+      'Bagalkot', 'Ballari', 'Belagavi', 'Bengaluru Rural', 'Bengaluru Urban', 'Bidar',
+      'Chamarajanagar', 'Chikkaballapur', 'Chikkamagaluru', 'Chitradurga', 'Dakshina Kannada',
+      'Davanagere', 'Dharwad', 'Gadag', 'Hassan', 'Haveri', 'Kalaburagi', 'Kodagu', 'Kolar',
+      'Koppal', 'Mandya', 'Mysuru', 'Raichur', 'Ramanagara', 'Shivamogga', 'Tumakuru', 'Udupi',
+      'Uttara Kannada', 'Vijayanagara', 'Vijayapura', 'Yadgir',
+    ],
+  },
+  KL: {
+    stateCode: 'KL',
+    nameEn: 'Kerala',
+    nameNative: 'കേരളം',
+    regionGroup: 'south',
+    primaryLanguage: 'ml',
+    supportedLanguages: ['ml', 'en'],
+    firestoreCollection: 'news_ml',
+    stateAliases: ['KL', 'Kerala', 'കേരളം', 'केरल'],
+    subDistrictLabel: 'Taluk',
+    districts: [
+      'Alappuzha', 'Ernakulam', 'Idukki', 'Kannur', 'Kasaragod', 'Kollam', 'Kottayam',
+      'Kozhikode', 'Malappuram', 'Palakkad', 'Pathanamthitta', 'Thiruvananthapuram',
+      'Thrissur', 'Wayanad',
+    ],
+  },
+
+  // ======================= WEST & CENTRAL INDIA =======================
+  MH: {
+    stateCode: 'MH',
+    nameEn: 'Maharashtra',
+    nameNative: 'महाराष्ट्र',
+    regionGroup: 'west_central',
+    primaryLanguage: 'mr',
+    supportedLanguages: ['mr', 'en', 'hi'],
+    firestoreCollection: 'news_mr',
+    stateAliases: ['MH', 'Maharashtra', 'महाराष्ट्र'],
+    subDistrictLabel: 'Taluka',
+    districts: [
+      'Ahmednagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana', 'Chandrapur',
+      'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli', 'Gondia', 'Hingoli',
+      'Jalgaon', 'Jalna', 'Kolhapur', 'Latur', 'Mumbai City', 'Mumbai Suburban', 'Nagpur',
+      'Nanded', 'Nandurbar', 'Nashik', 'Palghar', 'Parbhani', 'Pune', 'Raigad', 'Ratnagiri',
+      'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane', 'Wardha', 'Washim', 'Yavatmal',
+    ],
+  },
+  GJ: {
+    stateCode: 'GJ',
+    nameEn: 'Gujarat',
+    nameNative: 'ગુજરાત',
+    regionGroup: 'west_central',
+    primaryLanguage: 'gu',
+    supportedLanguages: ['gu', 'en'],
+    firestoreCollection: 'news_gu',
+    stateAliases: ['GJ', 'Gujarat', 'ગુજરાત', 'गुजरात'],
+    subDistrictLabel: 'Taluka',
+    districts: [
+      'Ahmedabad', 'Amreli', 'Anand', 'Aravalli', 'Banaskantha', 'Bharuch', 'Bhavnagar', 'Botad',
+      'Chhota Udaipur', 'Dahod', 'Dang', 'Devbhoomi Dwarka', 'Gandhinagar', 'Gir Somnath', 'Jamnagar',
+      'Junagadh', 'Kheda', 'Kutch', 'Mahisagar', 'Mehsana', 'Morbi', 'Narmada', 'Navsari', 'Panchmahal',
+      'Patan', 'Porbandar', 'Rajkot', 'Sabarkantha', 'Surat', 'Surendranagar', 'Tapi', 'Vadodara', 'Valsad',
+    ],
+  },
+  GA: {
+    stateCode: 'GA',
+    nameEn: 'Goa',
+    nameNative: 'Goa',
+    regionGroup: 'west_central',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'mr', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['GA', 'Goa', 'गोवा'],
+    subDistrictLabel: 'Taluka',
+    districts: ['North Goa', 'South Goa'],
+  },
+  RJ: {
+    stateCode: 'RJ',
+    nameEn: 'Rajasthan',
+    nameNative: 'राजस्थान',
+    regionGroup: 'west_central',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['RJ', 'Rajasthan', 'राजस्थान'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Ajmer', 'Alwar', 'Banswara', 'Baran', 'Barmer', 'Bharatpur', 'Bhilwara', 'Bikaner',
+      'Bundi', 'Chittorgarh', 'Churu', 'Dausa', 'Dholpur', 'Dungarpur', 'Hanumangarh', 'Jaipur',
+      'Jaisalmer', 'Jalore', 'Jhalawar', 'Jhunjhunu', 'Jodhpur', 'Karauli', 'Kota', 'Nagaur',
+      'Pali', 'Pratapgarh', 'Rajsamand', 'Sawai Madhopur', 'Sikar', 'Sirohi', 'Sri Ganganagar',
+      'Tonk', 'Udaipur',
+    ],
+  },
+  MP: {
+    stateCode: 'MP',
+    nameEn: 'Madhya Pradesh',
+    nameNative: 'मध्य प्रदेश',
+    regionGroup: 'west_central',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['MP', 'Madhya Pradesh', 'मध्य प्रदेश', 'एमपी'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Agar Malwa', 'Alirajpur', 'Anuppur', 'Ashoknagar', 'Balaghat', 'Barwani', 'Betul', 'Bhind',
+      'Bhopal', 'Burhanpur', 'Chhatarpur', 'Chhindwara', 'Damoh', 'Datia', 'Dewas', 'Dhar',
+      'Dindori', 'Guna', 'Gwalior', 'Harda', 'Indore', 'Jabalpur', 'Jhabua', 'Katni', 'Khandwa',
+      'Khargone', 'Maihar', 'Mandla', 'Mandsaur', 'Mauganj', 'Morena', 'Narmadapuram', 'Narsinghpur',
+      'Neemuch', 'Niwari', 'Pandhurna', 'Panna', 'Raisen', 'Rajgarh', 'Ratlam', 'Rewa', 'Sagar',
+      'Satna', 'Sehore', 'Seoni', 'Shahdol', 'Shajapur', 'Sheopur', 'Shivpuri', 'Sidhi',
+      'Singrauli', 'Tikamgarh', 'Ujjain', 'Umaria', 'Vidisha',
+    ],
+  },
+  CG: {
+    stateCode: 'CG',
+    nameEn: 'Chhattisgarh',
+    nameNative: 'छत्तीसगढ़',
+    regionGroup: 'west_central',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['CG', 'CT', 'Chhattisgarh', 'छत्तीसगढ़', 'छत्तीसगढ'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Balod', 'Baloda Bazar', 'Balrampur', 'Bastar', 'Bemetara', 'Bijapur', 'Bilaspur',
+      'Dantewada', 'Dhamtari', 'Durg', 'Gariaband', 'Gaurela-Pendra-Marwahi', 'Janjgir-Champa',
+      'Jashpur', 'Kabirdham', 'Kanker', 'Khairagarh-Chhuikhadan-Gandai', 'Kondagaon', 'Korba',
+      'Korea', 'Mahasamund', 'Manendragarh-Chirmiri-Bharatpur', 'Mohla-Manpur-Ambagarh Chowki',
+      'Mungeli', 'Narayanpur', 'Raigarh', 'Raipur', 'Rajnandgaon', 'Sakti', 'Sarangarh-Bilaigarh',
+      'Sukma', 'Surajpur', 'Surguja',
+    ],
+  },
+
+  // ======================= NORTH INDIA =======================
   UP: {
     stateCode: 'UP',
     nameEn: 'Uttar Pradesh',
     nameNative: 'उत्तर प्रदेश',
+    regionGroup: 'north',
     primaryLanguage: 'hi',
     supportedLanguages: ['hi', 'en'],
     firestoreCollection: 'news_hi',
@@ -83,13 +319,44 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
       'Lalitpur', 'Lucknow', 'Maharajganj', 'Mahoba', 'Mainpuri', 'Mathura', 'Mau', 'Meerut', 'Mirzapur',
       'Moradabad', 'Muzaffarnagar', 'Pilibhit', 'Pratapgarh', 'Prayagraj', 'Raebareli', 'Rampur',
       'Saharanpur', 'Sambhal', 'Sant Kabir Nagar', 'Shahjahanpur', 'Shamli', 'Shravasti', 'Siddharthnagar',
-      'Sitapur', 'Sonbhadra', 'Sultanpur', 'Unnao', 'Varanasi'
-    ]
+      'Sitapur', 'Sonbhadra', 'Sultanpur', 'Unnao', 'Varanasi',
+    ],
+  },
+  UK: {
+    stateCode: 'UK',
+    nameEn: 'Uttarakhand',
+    nameNative: 'उत्तराखंड',
+    regionGroup: 'north',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['UK', 'UT', 'UA', 'Uttarakhand', 'उत्तराखंड', 'उत्तराखण्ड'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Almora', 'Bageshwar', 'Chamoli', 'Champawat', 'Dehradun', 'Haridwar', 'Nainital',
+      'Pauri Garhwal', 'Pithoragarh', 'Rudraprayag', 'Tehri Garhwal', 'Udham Singh Nagar', 'Uttarkashi',
+    ],
+  },
+  HP: {
+    stateCode: 'HP',
+    nameEn: 'Himachal Pradesh',
+    nameNative: 'हिमाचल प्रदेश',
+    regionGroup: 'north',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['HP', 'Himachal Pradesh', 'Himachal', 'हिमाचल प्रदेश', 'हिमाचल'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Bilaspur', 'Chamba', 'Hamirpur', 'Kangra', 'Kinnaur', 'Kullu',
+      'Lahaul and Spiti', 'Mandi', 'Shimla', 'Sirmaur', 'Solan', 'Una',
+    ],
   },
   PB: {
     stateCode: 'PB',
     nameEn: 'Punjab',
     nameNative: 'ਪੰਜਾਬ',
+    regionGroup: 'north',
     primaryLanguage: 'pa',
     supportedLanguages: ['pa', 'hi', 'en'],
     firestoreCollection: 'news_pa',
@@ -99,38 +366,136 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
       'Amritsar', 'Barnala', 'Bathinda', 'Faridkot', 'Fatehgarh Sahib', 'Fazilka', 'Ferozepur',
       'Gurdaspur', 'Hoshiarpur', 'Jalandhar', 'Kapurthala', 'Ludhiana', 'Malerkotla', 'Mansa',
       'Moga', 'Pathankot', 'Patiala', 'Rupnagar', 'Sahibzada Ajit Singh Nagar', 'Sangrur',
-      'Shahid Bhagat Singh Nagar', 'Sri Muktsar Sahib', 'Tarn Taran'
-    ]
+      'Shahid Bhagat Singh Nagar', 'Sri Muktsar Sahib', 'Tarn Taran',
+    ],
   },
-  UK: {
-    stateCode: 'UK',
-    nameEn: 'Uttarakhand',
-    nameNative: 'उत्तराखंड',
+  HR: {
+    stateCode: 'HR',
+    nameEn: 'Haryana',
+    nameNative: 'हरियाणा',
+    regionGroup: 'north',
     primaryLanguage: 'hi',
     supportedLanguages: ['hi', 'en'],
     firestoreCollection: 'news_hi',
-    stateAliases: ['UK', 'UT', 'Uttarakhand', 'उत्तराखंड', 'उत्तराखण्ड'],
+    stateAliases: ['HR', 'Haryana', 'हरियाणा'],
     subDistrictLabel: 'Tehsil',
     districts: [
-      'Almora', 'Bageshwar', 'Chamoli', 'Champawat', 'Dehradun', 'Haridwar', 'Nainital',
-      'Pauri Garhwal', 'Pithoragarh', 'Rudraprayag', 'Tehri Garhwal', 'Udham Singh Nagar', 'Uttarkashi'
-    ]
+      'Ambala', 'Bhiwani', 'Charkhi Dadri', 'Faridabad', 'Fatehabad', 'Gurugram', 'Hisar',
+      'Jhajjar', 'Jind', 'Kaithal', 'Karnal', 'Kurukshetra', 'Mahendragarh', 'Nuh', 'Palwal',
+      'Panchkula', 'Panipat', 'Rewari', 'Rohtak', 'Sirsa', 'Sonipat', 'Yamunanagar',
+    ],
   },
-  GA: {
-    stateCode: 'GA',
-    nameEn: 'Goa',
-    nameNative: 'Goa',
-    primaryLanguage: 'en',
-    supportedLanguages: ['en', 'hi'],
-    firestoreCollection: 'news_en',
-    stateAliases: ['GA', 'Goa', 'गोवा'],
-    subDistrictLabel: 'Taluka',
-    districts: ['North Goa', 'South Goa']
+
+  // ======================= EAST INDIA =======================
+  BR: {
+    stateCode: 'BR',
+    nameEn: 'Bihar',
+    nameNative: 'बिहार',
+    regionGroup: 'east',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'ur', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['BR', 'Bihar', 'बिहार'],
+    subDistrictLabel: 'Block',
+    districts: [
+      'Araria', 'Arwal', 'Aurangabad', 'Banka', 'Begusarai', 'Bhagalpur', 'Bhojpur', 'Buxar',
+      'Darbhanga', 'East Champaran', 'Gaya', 'Gopalganj', 'Jamui', 'Jehanabad', 'Kaimur',
+      'Katihar', 'Khagaria', 'Kishanganj', 'Lakhisarai', 'Madhepura', 'Madhubani', 'Munger',
+      'Muzaffarpur', 'Nalanda', 'Nawada', 'Patna', 'Purnia', 'Rohtas', 'Saharsa', 'Samastipur',
+      'Saran', 'Sheikhpura', 'Sheohar', 'Sitamarhi', 'Siwan', 'Supaul', 'Vaishali', 'West Champaran',
+    ],
+  },
+  JH: {
+    stateCode: 'JH',
+    nameEn: 'Jharkhand',
+    nameNative: 'झारखंड',
+    regionGroup: 'east',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['JH', 'Jharkhand', 'झारखंड', 'झारखण्ड'],
+    subDistrictLabel: 'Block',
+    districts: [
+      'Bokaro', 'Chatra', 'Deoghar', 'Dhanbad', 'Dumka', 'East Singhbhum', 'Garhwa', 'Giridih',
+      'Godda', 'Gumla', 'Hazaribagh', 'Jamtara', 'Khunti', 'Koderma', 'Latehar', 'Lohardaga',
+      'Pakur', 'Palamu', 'Ramgarh', 'Ranchi', 'Sahibganj', 'Seraikela Kharsawan', 'Simdega',
+      'West Singhbhum',
+    ],
+  },
+  WB: {
+    stateCode: 'WB',
+    nameEn: 'West Bengal',
+    nameNative: 'পশ্চিমবঙ্গ',
+    regionGroup: 'east',
+    primaryLanguage: 'bn',
+    supportedLanguages: ['bn', 'hi', 'en'],
+    firestoreCollection: 'news_bn',
+    stateAliases: ['WB', 'West Bengal', 'Bengal', 'পশ্চিমবঙ্গ', 'पश्चिम बंगाल'],
+    subDistrictLabel: 'Sub-Division',
+    districts: [
+      'Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling',
+      'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram', 'Kalimpong', 'Kolkata', 'Malda',
+      'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur',
+      'Purba Bardhaman', 'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur',
+    ],
+  },
+  OD: {
+    stateCode: 'OD',
+    nameEn: 'Odisha',
+    nameNative: 'ଓଡ଼ିଶା',
+    regionGroup: 'east',
+    primaryLanguage: 'or',
+    supportedLanguages: ['or', 'en'],
+    firestoreCollection: 'news_or',
+    stateAliases: ['OD', 'OR', 'Odisha', 'Orissa', 'ଓଡ଼ିଶା', 'ओडिशा'],
+    subDistrictLabel: 'Tehsil',
+    districts: [
+      'Angul', 'Balangir', 'Balasore', 'Bargarh', 'Bhadrak', 'Boudh', 'Cuttack', 'Deogarh',
+      'Dhenkanal', 'Gajapati', 'Ganjam', 'Jagatsinghpur', 'Jajpur', 'Jharsuguda', 'Kalahandi',
+      'Kandhamal', 'Kendrapara', 'Kendujhar', 'Khordha', 'Koraput', 'Malkangiri', 'Mayurbhanj',
+      'Nabarangpur', 'Nayagarh', 'Nuapada', 'Puri', 'Rayagada', 'Sambalpur', 'Subarnapur', 'Sundargarh',
+    ],
+  },
+
+  // ======================= NORTH-EAST INDIA =======================
+  AS: {
+    stateCode: 'AS',
+    nameEn: 'Assam',
+    nameNative: 'অসম',
+    regionGroup: 'northeast',
+    primaryLanguage: 'as',
+    supportedLanguages: ['as', 'bn', 'en'],
+    firestoreCollection: 'news_as',
+    stateAliases: ['AS', 'Assam', 'অসম', 'असम'],
+    subDistrictLabel: 'Revenue Circle',
+    districts: [
+      'Bajali', 'Baksa', 'Barpeta', 'Biswanath', 'Bongaigaon', 'Cachar', 'Charaideo', 'Chirang',
+      'Darrang', 'Dhemaji', 'Dhubri', 'Dibrugarh', 'Dima Hasao', 'Goalpara', 'Golaghat',
+      'Hailakandi', 'Hojai', 'Jorhat', 'Kamrup', 'Kamrup Metropolitan', 'Karbi Anglong',
+      'Karimganj', 'Kokrajhar', 'Lakhimpur', 'Majuli', 'Morigaon', 'Nagaon', 'Nalbari',
+      'Sivasagar', 'Sonitpur', 'South Salmara-Mankachar', 'Tamulpur', 'Tinsukia', 'Udalguri',
+      'West Karbi Anglong',
+    ],
+  },
+  TR: {
+    stateCode: 'TR',
+    nameEn: 'Tripura',
+    nameNative: 'ত্রিপুরা',
+    regionGroup: 'northeast',
+    primaryLanguage: 'bn',
+    supportedLanguages: ['bn', 'en'],
+    firestoreCollection: 'news_bn',
+    stateAliases: ['TR', 'Tripura', 'ত্রিপুরা', 'त्रिपुरा'],
+    subDistrictLabel: 'Sub-Division',
+    districts: [
+      'Dhalai', 'Gomati', 'Khowai', 'North Tripura', 'Sepahijala', 'South Tripura', 'Unakoti', 'West Tripura',
+    ],
   },
   MN: {
     stateCode: 'MN',
     nameEn: 'Manipur',
     nameNative: 'Manipur',
+    regionGroup: 'northeast',
     primaryLanguage: 'en',
     supportedLanguages: ['en', 'hi'],
     firestoreCollection: 'news_en',
@@ -138,43 +503,219 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
     subDistrictLabel: 'Sub-Division',
     districts: [
       'Bishnupur', 'Chandel', 'Churachandpur', 'Imphal East', 'Imphal West', 'Jiribam', 'Kakching',
-      'Kamjong', 'Kangpokpi', 'Noney', 'Pherzawl', 'Senapati', 'Tamenglong', 'Tengnoupal', 'Thoubal', 'Ukhrul'
-    ]
+      'Kamjong', 'Kangpokpi', 'Noney', 'Pherzawl', 'Senapati', 'Tamenglong', 'Tengnoupal', 'Thoubal', 'Ukhrul',
+    ],
   },
-  HP: {
-    stateCode: 'HP',
-    nameEn: 'Himachal Pradesh',
-    nameNative: 'हिमाचल प्रदेश',
+  AR: {
+    stateCode: 'AR',
+    nameEn: 'Arunachal Pradesh',
+    nameNative: 'Arunachal Pradesh',
+    regionGroup: 'northeast',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['AR', 'Arunachal Pradesh', 'Arunachal', 'अरुणाचल प्रदेश'],
+    subDistrictLabel: 'Circle',
+    districts: [
+      'Anjaw', 'Changlang', 'Dibang Valley', 'East Kameng', 'East Siang', 'Itanagar Capital Complex',
+      'Kamle', 'Kra Daadi', 'Kurung Kumey', 'Lepa Rada', 'Lohit', 'Longding', 'Lower Dibang Valley',
+      'Lower Siang', 'Lower Subansiri', 'Namsai', 'Pakke Kessang', 'Papum Pare', 'Shi Yomi',
+      'Siang', 'Tawang', 'Tirap', 'Upper Siang', 'Upper Subansiri', 'West Kameng', 'West Siang',
+    ],
+  },
+  ML: {
+    stateCode: 'ML',
+    nameEn: 'Meghalaya',
+    nameNative: 'Meghalaya',
+    regionGroup: 'northeast',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['ML', 'Meghalaya', 'मेघालय'],
+    subDistrictLabel: 'Sub-Division',
+    districts: [
+      'East Garo Hills', 'East Jaintia Hills', 'East Khasi Hills', 'Eastern West Khasi Hills',
+      'North Garo Hills', 'Ri Bhoi', 'South Garo Hills', 'South West Garo Hills',
+      'South West Khasi Hills', 'West Garo Hills', 'West Jaintia Hills', 'West Khasi Hills',
+    ],
+  },
+  MZ: {
+    stateCode: 'MZ',
+    nameEn: 'Mizoram',
+    nameNative: 'Mizoram',
+    regionGroup: 'northeast',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['MZ', 'Mizoram', 'मिजोरम'],
+    subDistrictLabel: 'Sub-Division',
+    districts: [
+      'Aizawl', 'Champhai', 'Hnahthial', 'Khawzawl', 'Kolasib', 'Lawngtlai', 'Lunglei',
+      'Mamit', 'Saiha', 'Saitual', 'Serchhip',
+    ],
+  },
+  NL: {
+    stateCode: 'NL',
+    nameEn: 'Nagaland',
+    nameNative: 'Nagaland',
+    regionGroup: 'northeast',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['NL', 'Nagaland', 'नागालैंड'],
+    subDistrictLabel: 'Circle',
+    districts: [
+      'Chumoukedima', 'Dimapur', 'Kiphire', 'Kohima', 'Longleng', 'Mokokchung', 'Mon',
+      'Niuland', 'Noklak', 'Peren', 'Phek', 'Shamator', 'Tseminyu', 'Tuensang', 'Wokha', 'Zunheboto',
+    ],
+  },
+  SK: {
+    stateCode: 'SK',
+    nameEn: 'Sikkim',
+    nameNative: 'Sikkim',
+    regionGroup: 'northeast',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['SK', 'Sikkim', 'सिक्किम'],
+    subDistrictLabel: 'Sub-Division',
+    districts: ['Gangtok', 'Gyalshing', 'Mangan', 'Namchi', 'Pakyong', 'Soreng'],
+  },
+
+  // ======================= UNION TERRITORIES (8) =======================
+  DL: {
+    stateCode: 'DL',
+    nameEn: 'Delhi',
+    nameNative: 'दिल्ली',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
     primaryLanguage: 'hi',
-    supportedLanguages: ['hi', 'en'],
+    supportedLanguages: ['hi', 'en', 'ur', 'pa'],
     firestoreCollection: 'news_hi',
-    stateAliases: ['HP', 'Himachal Pradesh', 'Himachal', 'हिमाचल प्रदेश', 'हिमाचल'],
+    stateAliases: ['DL', 'Delhi', 'New Delhi', 'NCT Delhi', 'दिल्ली', 'नई दिल्ली'],
+    subDistrictLabel: 'Sub-Division',
+    districts: [
+      'Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'North East Delhi',
+      'North West Delhi', 'Shahdara', 'South Delhi', 'South East Delhi', 'South West Delhi', 'West Delhi',
+    ],
+  },
+  JK: {
+    stateCode: 'JK',
+    nameEn: 'Jammu & Kashmir',
+    nameNative: 'جموں و کشمیر',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'ur',
+    supportedLanguages: ['ur', 'hi', 'en'],
+    firestoreCollection: 'news_ur',
+    stateAliases: ['JK', 'J&K', 'Jammu and Kashmir', 'Jammu & Kashmir', 'Kashmir', 'جموں و کشمیر', 'जम्मू और कश्मीर'],
     subDistrictLabel: 'Tehsil',
     districts: [
-      'Bilaspur', 'Chamba', 'Hamirpur', 'Kangra', 'Kinnaur', 'Kullu',
-      'Lahaul and Spiti', 'Mandi', 'Shimla', 'Sirmaur', 'Solan', 'Una'
-    ]
+      'Anantnag', 'Bandipora', 'Baramulla', 'Budgam', 'Doda', 'Ganderbal', 'Jammu', 'Kathua',
+      'Kishtwar', 'Kulgam', 'Kupwara', 'Poonch', 'Pulwama', 'Rajouri', 'Ramban', 'Reasi',
+      'Samba', 'Shopian', 'Srinagar', 'Udhampur',
+    ],
   },
-  GJ: {
-    stateCode: 'GJ',
-    nameEn: 'Gujarat',
-    nameNative: 'ગુજરાત',
+  LA: {
+    stateCode: 'LA',
+    nameEn: 'Ladakh',
+    nameNative: 'Ladakh',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi', 'ur'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['LA', 'Ladakh', 'लद्दाख', 'لداخ'],
+    subDistrictLabel: 'Tehsil',
+    districts: ['Kargil', 'Leh'],
+  },
+  CH: {
+    stateCode: 'CH',
+    nameEn: 'Chandigarh',
+    nameNative: 'चंडीगढ़',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'hi',
+    supportedLanguages: ['hi', 'pa', 'en'],
+    firestoreCollection: 'news_hi',
+    stateAliases: ['CH', 'Chandigarh', 'चंडीगढ़', 'ਚੰਡੀਗੜ੍ਹ'],
+    subDistrictLabel: 'Sub-Division',
+    districts: ['Chandigarh'],
+  },
+  PY: {
+    stateCode: 'PY',
+    nameEn: 'Puducherry',
+    nameNative: 'புதுச்சேரி',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'ta',
+    supportedLanguages: ['ta', 'en'],
+    firestoreCollection: 'news_ta',
+    stateAliases: ['PY', 'Puducherry', 'Pondicherry', 'புதுச்சேரி', 'पुदुचेरी'],
+    subDistrictLabel: 'Commune',
+    districts: ['Karaikal', 'Mahe', 'Puducherry', 'Yanam'],
+  },
+  DN: {
+    stateCode: 'DN',
+    nameEn: 'Dadra & Nagar Haveli and Daman & Diu',
+    nameNative: 'દાદરા અને નગર હવેલી અને દમણ અને દીવ',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
     primaryLanguage: 'gu',
-    supportedLanguages: ['gu', 'en'],
+    supportedLanguages: ['gu', 'hi', 'en'],
     firestoreCollection: 'news_gu',
-    stateAliases: ['GJ', 'Gujarat', 'ગુજરાત', 'गुजरात'],
+    stateAliases: ['DN', 'DD', 'DNHDD', 'Daman', 'Diu', 'Silvassa', 'Dadra and Nagar Haveli', 'Daman and Diu'],
     subDistrictLabel: 'Taluka',
-    districts: [
-      'Ahmedabad', 'Amreli', 'Anand', 'Aravalli', 'Banaskantha', 'Bharuch', 'Bhavnagar', 'Botad',
-      'Chhota Udaipur', 'Dahod', 'Dang', 'Devbhoomi Dwarka', 'Gandhinagar', 'Gir Somnath', 'Jamnagar',
-      'Junagadh', 'Kheda', 'Kutch', 'Mahisagar', 'Mehsana', 'Morbi', 'Narmada', 'Navsari', 'Panchmahal',
-      'Patan', 'Porbandar', 'Rajkot', 'Sabarkantha', 'Surat', 'Surendranagar', 'Tapi', 'Vadodara', 'Valsad'
-    ]
-  }
+    districts: ['Dadra and Nagar Haveli', 'Daman', 'Diu'],
+  },
+  AN: {
+    stateCode: 'AN',
+    nameEn: 'Andaman & Nicobar Islands',
+    nameNative: 'Andaman & Nicobar',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'en',
+    supportedLanguages: ['en', 'hi', 'bn', 'ta'],
+    firestoreCollection: 'news_en',
+    stateAliases: ['AN', 'Andaman', 'Andaman and Nicobar', 'Andaman & Nicobar Islands', 'अंडमान और निकोबार'],
+    subDistrictLabel: 'Tehsil',
+    districts: ['Nicobar', 'North and Middle Andaman', 'South Andaman'],
+  },
+  LD: {
+    stateCode: 'LD',
+    nameEn: 'Lakshadweep',
+    nameNative: 'ലക്ഷദ്വീപ്',
+    isUnionTerritory: true,
+    regionGroup: 'ut',
+    primaryLanguage: 'ml',
+    supportedLanguages: ['ml', 'en'],
+    firestoreCollection: 'news_ml',
+    stateAliases: ['LD', 'Lakshadweep', 'ലക്ഷദ്വീപ്', 'लक्षद्वीप'],
+    subDistrictLabel: 'Island',
+    districts: ['Lakshadweep'],
+  },
 };
 
+// Build state-aware district index & explicit ambiguous district set to prevent cross-state misrouting
+// (e.g. Hamirpur in UP vs HP; Bilaspur in HP vs CG; Balrampur in UP vs CG; Pratapgarh in UP vs RJ; Bijapur in CG vs KA)
+const DISTRICT_TO_STATES = new Map<string, Set<StateCode>>();
+for (const code of ALL_STATE_CODES) {
+  for (const distName of EDITIONS[code].districts) {
+    const low = distName.trim().toLowerCase();
+    if (!DISTRICT_TO_STATES.has(low)) DISTRICT_TO_STATES.set(low, new Set<StateCode>());
+    DISTRICT_TO_STATES.get(low)!.add(code);
+  }
+}
+
+export const AMBIGUOUS_DISTRICTS: ReadonlySet<string> = new Set([
+  'hamirpur', 'bilaspur', 'balrampur', 'pratapgarh', 'bijapur', 'aurangabad', 'lakhimpur', 'raigarh',
+  ...Array.from(DISTRICT_TO_STATES.entries())
+    .filter(([, states]) => states.size > 1)
+    .map(([name]) => name),
+]);
+
 export const EXPANSION_DISTRICT_ALIASES: Record<string, string> = {
-  // UP native / common aliases
+  // UP
   'लखनऊ': 'Lucknow', 'वाराणसी': 'Varanasi', 'काशी': 'Varanasi', 'बनारस': 'Varanasi',
   'प्रयागराज': 'Prayagraj', 'इलाहाबाद': 'Prayagraj', 'allahabad': 'Prayagraj',
   'अयोध्या': 'Ayodhya', 'फैजाबाद': 'Ayodhya', 'faizabad': 'Ayodhya',
@@ -205,18 +746,78 @@ export const EXPANSION_DISTRICT_ALIASES: Record<string, string> = {
   // Himachal Pradesh
   'शिमला': 'Shimla', 'कांगड़ा': 'Kangra', 'धर्मशाला': 'Kangra', 'dharamshala': 'Kangra',
   'मंडी': 'Mandi', 'कुल्लू': 'Kullu', 'मनाली': 'Kullu', 'manali': 'Kullu',
-  'सोलन': 'Solan', 'चंबा': 'Chamba', 'ऊना': 'Una', 'हमीरपुर': 'Hamirpur', 'hamirpur (hp)': 'Hamirpur', 'hamirpur hp': 'Hamirpur', 'बिलासपुर': 'Bilaspur',
+  'सोलन': 'Solan', 'चंबा': 'Chamba', 'ऊना': 'Una', 'hamirpur (hp)': 'Hamirpur', 'hamirpur hp': 'Hamirpur',
   // Gujarat
-  'અમદાવાદ': 'Ahmedabad', 'अहमदाबाद': 'Ahmedabad',
-  'સુરત': 'Surat', 'सूरत': 'Surat',
+  'અમદાવાદ': 'Ahmedabad', 'अहमदाबाद': 'Ahmedabad', 'સુરત': 'Surat', 'सूरत': 'Surat',
   'વડોદરા': 'Vadodara', 'वडोदरा': 'Vadodara', 'baroda': 'Vadodara',
-  'રાજકોટ': 'Rajkot', 'राजकोट': 'Rajkot',
-  'ગાંધીનગર': 'Gandhinagar', 'गांधीनगर': 'Gandhinagar',
+  'રાજકોટ': 'Rajkot', 'राजकोट': 'Rajkot', 'ગાંધીનગર': 'Gandhinagar', 'गांधीनगर': 'Gandhinagar',
   'ભાવનગર': 'Bhavnagar', 'જામનગર': 'Jamnagar', 'જૂનાગઢ': 'Junagadh',
   'કચ્છ': 'Kutch', 'bhuj': 'Kutch', 'ભુજ': 'Kutch', 'kachchh': 'Kutch',
   'આણંદ': 'Anand', 'મહેસાણા': 'Mehsana', 'ભરૂચ': 'Bharuch', 'નવસારી': 'Navsari', 'વલસાડ': 'Valsad', 'vapi': 'Valsad',
   'દ્વારકા': 'Devbhoomi Dwarka', 'dwarka': 'Devbhoomi Dwarka', 'devbhumi dwarka': 'Devbhoomi Dwarka', 'સોમનાથ': 'Gir Somnath', 'veraval': 'Gir Somnath',
   'પાલનપુર': 'Banaskantha', 'palanpur': 'Banaskantha', 'હિંમતનગર': 'Sabarkantha', 'ગોધરા': 'Panchmahal', 'godhra': 'Panchmahal',
+  // Tamil Nadu
+  'சென்னை': 'Chennai', 'चेन्नई': 'Chennai', 'madras': 'Chennai', 'கோயம்புத்தூர்': 'Coimbatore', 'கோவை': 'Coimbatore', 'kovai': 'Coimbatore',
+  'மதுரை': 'Madurai', 'திருச்சி': 'Tiruchirappalli', 'trichy': 'Tiruchirappalli', 'சேலம்': 'Salem',
+  'திருநெல்வேலி': 'Tirunelveli', 'ஈரோடு': 'Erode', 'வேலூர்': 'Vellore', 'தஞ்சாவூர்': 'Thanjavur',
+  'தூத்துக்குடி': 'Thoothukudi', 'tuticorin': 'Thoothukudi', 'திருப்பூர்': 'Tiruppur', 'கன்னியாகுமரி': 'Kanniyakumari', 'kanyakumari': 'Kanniyakumari',
+  'காஞ்சிபுரம்': 'Kancheepuram', 'kanchipuram': 'Kancheepuram', 'ooty': 'Nilgiris', 'udhagamandalam': 'Nilgiris',
+  // Karnataka
+  'ಬೆಂಗಳೂರು': 'Bengaluru Urban', 'बेंगलुरु': 'Bengaluru Urban', 'बंगलौर': 'Bengaluru Urban', 'bangalore': 'Bengaluru Urban', 'bengaluru': 'Bengaluru Urban',
+  'ಮೈಸೂರು': 'Mysuru', 'mysore': 'Mysuru', 'ಮಂಗಳೂರು': 'Dakshina Kannada', 'mangalore': 'Dakshina Kannada', 'mangaluru': 'Dakshina Kannada',
+  'ಹುಬ್ಬಳ್ಳಿ': 'Dharwad', 'hubli': 'Dharwad', 'hubballi': 'Dharwad', 'ಬೆಳಗಾವಿ': 'Belagavi', 'belgaum': 'Belagavi',
+  'ಕಲಬುರಗಿ': 'Kalaburagi', 'gulbarga': 'Kalaburagi', 'ಬಳ್ಳಾರಿ': 'Ballari', 'bellary': 'Ballari',
+  'ಶಿವಮೊಗ್ಗ': 'Shivamogga', 'shimoga': 'Shivamogga', 'ತುಮಕೂರು': 'Tumakuru', 'tumkur': 'Tumakuru',
+  'ಉಡುಪಿ': 'Udupi', 'ವಿಜಯಪುರ': 'Vijayapura', 'ದಾವಣಗೆರೆ': 'Davanagere',
+  // Kerala
+  'തിരുവനന്തപുരം': 'Thiruvananthapuram', 'trivandrum': 'Thiruvananthapuram',
+  'കൊച്ചി': 'Ernakulam', 'kochi': 'Ernakulam', 'cochin': 'Ernakulam', 'എറണാകുളം': 'Ernakulam',
+  'കോഴിക്കോട്': 'Kozhikode', 'calicut': 'Kozhikode', 'തൃശ്ശൂർ': 'Thrissur', 'trichur': 'Thrissur',
+  'കൊല്ലം': 'Kollam', 'quilon': 'Kollam', 'ആലപ്പുഴ': 'Alappuzha', 'alleppey': 'Alappuzha',
+  'കണ്ണൂർ': 'Kannur', 'കോട്ടയം': 'Kottayam', 'മലപ്പുറം': 'Malappuram', 'പാലക്കാട്': 'Palakkad', 'വയനാട്': 'Wayanad',
+  // Maharashtra
+  'मुंबई': 'Mumbai City', 'mumbai': 'Mumbai City', 'bombay': 'Mumbai City', 'पुणे': 'Pune', 'poona': 'Pune',
+  'नागपूर': 'Nagpur', 'ठाणे': 'Thane', 'नाशिक': 'Nashik', 'छत्रपती संभाजीनगर': 'Chhatrapati Sambhajinagar',
+  'sambhajinagar': 'Chhatrapati Sambhajinagar', 'सोलापूर': 'Solapur', 'कोल्हापूर': 'Kolhapur', 'अमरावती': 'Amravati',
+  'नांदेड': 'Nanded', 'जळगाव': 'Jalgaon', 'सातारा': 'Satara', 'सांगली': 'Sangli', 'लातूर': 'Latur',
+  'अहमदनगर': 'Ahmednagar', 'ahilyanagar': 'Ahmednagar', 'osmanabad': 'Dharashiv', 'धाराशिव': 'Dharashiv',
+  'नवी मुंबई': 'Thane', 'navi mumbai': 'Thane', 'pimpri chinchwad': 'Pune',
+  // Rajasthan
+  'जयपुर': 'Jaipur', 'जोधपुर': 'Jodhpur', 'उदयपुर': 'Udaipur', 'कोटा': 'Kota', 'अजमेर': 'Ajmer',
+  'बीकानेर': 'Bikaner', 'अलवर': 'Alwar', 'भरतपुर': 'Bharatpur', 'भीलवाड़ा': 'Bhilwara', 'सीकर': 'Sikar', 'जैसलमेर': 'Jaisalmer',
+  // Madhya Pradesh
+  'भोपाल': 'Bhopal', 'इंदौर': 'Indore', 'ग्वालियर': 'Gwalior', 'जबलपुर': 'Jabalpur', 'उज्जैन': 'Ujjain',
+  'सागर': 'Sagar', 'रीवा': 'Rewa', 'सतना': 'Satna', 'रतलाम': 'Ratlam', 'देवास': 'Dewas', 'hoshangabad': 'Narmadapuram',
+  // Chhattisgarh
+  'रायपुर': 'Raipur', 'दुर्ग': 'Durg', 'bhilai': 'Durg', 'भिलाई': 'Durg', 'कोरबा': 'Korba', 'जगदलपुर': 'Bastar', 'jagdalpur': 'Bastar',
+  // Haryana
+  'गुरुग्राम': 'Gurugram', 'gurgaon': 'Gurugram', 'गुड़गांव': 'Gurugram', 'फरीदाबाद': 'Faridabad',
+  'पानीपत': 'Panipat', 'अंबाला': 'Ambala', 'हिसार': 'Hisar', 'रोहतक': 'Rohtak', 'करनाल': 'Karnal', 'सोनीपत': 'Sonipat', 'पंचकूला': 'Panchkula',
+  // Bihar
+  'पटना': 'Patna', 'गया': 'Gaya', 'भागलपुर': 'Bhagalpur', 'मुजफ्फरपुर': 'Muzaffarpur', 'दरभंगा': 'Darbhanga',
+  'पूर्णिया': 'Purnia', 'आरा': 'Bhojpur', 'arrah': 'Bhojpur', 'बेगूसराय': 'Begusarai', 'नालंदा': 'Nalanda',
+  // Jharkhand
+  'रांची': 'Ranchi', 'जमशेदपुर': 'East Singhbhum', 'jamshedpur': 'East Singhbhum', 'धनबाद': 'Dhanbad',
+  'बोकारो': 'Bokaro', 'देवघर': 'Deoghar', 'हजारीबाग': 'Hazaribagh', 'दुमका': 'Dumka',
+  // West Bengal
+  'কলকাতা': 'Kolkata', 'calcutta': 'Kolkata', 'হাওড়া': 'Howrah', 'দার্জিলিং': 'Darjeeling',
+  'siliguri': 'Darjeeling', 'শিলিগুড়ি': 'Darjeeling', 'আসানসোল': 'Paschim Bardhaman', 'asansol': 'Paschim Bardhaman',
+  'durgapur': 'Paschim Bardhaman', 'দুর্গাপুর': 'Paschim Bardhaman', 'হুগলি': 'Hooghly', 'মুর্শিদাবাদ': 'Murshidabad', 'মালদা': 'Malda',
+  // Odisha
+  'ଭୁବନେଶ୍ୱର': 'Khordha', 'bhubaneswar': 'Khordha', 'କଟକ': 'Cuttack', 'ପୁରୀ': 'Puri',
+  'ସମ୍ବଲପୁର': 'Sambalpur', 'rourkela': 'Sundargarh', 'ରାଉରକେଲା': 'Sundargarh', 'berhampur': 'Ganjam', 'ବ୍ରହ୍ମପୁର': 'Ganjam', 'ବାଲେଶ୍ୱର': 'Balasore',
+  // Assam
+  'গুৱাহাটী': 'Kamrup Metropolitan', 'guwahati': 'Kamrup Metropolitan', 'ডিব্ৰুগড়': 'Dibrugarh',
+  'শিলচৰ': 'Cachar', 'silchar': 'Cachar', 'যোৰহাট': 'Jorhat', 'নগাঁও': 'Nagaon', 'তেজপুৰ': 'Sonitpur', 'tezpur': 'Sonitpur',
+  // Tripura & NE Capitals
+  'আগরতলা': 'West Tripura', 'agartala': 'West Tripura', 'shillong': 'East Khasi Hills',
+  'itanagar': 'Itanagar Capital Complex', 'kohima': 'Kohima', 'dimapur': 'Dimapur', 'aizawl': 'Aizawl', 'gangtok': 'Gangtok',
+  // UTs
+  'سری نگر': 'Srinagar', 'श्रीनगर': 'Srinagar', 'جموں': 'Jammu', 'जम्मू': 'Jammu',
+  'اننت ناگ': 'Anantnag', 'بارہمولہ': 'Baramulla', 'پلوامہ': 'Pulwama',
+  'leh': 'Leh', 'kargil': 'Kargil', 'port blair': 'South Andaman', 'sri vijaya puram': 'South Andaman',
+  'kavaratti': 'Lakshadweep', 'silvassa': 'Dadra and Nagar Haveli', 'pondicherry': 'Puducherry', 'புதுச்சேரி': 'Puducherry',
+  'नई दिल्ली': 'New Delhi', 'द्वारका दिल्ली': 'South West Delhi',
 };
 
 export interface ExpansionSubDistrictEntry {
@@ -227,10 +828,6 @@ export interface ExpansionSubDistrictEntry {
   keywords: string[];
 }
 
-/**
- * Representative Tehsil/Taluka/Sub-Division lookup for cross-mandal reporter attribution
- * and location extraction in the 7 expansion states (complements dynamic normalized matching).
- */
 export const EXPANSION_SUBDISTRICT_LOOKUP: ExpansionSubDistrictEntry[] = [
   // UP
   { stateCode: 'UP', district: 'Lucknow', subDistrict: 'Lucknow Sadar', constituency: 'Lucknow Central', keywords: ['lucknow sadar', 'लखनऊ सदर', 'hazratganj', 'gomti nagar'] },
@@ -271,7 +868,7 @@ export const EXPANSION_SUBDISTRICT_LOOKUP: ExpansionSubDistrictEntry[] = [
   { stateCode: 'UK', district: 'Haridwar', subDistrict: 'Laksar', constituency: 'Laksar', keywords: ['laksar', 'लक्सर'] },
   { stateCode: 'UK', district: 'Nainital', subDistrict: 'Haldwani', constituency: 'Haldwani', keywords: ['haldwani', 'हल्द्वानी'] },
   { stateCode: 'UK', district: 'Nainital', subDistrict: 'Ramnagar', constituency: 'Ramnagar', keywords: ['ramnagar', 'रामनगर'] },
-  // Goa (all 12 Talukas)
+  // Goa
   { stateCode: 'GA', district: 'North Goa', subDistrict: 'Tiswadi', constituency: 'Panaji', keywords: ['tiswadi', 'panaji', 'panjim', 'old goa'] },
   { stateCode: 'GA', district: 'North Goa', subDistrict: 'Bardez', constituency: 'Mapusa', keywords: ['bardez', 'mapusa', 'calangute', 'porvorim'] },
   { stateCode: 'GA', district: 'North Goa', subDistrict: 'Pernem', constituency: 'Pernem', keywords: ['pernem', 'mandrem'] },
@@ -316,11 +913,34 @@ export const EXPANSION_SUBDISTRICT_LOOKUP: ExpansionSubDistrictEntry[] = [
   { stateCode: 'GJ', district: 'Kutch', subDistrict: 'Gandhidham', constituency: 'Gandhidham', keywords: ['gandhidham', 'ગાંધીધામ'] },
   { stateCode: 'GJ', district: 'Kutch', subDistrict: 'Anjar', constituency: 'Anjar', keywords: ['anjar', 'અંજાર'] },
   { stateCode: 'GJ', district: 'Valsad', subDistrict: 'Vapi', constituency: 'Pardi', keywords: ['vapi', 'વાપી'] },
+  // Pan-India Key Metro/Capital Sub-Districts
+  { stateCode: 'TN', district: 'Chennai', subDistrict: 'Mylapore', constituency: 'Mylapore', keywords: ['mylapore', 'மயிலாப்பூர்'] },
+  { stateCode: 'TN', district: 'Chennai', subDistrict: 'Egmore', constituency: 'Egmore', keywords: ['egmore', 'எழும்பூர்'] },
+  { stateCode: 'TN', district: 'Coimbatore', subDistrict: 'Coimbatore North', constituency: 'Coimbatore North', keywords: ['coimbatore north', 'கோவை வடக்கு'] },
+  { stateCode: 'TN', district: 'Madurai', subDistrict: 'Madurai South', constituency: 'Madurai South', keywords: ['madurai south', 'மதுரை தெற்கு'] },
+  { stateCode: 'KA', district: 'Bengaluru Urban', subDistrict: 'Bengaluru North', constituency: 'Hebbal', keywords: ['bengaluru north', 'yelahanka', 'ಬೆಂಗಳೂರು ಉತ್ತರ'] },
+  { stateCode: 'KA', district: 'Bengaluru Urban', subDistrict: 'Bengaluru South', constituency: 'Jayanagar', keywords: ['bengaluru south', 'jayanagar', 'ಬೆಂಗಳೂರು ದಕ್ಷಿಣ'] },
+  { stateCode: 'KA', district: 'Mysuru', subDistrict: 'Mysuru', constituency: 'Chamaraja', keywords: ['mysuru', 'ಮೈಸೂರು'] },
+  { stateCode: 'KL', district: 'Ernakulam', subDistrict: 'Kanayannur', constituency: 'Ernakulam', keywords: ['kanayannur', 'kochi', 'കൊച്ചി'] },
+  { stateCode: 'KL', district: 'Thiruvananthapuram', subDistrict: 'Thiruvananthapuram', constituency: 'Thiruvananthapuram', keywords: ['thiruvananthapuram', 'തിരുവനന്തപുരം'] },
+  { stateCode: 'MH', district: 'Mumbai City', subDistrict: 'Mumbai City', constituency: 'Colaba', keywords: ['colaba', 'dadar', 'वरळी', 'दादर'] },
+  { stateCode: 'MH', district: 'Mumbai Suburban', subDistrict: 'Andheri', constituency: 'Andheri East', keywords: ['andheri', 'bandra', 'अंधेरी', 'वांद्रे'] },
+  { stateCode: 'MH', district: 'Pune', subDistrict: 'Pune City', constituency: 'Kasba Peth', keywords: ['pune city', 'haveli', 'पुणे शहर'] },
+  { stateCode: 'MH', district: 'Nagpur', subDistrict: 'Nagpur Urban', constituency: 'Nagpur South West', keywords: ['nagpur urban', 'नागपूर शहर'] },
+  { stateCode: 'WB', district: 'Kolkata', subDistrict: 'Kolkata', constituency: 'Bhabanipur', keywords: ['bhabanipur', 'salt lake', 'কলকাতা'] },
+  { stateCode: 'OD', district: 'Khordha', subDistrict: 'Bhubaneswar', constituency: 'Bhubaneswar Central', keywords: ['bhubaneswar', 'ଭୁବନେଶ୍ୱର'] },
+  { stateCode: 'AS', district: 'Kamrup Metropolitan', subDistrict: 'Dispur', constituency: 'Dispur', keywords: ['dispur', 'guwahati', 'দিছপুৰ', 'গুৱাহাটী'] },
+  { stateCode: 'BR', district: 'Patna', subDistrict: 'Patna Sadar', constituency: 'Bankipur', keywords: ['patna sadar', 'पटना सदर'] },
+  { stateCode: 'RJ', district: 'Jaipur', subDistrict: 'Jaipur', constituency: 'Civil Lines', keywords: ['jaipur', 'जयपुर', 'sanganer'] },
+  { stateCode: 'MP', district: 'Bhopal', subDistrict: 'Huzur', constituency: 'Bhopal Dakshin', keywords: ['huzur', 'bhopal', 'भोपाल'] },
+  { stateCode: 'MP', district: 'Indore', subDistrict: 'Indore', constituency: 'Indore 1', keywords: ['indore', 'इंदौर'] },
+  { stateCode: 'DL', district: 'New Delhi', subDistrict: 'Chanakyapuri', constituency: 'New Delhi', keywords: ['chanakyapuri', 'connaught place', 'नई दिल्ली'] },
+  { stateCode: 'JK', district: 'Srinagar', subDistrict: 'Srinagar North', constituency: 'Habba Kadal', keywords: ['srinagar', 'سری نگر', 'lal chowk'] },
 ];
 
 /**
  * Strictly enforce state-bound language selection.
- * Never returns an unsupported language for a state (e.g., GJ never allows 'te').
+ * Never returns an unsupported language for a state (e.g., TN never allows 'te' or 'hi').
  */
 export function validateLanguageForState(
   stateCode: StateCode,
@@ -332,6 +952,28 @@ export function validateLanguageForState(
     return candidate;
   }
   return edition.primaryLanguage;
+}
+
+/**
+ * Map a canonical LanguageCode directly to its Firestore collection name.
+ */
+export function getCollectionForLanguage(language?: LanguageCode | string | null): NewsCollectionName {
+  switch (String(language || 'te').trim().toLowerCase()) {
+    case 'hi': return 'news_hi';
+    case 'pa': return 'news_pa';
+    case 'gu': return 'news_gu';
+    case 'en': return 'news_en';
+    case 'ta': return 'news_ta';
+    case 'kn': return 'news_kn';
+    case 'ml': return 'news_ml';
+    case 'mr': return 'news_mr';
+    case 'bn': return 'news_bn';
+    case 'or': return 'news_or';
+    case 'as': return 'news_as';
+    case 'ur': return 'news_ur';
+    case 'te':
+    default: return 'news';
+  }
 }
 
 /**
@@ -347,17 +989,13 @@ export function getCollectionForEdition(
     return 'news';
   }
   const validLang = validateLanguageForState(resolved, language);
-  switch (validLang) {
-    case 'hi': return 'news_hi';
-    case 'pa': return 'news_pa';
-    case 'gu': return 'news_gu';
-    case 'en': return 'news_en';
-    default: return EDITIONS[resolved].firestoreCollection;
-  }
+  return getCollectionForLanguage(validLang);
 }
 
 /**
- * Resolve any state name/alias or district name into a canonical 2-letter StateCode.
+ * Resolve any state name/alias or unambiguous district name into a canonical 2-letter StateCode.
+ * Ambiguous district names shared across multiple states (e.g. Hamirpur, Bilaspur, Balrampur,
+ * Pratapgarh, Bijapur) return null unless rawState is explicitly provided, preventing cross-state bleed.
  */
 export function resolveStateCode(
   rawState?: string | null,
@@ -370,7 +1008,10 @@ export function resolveStateCode(
       return upper as StateCode;
     }
     if (upper === 'TG') return 'TS';
-    if (upper === 'UT') return 'UK';
+    if (upper === 'UT' || upper === 'UA') return 'UK';
+    if (upper === 'OR') return 'OD';
+    if (upper === 'CT') return 'CG';
+    if (upper === 'DD' || upper === 'DNHDD') return 'DN';
     const lower = s.toLowerCase();
     for (const code of ALL_STATE_CODES) {
       if (EDITIONS[code].stateAliases.some((a) => a.toLowerCase() === lower)) {
@@ -384,10 +1025,12 @@ export function resolveStateCode(
     const lowerD = d.toLowerCase();
     const mapped = EXPANSION_DISTRICT_ALIASES[d] || EXPANSION_DISTRICT_ALIASES[lowerD] || d;
     const mappedLower = mapped.toLowerCase();
-    for (const code of ALL_STATE_CODES) {
-      if (EDITIONS[code].districts.some((dist) => dist.toLowerCase() === mappedLower)) {
-        return code;
-      }
+    if (AMBIGUOUS_DISTRICTS.has(mappedLower)) {
+      return null;
+    }
+    const owningStates = DISTRICT_TO_STATES.get(mappedLower);
+    if (owningStates && owningStates.size === 1) {
+      return Array.from(owningStates)[0];
     }
   }
   return null;
@@ -404,10 +1047,15 @@ export function resolveExpansionDistrict(
   const mapped = EXPANSION_DISTRICT_ALIASES[clean] || EXPANSION_DISTRICT_ALIASES[lower] || clean;
   const mappedLower = mapped.toLowerCase();
 
-  // Check preferred state first so shared district names (e.g., Hamirpur in UP & HP) resolve accurately
+  // Check preferred state first so shared district names (Hamirpur, Bilaspur, Pratapgarh, Balrampur, Bijapur) resolve accurately
   if (preferredStateCode && preferredStateCode !== 'AP' && preferredStateCode !== 'TS') {
     const prefExact = EDITIONS[preferredStateCode]?.districts.find((d) => d.toLowerCase() === mappedLower);
     if (prefExact) return { district: prefExact, stateCode: preferredStateCode };
+  }
+
+  // If ambiguous and no matching preferredStateCode was given, avoid guessing wrong state
+  if (AMBIGUOUS_DISTRICTS.has(mappedLower)) {
+    return null;
   }
 
   for (const code of ALL_STATE_CODES) {
@@ -419,7 +1067,7 @@ export function resolveExpansionDistrict(
 }
 
 /**
- * Get edition-scoped FCM topic: e.g. edition_hi_up, edition_pa_pb, edition_te_ts
+ * Get edition-scoped FCM topic: e.g. edition_hi_up, edition_ta_tn, edition_ur_jk, edition_te_ts
  */
 export function getEditionTopic(stateCode: StateCode, language?: LanguageCode | string): string {
   const lang = validateLanguageForState(stateCode, language);
@@ -436,11 +1084,122 @@ export function getLocalizedField(
   if (!field) return '';
   if (typeof field === 'string') return field.trim();
   const lang = (language || 'te').toLowerCase();
+  const anyFallback = (
+    field.local || field.english || field.telugu ||
+    field.hi || field.pa || field.gu || field.ta || field.kn ||
+    field.ml || field.mr || field.bn || field.or || field.as || field.ur || ''
+  ).trim();
+
   if (lang === 'en') {
-    return (field.english || field.local || field.telugu || field.hi || field.pa || field.gu || '').trim();
+    return (field.english || field.en || field.local || anyFallback).trim();
   }
   if (lang === 'te') {
-    return (field.telugu || field.local || field.english || '').trim();
+    return (field.telugu || field.te || field.local || field.english || anyFallback).trim();
   }
-  return (field[lang] || field.local || field.english || field.telugu || '').trim();
+  return (field[lang] || field.local || field.english || anyFallback).trim();
 }
+
+/**
+ * All 13 Pan-India localized district/local category labels for strict local-post detection.
+ */
+export const LOCAL_DISTRICT_CATEGORY_LABELS: ReadonlySet<string> = new Set([
+  'local', 'district', 'జిల్లా వార్త', 'స్థానిక',
+  'जिला समाचार', 'ज़िला ख़बर', 'जिला', 'स्थानीय',
+  'ਜ਼ਿਲ੍ਹਾ ਖ਼ਬਰ', 'ਜ਼ਿਲ੍ਹਾ', 'ਸਥਾਨਕ',
+  'જિલ્લા સમાચાર', 'જિલ્લા', 'સ્થાનિક',
+  'மாவட்ட செய்தி', 'மாவட்டம்', 'உள்ளூர்',
+  'ಜಿಲ್ಲಾ ಸುದ್ದಿ', 'ಜಿಲ್ಲೆ', 'ಸ್ಥಳೀಯ',
+  'ജില്ലാ വാർത്ത', 'ജില്ല', 'പ്രാദേശികം',
+  'जिल्हा बातमी', 'जिल्हा', 'स्थानिक',
+  'জেলার খবর', 'জেলা', 'স্থানীয়',
+  'ଜିଲ୍ଲା ଖବର', 'ଜିଲ୍ଲା', 'ସ୍ଥାନୀୟ',
+  'জিলাৰ বাতৰি', 'জিলা', 'স্থানীয়',
+  'ضلعی خبریں', 'ضلع', 'مقامی',
+]);
+
+/**
+ * Strict Single-State Isolation Helper:
+ * - Posts explicitly marked stateCode === 'NATIONAL' or isNationalBroadcast === true are allowed for ALL states.
+ * - Posts belonging to another state (resolvedState && resolvedState !== targetState) are STRICTLY blocked.
+ * - Universal posts with no state tag pass through.
+ */
+export function isPostAllowedForStateEdition(
+  data: Record<string, any> | null | undefined,
+  targetState: StateCode | null
+): boolean {
+  if (!data || !targetState) return true;
+  const rawStateCode = String(data.stateCode || data.state || '').trim().toUpperCase();
+  if (rawStateCode === 'NATIONAL' || rawStateCode === 'ALL' || data.isNationalBroadcast === true) {
+    return true;
+  }
+  const postState = resolveStateCode(data.stateCode || data.state, data.district);
+  if (postState && postState !== targetState) {
+    return false;
+  }
+  return true;
+}
+
+export interface MultiStateConfig {
+  enabledLanguages: LanguageCode[];
+  nationalBroadcastEnabled: boolean;
+  /** 0 = unlimited (paced by cooldown & quality gate), >0 = hard daily cap per IST day */
+  maxDailyNationalBroadcasts: number;
+  minBroadcastQualityScore: number;
+  broadcastCooldownMs: number;
+  notificationLanguages: LanguageCode[];
+  autoContentLanguages: LanguageCode[];
+}
+
+export const DEFAULT_MULTI_STATE_CONFIG: MultiStateConfig = {
+  enabledLanguages: [...ALL_LANGUAGE_CODES],
+  nationalBroadcastEnabled: true,
+  maxDailyNationalBroadcasts: 0,
+  minBroadcastQualityScore: 60,
+  broadcastCooldownMs: 4000,
+  notificationLanguages: [...ALL_LANGUAGE_CODES],
+  autoContentLanguages: ['te'],
+};
+
+let cachedMultiStateConfig: { value: MultiStateConfig; expiresAt: number } | null = null;
+const MULTI_STATE_CONFIG_TTL_MS = 15 * 60 * 1000; // 15-min RAM cache (~96 reads/day max)
+
+function sanitizeLangList(raw: unknown, fallback: LanguageCode[]): LanguageCode[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const valid = raw
+    .map((v) => String(v || '').trim().toLowerCase())
+    .filter((v): v is LanguageCode => (ALL_LANGUAGE_CODES as string[]).includes(v));
+  return valid.length > 0 ? Array.from(new Set(valid)) : [...fallback];
+}
+
+export async function loadMultiStateConfig(db: { collection: (name: string) => any }): Promise<MultiStateConfig> {
+  if (cachedMultiStateConfig && Date.now() < cachedMultiStateConfig.expiresAt) {
+    return cachedMultiStateConfig.value;
+  }
+  try {
+    const snap = await db.collection('settings').doc('multi_state_config').get();
+    const raw = snap?.exists ? (snap.data() || {}) : {};
+    const parsed: MultiStateConfig = {
+      enabledLanguages: sanitizeLangList(raw.enabledLanguages, DEFAULT_MULTI_STATE_CONFIG.enabledLanguages),
+      nationalBroadcastEnabled: raw.nationalBroadcastEnabled !== false,
+      maxDailyNationalBroadcasts:
+        typeof raw.maxDailyNationalBroadcasts === 'number' && raw.maxDailyNationalBroadcasts >= 0
+          ? Math.floor(raw.maxDailyNationalBroadcasts)
+          : DEFAULT_MULTI_STATE_CONFIG.maxDailyNationalBroadcasts,
+      minBroadcastQualityScore:
+        typeof raw.minBroadcastQualityScore === 'number' && raw.minBroadcastQualityScore >= 0 && raw.minBroadcastQualityScore <= 100
+          ? raw.minBroadcastQualityScore
+          : DEFAULT_MULTI_STATE_CONFIG.minBroadcastQualityScore,
+      broadcastCooldownMs:
+        typeof raw.broadcastCooldownMs === 'number' && raw.broadcastCooldownMs >= 1000
+          ? Math.min(raw.broadcastCooldownMs, 30000)
+          : DEFAULT_MULTI_STATE_CONFIG.broadcastCooldownMs,
+      notificationLanguages: sanitizeLangList(raw.notificationLanguages, DEFAULT_MULTI_STATE_CONFIG.notificationLanguages),
+      autoContentLanguages: sanitizeLangList(raw.autoContentLanguages, DEFAULT_MULTI_STATE_CONFIG.autoContentLanguages),
+    };
+    cachedMultiStateConfig = { value: parsed, expiresAt: Date.now() + MULTI_STATE_CONFIG_TTL_MS };
+    return parsed;
+  } catch {
+    return { ...DEFAULT_MULTI_STATE_CONFIG };
+  }
+}
+

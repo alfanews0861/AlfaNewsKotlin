@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AdsterraNativeBanner, { getAdsterraStatus } from './AdsterraNativeBanner';
+import {
+  ensureScriptFontLoaded,
+  getBodyFontClass,
+  isRtlLanguage,
+} from '../data/editions';
+import { getActiveUiLanguage, getAdUiStrings } from '../data/adUiTranslations';
 
 interface AdCardProps {
   onFallbackApply?: () => void;
@@ -9,20 +15,33 @@ const AdCard: React.FC<AdCardProps> = () => {
   const [adLoaded, setAdLoaded] = useState(() => getAdsterraStatus().loaded);
   const [adFailed, setAdFailed] = useState(() => getAdsterraStatus().failed);
 
+  const activeLang = getActiveUiLanguage();
+  const strings = getAdUiStrings(activeLang);
+  const bodyFontClass = getBodyFontClass(activeLang);
+  const rtl = isRtlLanguage(activeLang);
+
+  useEffect(() => {
+    ensureScriptFontLoaded(activeLang);
+  }, [activeLang]);
+
   if (adFailed) {
     return null;
   }
 
   return (
-    <div className="w-full h-full snap-start snap-always shrink-0 bg-zinc-950 flex flex-col justify-between relative overflow-hidden border-b border-gray-900 select-none">
+    <div
+      lang={activeLang}
+      dir={rtl ? 'rtl' : 'ltr'}
+      className="w-full h-full snap-start snap-always shrink-0 bg-zinc-950 flex flex-col justify-between relative overflow-hidden border-b border-gray-900 select-none"
+    >
       {/* Subtle Top Sponsored Header */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between z-10">
-        <div className="flex items-center gap-1.5 opacity-60">
+        <div className="flex items-center gap-1.5 opacity-60" dir="ltr">
           <span className="font-poppins font-bold text-lg text-white">alfa</span>
           <span className="font-poppins font-semibold text-lg text-red-600">news</span>
         </div>
-        <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[11px] font-bold text-gray-200 font-mallanna tracking-wide">
-          ప్రకటన • Sponsored
+        <span className={`px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[11px] font-bold text-gray-200 ${bodyFontClass} tracking-wide`}>
+          {strings.sponsoredBadge}
         </span>
       </div>
 
@@ -32,7 +51,7 @@ const AdCard: React.FC<AdCardProps> = () => {
           {!adLoaded && (
             <div className="w-full py-10 flex flex-col items-center justify-center text-gray-400">
               <div className="w-6 h-6 border-2 border-red-500 border-t-transparent rounded-full animate-spin mb-2" />
-              <p className="text-xs font-mallanna text-gray-500">ప్రకటన లోడ్ అవుతోంది...</p>
+              <p className={`text-xs ${bodyFontClass} text-gray-500`}>{strings.loadingAd}</p>
             </div>
           )}
 
@@ -43,16 +62,16 @@ const AdCard: React.FC<AdCardProps> = () => {
             className="w-full"
           />
 
-          <p className="text-[10px] text-gray-400 mt-2.5 text-center font-mallanna border-t border-gray-100 pt-2">
-            ప్రకటనలు మా ఉచిత వార్తా సేవలకు సహాయపడతాయి
+          <p className={`text-[10px] text-gray-400 mt-2.5 text-center ${bodyFontClass} border-t border-gray-100 pt-2`}>
+            {strings.supportFreeNews}
           </p>
         </div>
       </div>
 
       {/* Clear Swipe Navigation Hint */}
       <div className="pb-5 pt-2 text-center z-10 pointer-events-none">
-        <p className="text-[11px] text-gray-400 font-mallanna tracking-wide">
-          ↑ తదుపరి వార్త కోసం పైకి స్వైప్ చేయండి
+        <p className={`text-[11px] text-gray-400 ${bodyFontClass} tracking-wide`}>
+          {strings.swipeNextStory}
         </p>
       </div>
     </div>

@@ -96,18 +96,62 @@ export const DISTRICT_ALIASES: Record<string, string[]> = {
   ...getExpansionDistrictAliases(),
 };
 
+const DISTRICT_ALIAS_EXACT_MAP = new Map<string, string[]>();
+const DISTRICT_ALIAS_KEYS_LOWER: Array<[string, string[]]> = [];
+const DISTRICT_ALIAS_LOWER_BY_LIST = new WeakMap<string[], string[]>();
+
+for (const [key, aliases] of Object.entries(DISTRICT_ALIASES)) {
+  const keyLow = key.trim().toLowerCase();
+  const aliasesLow = aliases.map((a) => a.toLowerCase()).filter((a) => a.length >= 3);
+  DISTRICT_ALIAS_LOWER_BY_LIST.set(aliases, aliasesLow);
+  if (!DISTRICT_ALIAS_EXACT_MAP.has(keyLow)) {
+    DISTRICT_ALIAS_EXACT_MAP.set(keyLow, aliases);
+  }
+  for (const a of aliases) {
+    const aLow = a.trim().toLowerCase();
+    if (aLow && !DISTRICT_ALIAS_EXACT_MAP.has(aLow)) {
+      DISTRICT_ALIAS_EXACT_MAP.set(aLow, aliases);
+    }
+  }
+  DISTRICT_ALIAS_KEYS_LOWER.push([keyLow, aliases]);
+}
+
+const DISTRICT_ALIAS_LOOKUP_CACHE = new Map<string, string[]>();
+
 export function getDistrictAliases(district: string): string[] {
   const clean = district.trim().toLowerCase();
-  const matchedKey = Object.keys(DISTRICT_ALIASES).find((k) =>
-    k.toLowerCase() === clean ||
-    DISTRICT_ALIASES[k].some((a) => a.toLowerCase() === clean) ||
-    clean.includes(k.toLowerCase()) ||
-    k.toLowerCase().includes(clean)
-  );
-  if (matchedKey && DISTRICT_ALIASES[matchedKey]) {
-    return DISTRICT_ALIASES[matchedKey];
+  if (!clean) return [''];
+
+  const exact = DISTRICT_ALIAS_EXACT_MAP.get(clean);
+  if (exact) return exact;
+
+  const cached = DISTRICT_ALIAS_LOOKUP_CACHE.get(clean);
+  if (cached) return cached;
+
+  let resolved: string[] | null = null;
+  for (let i = 0; i < DISTRICT_ALIAS_KEYS_LOWER.length; i++) {
+    const [keyLow, aliases] = DISTRICT_ALIAS_KEYS_LOWER[i];
+    if (clean.includes(keyLow) || keyLow.includes(clean)) {
+      resolved = aliases;
+      break;
+    }
   }
-  return [clean];
+
+  const finalAliases = resolved || [clean];
+  if (DISTRICT_ALIAS_LOOKUP_CACHE.size < 2000) {
+    DISTRICT_ALIAS_LOOKUP_CACHE.set(clean, finalAliases);
+  }
+  return finalAliases;
+}
+
+function getDistrictAliasesLower(targetDistrict: string): string[] {
+  const aliases = getDistrictAliases(targetDistrict);
+  let lower = DISTRICT_ALIAS_LOWER_BY_LIST.get(aliases);
+  if (!lower) {
+    lower = aliases.map((a) => a.toLowerCase()).filter((a) => a.length >= 3);
+    DISTRICT_ALIAS_LOWER_BY_LIST.set(aliases, lower);
+  }
+  return lower;
 }
 
 export function isDistrictMatch(postText: string | undefined | null, targetDistrict: string): boolean {
@@ -119,11 +163,22 @@ export function isDistrictMatch(postText: string | undefined | null, targetDistr
     return true;
   }
 
-  const aliases = getDistrictAliases(targetDistrict);
-  return aliases.some((a) => {
-    const aLow = a.toLowerCase();
-    return aLow.length >= 3 && (pLower === aLow || pLower.includes(aLow));
-  });
+  const aliasesLower = getDistrictAliasesLower(targetDistrict);
+  for (let i = 0; i < aliasesLower.length; i++) {
+    const aLow = aliasesLower[i];
+    if (pLower === aLow || pLower.includes(aLow)) return true;
+  }
+  return false;
+}
+
+function joinLocalizedField(field: any): string {
+  if (!field) return '';
+  if (typeof field === 'string') return field;
+  return [
+    field.telugu, field.english, field.local,
+    field.hi, field.pa, field.gu,
+    field.ta, field.kn, field.ml, field.mr, field.bn, field.or, field.as, field.ur,
+  ].filter(Boolean).join(' ');
 }
 
 export function isPostFromDistrict(post: NewsPost, targetDistrict: string): boolean {
@@ -137,36 +192,77 @@ export function isPostFromDistrict(post: NewsPost, targetDistrict: string): bool
   const anyPost = post as any;
   if (isDistrictMatch(anyPost.reporterDistrict, targetDistrict)) return true;
 
-  const headline = `${post.headline?.telugu || ''} ${post.headline?.english || ''} ${post.headline?.local || ''} ${post.headline?.hi || ''} ${post.headline?.pa || ''} ${post.headline?.gu || ''}`.toLowerCase();
-  const aliases = getDistrictAliases(targetDistrict);
-  return aliases.some((a) => a.length >= 3 && headline.includes(a.toLowerCase()));
+  const headline = joinLocalizedField(post.headline).toLowerCase();
+  const aliasesLower = getDistrictAliasesLower(targetDistrict);
+  for (let i = 0; i < aliasesLower.length; i++) {
+    if (headline.includes(aliasesLower[i])) return true;
+  }
+  return false;
 }
 
 const UNIVERSAL_COMMON_CATEGORY_KEYWORDS = [
-  'national', 'జాతీయం', 'దేశ', 'ਦੇਸ਼', 'રાષ્ટ્રીય',
-  'international', 'అంతర్జాతీయం', 'world', 'విదేశ', 'विदेश', 'ਵਿਦੇਸ਼', 'આંતરરાષ્ટ્રીય',
-  'cinema', 'సినిమా', 'వినోదం', 'movie', 'entertainment', 'मनोरंजन', 'ਮਨੋਰੰਜਨ', 'મનોરંજન',
-  'sports', 'క్రీడలు', 'స్పోర్ట్స్', 'cricket', 'खेल', 'ਖੇਡਾਂ', 'રમતગમત',
-  'business', 'వ్యాపారం', 'బిజినెస్', 'व्यापार', 'ਕਾਰੋਬਾਰ', 'વ્યાપાર',
-  'technology', 'టెక్నాలజీ', 'tech', 'तकनीक', 'ਤਕਨਾਲੋਜੀ', 'ટેકનોલોજી',
-  'health', 'ఆరోగ్యం', 'स्वास्थ्य', 'ਸਿਹਤ', 'આરોગ્ય',
-  'education', 'విద్య', 'ఉద్యోగాలు', 'jobs', 'शिक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ',
-  'devotional', 'భక్తి', 'ఆధ్యాత్మికం', 'धर्म', 'ਧਰਮ', 'ભક્તિ',
-  'lifestyle', 'జీవనశైలి', 'లైఫ్ స్టైల్', 'लाइफस्टाइल', 'ਜੀਵਨਸ਼ੈਲੀ', 'લાઇફસ્ટાઇલ',
-  'agriculture', 'వ్యవసాయం', 'कृषि', 'ਖੇਤੀਬਾੜੀ', 'ખેતી',
+  'national', 'జాతీయం', 'దేశ', 'राष्ट्रीय', 'ਦੇਸ਼', 'રાષ્ટ્રીય', 'தேசியம்', 'ರಾಷ್ಟ್ರೀಯ', 'ദേശീയം', 'জাতীয়', 'ଜାତୀୟ', 'ৰাষ্ট্ৰীয়', 'قومی',
+  'international', 'అంతర్జాతీయం', 'world', 'విదేశ', 'विदेश', 'ਵਿਦੇਸ਼', 'આંતરરાષ્ટ્રીય', 'உலகம்', 'ಅಂತಾರಾಷ್ಟ್ರೀಯ', 'അന്തർദേശീയം', 'आंतरराष्ट्रीय', 'আন্তর্জাতিক', 'ଆନ୍ତର୍ଜାତୀୟ', 'আন্তৰ্জাতিক', 'بین الاقوامی',
+  'cinema', 'సినిమా', 'వినోదం', 'movie', 'entertainment', 'मनोरंजन', 'ਮਨੋਰੰਜਨ', 'મનોરંજન', 'சினிமா', 'ಸಿನಿಮಾ', 'സിനിമ', 'বিনোদন', 'ମନୋରଞ୍ଜନ', 'মনোৰঞ্জন', 'تفریح',
+  'sports', 'క్రీడలు', 'స్పోర్ట్స్', 'cricket', 'खेल', 'ਖੇਡਾਂ', 'રમતગમત', 'விளையாட்டு', 'ಕ್ರೀಡೆ', 'കായികം', 'क्रीडा', 'খেলা', 'କ୍ରୀଡ଼ା', 'খেল', 'کھیل',
+  'business', 'వ్యాపారం', 'బిజినెస్', 'व्यापार', 'ਕਾਰੋਬਾਰ', 'વ્યાપાર', 'வணிகம்', 'ವ್ಯಾಪಾರ', 'ബിസിനസ്', 'ব্যবসা', 'ବ୍ୟବସାୟ', 'ব্যৱসায়', 'کاروبار',
+  'technology', 'టెక్నాలజీ', 'tech', 'तकनीक', 'ਤਕਨਾਲੋਜੀ', 'ટેકનોલોજી', 'தொழில்நுட்பம்', 'ತಂತ್ರಜ್ಞಾನ', 'ടെക്നോളജി', 'तंत्रज्ञान', 'প্রযুক্তি', 'ଟେକ୍ନୋଲୋଜି', 'প্ৰযুক্তি', 'ٹیکنالوجی',
+  'health', 'ఆరోగ్యం', 'स्वास्थ्य', 'ਸਿਹਤ', 'આરોગ્ય', 'ஆரோக்கியம்', 'ಆರೋಗ್ಯ', 'ആരോഗ്യം', 'आरोग्य', 'স্বাস্থ্য', 'ସ୍ୱାସ୍ଥ୍ୟ', 'صحت',
+  'education', 'విద్య', 'ఉద్యోగాలు', 'jobs', 'शिक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ', 'கல்வி', 'ಶಿಕ್ಷಣ', 'വിദ്യാഭ്യാസം', 'शिक्षण', 'শিক্ষা', 'ଶିକ୍ଷା', 'تعلیم',
+  'devotional', 'భక్తి', 'ఆధ్యాత్మికం', 'धर्म', 'ਧਰਮ', 'ભક્તિ', 'ஆன்மீகம்', 'ಭಕ್ತಿ', 'ഭക്തി', 'भक्ती', 'ধর্ম', 'ଭକ୍ତି', 'مذہب',
+  'lifestyle', 'జీవనశైలి', 'లైఫ్ స్టైల్', 'लाइफस्टाइल', 'ਜੀਵਨਸ਼ੈਲੀ', 'લાઇફસ્ટાઇલ', 'வாழ்க்கைமுறை', 'ಜೀವನಶೈಲಿ', 'ലൈഫ്സ്റ്റൈൽ', 'जीवनशैली', 'লাইফস্টাইল', 'ଜୀବନଶୈଳୀ', 'জীৱনশৈলী', 'طرز زندگی',
+  'agriculture', 'వ్యవసాయం', 'कृषि', 'ਖੇਤੀਬਾੜੀ', 'ખેતી', 'விவசாயம்', 'ಕೃಷಿ', 'കൃഷി', 'शेती', 'কৃষি', 'କୃଷି', 'زراعت',
 ];
+
+const UNIVERSAL_COMMON_CATEGORY_KEYWORDS_LOWER = UNIVERSAL_COMMON_CATEGORY_KEYWORDS.map((kw) => kw.toLowerCase());
+
+const STATE_IDENTIFIERS_LOWER_ENTRIES: Array<[StateCode, string[]]> = ALL_STATE_CODES.map((code) => [
+  code,
+  EDITIONS[code].stateIdentifiers.map((id) => id.toLowerCase()),
+]);
+
+const STATE_IDENTIFIERS_LOWER_MAP: Record<StateCode, string[]> = STATE_IDENTIFIERS_LOWER_ENTRIES.reduce(
+  (acc, [code, ids]) => {
+    acc[code] = ids;
+    return acc;
+  },
+  {} as Record<StateCode, string[]>
+);
+
+const POST_STATE_CACHE = new WeakMap<NewsPost, StateCode | null>();
 
 function isExplicitCommonCategoryPost(post: NewsPost): boolean {
   const catText = `${post.category || ''} ${(post.categories || []).join(' ')}`.toLowerCase();
   if (!catText.trim()) return false;
-  return UNIVERSAL_COMMON_CATEGORY_KEYWORDS.some((kw) => catText.includes(kw.toLowerCase()));
+  for (let i = 0; i < UNIVERSAL_COMMON_CATEGORY_KEYWORDS_LOWER.length; i++) {
+    if (catText.includes(UNIVERSAL_COMMON_CATEGORY_KEYWORDS_LOWER[i])) return true;
+  }
+  return false;
 }
 
-/**
- * Resolves the state a post belongs to across all 9 states (returns null for truly national/universal posts).
- */
-export function detectPostStateCode(post: NewsPost): StateCode | null {
-  if (!post) return null;
+function findSoleMatchingState(textLower: string): StateCode | null {
+  let matched: StateCode | null = null;
+  for (let i = 0; i < STATE_IDENTIFIERS_LOWER_ENTRIES.length; i++) {
+    const [code, ids] = STATE_IDENTIFIERS_LOWER_ENTRIES[i];
+    for (let j = 0; j < ids.length; j++) {
+      if (textLower.includes(ids[j])) {
+        if (matched && matched !== code) return null;
+        matched = code;
+        break;
+      }
+    }
+  }
+  return matched;
+}
+
+function computePostStateCode(post: NewsPost): StateCode | null {
+  const anyPost = post as any;
+  if (
+    anyPost.isNationalBroadcast === true ||
+    String(post.stateCode || '').trim().toUpperCase() === 'NATIONAL'
+  ) {
+    return null;
+  }
 
   // 1. Explicit stateCode or state field
   const explicit = resolveStateCode(post.stateCode) || resolveStateCode(post.state);
@@ -179,77 +275,57 @@ export function detectPostStateCode(post: NewsPost): StateCode | null {
   }
 
   // 3. Categories / category / location / mandal / tags
-  const tagCandidates = [
-    ...(post.categories || []),
-    ...(Array.isArray((post as any).tags) ? (post as any).tags : []),
-    ...(Array.isArray((post as any).keywords) ? (post as any).keywords : []),
-    ...(Array.isArray((post as any).entities?.locations) ? (post as any).entities.locations : []),
-    ...(Array.isArray((post as any).entities?.people) ? (post as any).entities.people : []),
-    post.category || '',
-    post.location || '',
-    post.mandal || '',
-  ];
-  for (const tag of tagCandidates) {
-    const resolved = resolveStateCode(tag);
+  const tagCandidates: string[] = [];
+  if (post.categories?.length) tagCandidates.push(...post.categories);
+  if (Array.isArray(anyPost.tags) && anyPost.tags.length) tagCandidates.push(...anyPost.tags);
+  if (Array.isArray(anyPost.keywords) && anyPost.keywords.length) tagCandidates.push(...anyPost.keywords);
+  if (Array.isArray(anyPost.entities?.locations) && anyPost.entities.locations.length) tagCandidates.push(...anyPost.entities.locations);
+  if (Array.isArray(anyPost.entities?.people) && anyPost.entities.people.length) tagCandidates.push(...anyPost.entities.people);
+  if (post.category) tagCandidates.push(post.category);
+  if (post.location) tagCandidates.push(post.location);
+  if (post.mandal) tagCandidates.push(post.mandal);
+
+  for (let i = 0; i < tagCandidates.length; i++) {
+    const resolved = resolveStateCode(tagCandidates[i]);
     if (resolved) return resolved;
   }
 
   // 4. Headline & tags state-identifier check (before body text)
-  const headlineAndTags = [
-    post.headline?.telugu || '',
-    post.headline?.english || '',
-    post.headline?.local || '',
-    post.headline?.hi || '',
-    post.headline?.pa || '',
-    post.headline?.gu || '',
-    post.location || '',
-    post.mandal || '',
-    ...(Array.isArray((post as any).tags) ? (post as any).tags : []),
-    ...(Array.isArray((post as any).entities?.locations) ? (post as any).entities.locations : []),
-    ...(Array.isArray((post as any).entities?.people) ? (post as any).entities.people : []),
-  ]
-    .join(' ')
-    .toLowerCase();
-
-  // If this is explicitly a common universal category (National, Cinema, Sports, Business, etc.)
-  // with NO explicit state/district field, allow it for everyone unless the headline explicitly belongs to a single state's politics/governance.
   const isCommonCategory = isExplicitCommonCategoryPost(post);
-
-  const matchedHeadlineStates = new Set<StateCode>();
-  for (const code of ALL_STATE_CODES) {
-    const identifiers = EDITIONS[code].stateIdentifiers;
-    if (identifiers.some((id) => headlineAndTags.includes(id.toLowerCase()))) {
-      matchedHeadlineStates.add(code);
-    }
-  }
-  if (matchedHeadlineStates.size === 1) {
-    const soleState = Array.from(matchedHeadlineStates)[0];
-    // For Cinema / Sports / National, don't block solely because a city name (like Hyderabad) appeared in headline unless it's state/politics/local
-    if (!isCommonCategory) {
-      return soleState;
-    }
-  }
-
-  // 5. Content snippet check for state/political/general posts lacking explicit state/district
   if (!isCommonCategory) {
-    const bodyText = `${post.content?.telugu || ''} ${post.content?.english || ''} ${post.content?.local || ''} ${post.content?.hi || ''} ${post.content?.pa || ''} ${post.content?.gu || ''}`
-      .slice(0, 600)
-      .toLowerCase();
+    const headlineParts: string[] = [joinLocalizedField(post.headline)];
+    if (post.location) headlineParts.push(post.location);
+    if (post.mandal) headlineParts.push(post.mandal);
+    if (Array.isArray(anyPost.tags) && anyPost.tags.length) headlineParts.push(...anyPost.tags);
+    if (Array.isArray(anyPost.entities?.locations) && anyPost.entities.locations.length) headlineParts.push(...anyPost.entities.locations);
+    if (Array.isArray(anyPost.entities?.people) && anyPost.entities.people.length) headlineParts.push(...anyPost.entities.people);
+
+    const headlineAndTags = headlineParts.join(' ').toLowerCase();
+    const soleHeadlineState = findSoleMatchingState(headlineAndTags);
+    if (soleHeadlineState) return soleHeadlineState;
+
+    // 5. Content snippet check for state/political/general posts lacking explicit state/district
+    const bodyText = joinLocalizedField(post.content).slice(0, 600).toLowerCase();
     if (bodyText.trim()) {
-      const matchedBodyStates = new Set<StateCode>();
-      for (const code of ALL_STATE_CODES) {
-        const identifiers = EDITIONS[code].stateIdentifiers;
-        if (identifiers.some((id) => bodyText.includes(id.toLowerCase()))) {
-          matchedBodyStates.add(code);
-        }
-      }
-      if (matchedBodyStates.size === 1) {
-        return Array.from(matchedBodyStates)[0];
-      }
+      const soleBodyState = findSoleMatchingState(bodyText);
+      if (soleBodyState) return soleBodyState;
     }
   }
 
   return null;
+}
+
+/**
+ * Resolves the state a post belongs to across all 36 Indian states & UTs (returns null for truly national/universal posts).
+ */
+export function detectPostStateCode(post: NewsPost): StateCode | null {
+  if (!post) return null;
+  if (POST_STATE_CACHE.has(post)) {
+    return POST_STATE_CACHE.get(post) ?? null;
+  }
+  const result = computePostStateCode(post);
+  POST_STATE_CACHE.set(post, result);
+  return result;
 }
 
 export function isPostAllowedForState(post: NewsPost, targetState: StateCode): boolean {
@@ -260,9 +336,13 @@ export function isPostAllowedForState(post: NewsPost, targetState: StateCode): b
 export function isPostFromState(post: NewsPost, targetState: StateCode): boolean {
   const detected = detectPostStateCode(post);
   if (detected === targetState) return true;
-  // Also allow posts mentioning both states if explicitly checking a state tab
-  const text = `${post.state || ''} ${post.stateCode || ''} ${post.district || ''} ${post.location || ''} ${post.headline?.telugu || ''} ${post.headline?.english || ''} ${post.headline?.local || ''}`.toLowerCase();
-  return EDITIONS[targetState].stateIdentifiers.some((id) => text.includes(id.toLowerCase()));
+  if (detected && detected !== targetState) return false;
+  const text = `${post.state || ''} ${post.stateCode || ''} ${post.district || ''} ${post.location || ''} ${joinLocalizedField(post.headline)}`.toLowerCase();
+  const ids = STATE_IDENTIFIERS_LOWER_MAP[targetState] || [];
+  for (let i = 0; i < ids.length; i++) {
+    if (text.includes(ids[i])) return true;
+  }
+  return false;
 }
 
 export function isPostFromAp(post: NewsPost): boolean {
@@ -310,40 +390,43 @@ export function filterPostsByCategory(posts: NewsPost[], selectedKey: string): N
     return posts.filter((p) => isPostFromDistrict(p, isDistrict));
   }
 
-  // 5. All District News (జిల్లా వార్తలు)
+  // 5. All District News (All 36 States / 13 Languages)
   if (keyLower === 'జిల్లా వార్తలు' || keyLower === 'districts_menu' || keyLower === 'district-news') {
+    const localCatHints = [
+      'జిల్లా', 'local', 'స్థానిక', 'जिला', 'ज़िला', 'स्थानीय',
+      'ਜ਼ਿਲ੍ਹਾ', 'જિલ્લા', 'மாவட்ட', 'ಜಿಲ್ಲಾ', 'ജില്ലാ',
+      'जिल्हा', 'জেলার', 'ଜିଲ୍ଲା', 'জিলা', 'ضلعی',
+    ];
     return posts.filter(
       (p) =>
-        Boolean(p.district) ||
-        Boolean(p.location) ||
+        (Boolean(p.district) && p.district !== 'General' && p.district !== 'State') ||
         Boolean(p.mandal) ||
-        isPostFromAp(p) ||
-        isPostFromTs(p) ||
-        (p.category && (p.category.includes('జిల్లా') || p.category.includes('local') || p.category.includes('స్థానిక')))
+        Boolean(detectPostStateCode(p)) ||
+        (p.category && localCatHints.some((kw) => p.category!.toLowerCase().includes(kw)))
     );
   }
 
-  // 5. Standard Category Multi-Keyword Matching (All 5 Languages)
+  // 5. Standard Category Multi-Keyword Matching (All 13 Pan-India Languages)
   const categoryKeywords: Record<string, string[]> = {
-    'రాజకీయం': ['రాజకీయం', 'రాజకీయాలు', 'రాజకీయ', 'politics', 'political', 'రాకీయం', 'election', 'ఎన్నికలు', 'ప్రభుత్వం', 'మంత్రి', 'పాలన', 'కాంగ్రెస్', 'టిడిపి', 'వైసీపీ', 'బిజెపి', 'బిఆర్ఎస్', 'राजनीति', 'चुनाव', 'सरकार', 'ਰਾਜਨੀਤੀ', 'ચૂંટણી', 'રાજકારણ'],
-    'రాజకీయాలు': ['రాజకీయం', 'రాజకీయాలు', 'రాజకీయ', 'politics', 'political', 'రాకీయం', 'election', 'ఎన్నికలు', 'ప్రభుత్వం', 'మంత్రి', 'పాలన', 'కాంగ్రెస్', 'టిడిపి', 'వైసీపీ', 'బిజెపి', 'బిఆర్ఎస్', 'राजनीति', 'चुनाव', 'सरकार', 'ਰਾਜਨੀਤੀ', 'ચૂંટણી', 'રાજકારણ'],
-    'సినిమా': ['సినిమా', 'వినోదం', 'cinema', 'movie', 'entertainment', 'films', 'hero', 'trailer', 'ott', 'film', 'నటుడు', 'తారలు', 'मनोरंजन', 'सिनेमा', 'फ़िल्म', 'ਮਨੋਰੰਜਨ', 'ਮੂਵੀ', 'મનોરંજન', 'સિનેમા'],
-    'వినోదం': ['సినిమా', 'వినోదం', 'cinema', 'movie', 'entertainment', 'films', 'hero', 'trailer', 'ott', 'film', 'నటుడు', 'తారలు', 'मनोरंजन', 'सिनेमा', 'फ़िल्म', 'ਮਨੋਰੰਜਨ', 'ਮੂਵੀ', 'મનોરંજન', 'સિનેમા'],
-    'క్రీడలు': ['క్రీడలు', 'స్పోర్ట్స్', 'sports', 'cricket', 'ipl', 'football', 'మ్యాచ్', 'ట్రోఫీ', 'खेल', 'क्रिकेट', 'ਖੇਡਾਂ', 'ਰਮਤਗਮਤ', 'રમતગમત'],
-    'స్పోర్ట్స్': ['క్రీడలు', 'స్పోర్ట్స్', 'sports', 'cricket', 'ipl', 'football', 'మ్యాచ్', 'ట్రోఫీ', 'खेल', 'क्रिकेट', 'ਖੇਡਾਂ', 'ਰਮਤਗਮਤ', 'રમતગમત'],
-    'క్రైమ్': ['క్రైమ్', 'crime', 'accident', 'పోలీస్', 'police', 'కేసు', 'అరెస్ట్', 'अपराध', 'पुलिस', 'हादसा', 'ਅਪਰਾਧ', 'ਪੁਲਿਸ', 'ક્રાઇમ', 'પોલીસ'],
-    'వ్యాపారం': ['వ్యాపారం', 'బిజినెస్', 'business', 'economy', 'stock', 'బంగారం', 'gold', 'మార్కెట్', 'ధరలు', 'व्यापार', 'बाज़ार', 'कारोबार', 'ਵਪਾਰ', 'વેપાર'],
-    'బిజినెస్': ['వ్యాపారం', 'బిజినెస్', 'business', 'economy', 'stock', 'బంగారం', 'gold', 'మార్కెట్', 'ధరలు', 'व्यापार', 'बाज़ार', 'कारोबार', 'ਵਪਾਰ', 'વેપાર'],
-    'టెక్నాలజీ': ['టెక్నాలజీ', 'technology', 'tech', 'ai', 'గ్యాడ్జెట్', 'స్మార్ట్‌ఫోన్', 'टेक्नोलॉजी', 'तकनीक', 'ਟੈਕਨਾਲੋਜੀ', 'ટેકનોલોજી'],
-    'విద్య/ఉద్యోగాలు': ['విద్య', 'ఉద్యోగాలు', 'education', 'jobs', 'నోటిఫికేషన్', 'పరీక్ష', 'exam', 'शिक्षा', 'भर्ती', 'परीक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ'],
-    'విద్య': ['విద్య', 'ఉద్యోగాలు', 'education', 'jobs', 'నోటిఫికేషన్', 'పరీక్ష', 'exam', 'शिक्षा', 'भर्ती', 'परीक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ'],
-    'భక్తి': ['భక్తి', 'spiritual', 'devotion', 'ఆలయం', 'గుడి', 'పూజ', 'దేవుడు', 'ఆధ్యాత్మికం', 'भक्ति', 'धर्म', 'मंदिर', 'ਧਰਮ', 'ભક્તિ'],
-    'వ్యవసాయం': ['వ్యవసాయం', 'agriculture', 'రైతు', 'పంట', 'వరి', 'సేద్యం', 'कृषि', 'किसान', 'खेती', 'ਖੇਤੀਬਾੜੀ', 'કૃષિ'],
-    'ఆరోగ్యం': ['ఆరోగ్యం', 'health', 'వైద్యం', 'హాస్పిటల్', 'డాక్టర్', 'ఆస్పత్రి', 'स्वास्थ्य', 'सेहत', 'अस्पताल', 'ਸਿਹਤ', 'આરોગ્ય'],
-    'జాతీయం': ['జాతీయం', 'national', 'భారత్', 'ఢిల్లీ', 'మోదీ', 'కేంద్రం', 'राष्ट्रीय', 'भारत', 'देश', 'नई दिल्ली', 'ਰਾਸ਼ਟਰੀ', 'ਭਾਰਤ', 'રાષ્ટ્રીય', 'ભારત'],
-    'అంతర్జాతీయం': ['అంతర్జాతీయం', 'international', 'world', 'అమెరికా', 'గ్లోబల్', 'nri', 'अंतर्राष्ट्रीय', 'विश्व', 'दुनिया', 'ਅੰਤਰਰਾਸ਼ਟਰੀ', 'આંતરરાષ્ટ્રીય'],
-    'జిల్లా వార్తలు': ['జిల్లా వార్త', 'జిల్లా', 'local', 'స్థానిక', 'जिला', 'स्थानीय', 'ज़िला', 'જિલ્લા'],
-    'జిల్లా వార్త': ['జిల్లా వార్త', 'జిల్లా', 'local', 'స్థానిక', 'जिला', 'स्थानीय', 'ज़िला', 'જિલ્લા'],
+    'రాజకీయం': ['రాజకీయం', 'రాజకీయాలు', 'రాజకీయ', 'politics', 'political', 'election', 'ఎన్నికలు', 'ప్రభుత్వం', 'మంత్రి', 'राजनीति', 'चुनाव', 'सरकार', 'ਰਾਜਨੀਤੀ', 'ચૂંટણી', 'રાજકારણ', 'அரசியல்', 'ರಾಜಕೀಯ', 'രാഷ്ട്രീയം', 'राजकारण', 'রাজনীতি', 'ରାଜନୀତି', 'ৰাজনীতি', 'سیاست'],
+    'రాజకీయాలు': ['రాజకీయం', 'రాజకీయాలు', 'రాజకీయ', 'politics', 'political', 'election', 'ఎన్నికలు', 'ప్రభుత్వం', 'మంత్రి', 'राजनीति', 'चुनाव', 'सरकार', 'ਰਾਜਨੀਤੀ', 'ચૂંટણી', 'રાજકારણ', 'அரசியல்', 'ರಾಜಕೀಯ', 'രാഷ്ട്രീയം', 'राजकारण', 'রাজনীতি', 'ରାଜନୀତି', 'ৰাজনীতি', 'سیاست'],
+    'సినిమా': ['సినిమా', 'వినోదం', 'cinema', 'movie', 'entertainment', 'films', 'hero', 'trailer', 'ott', 'मनोरंजन', 'सिनेमा', 'ਮਨੋਰੰਜਨ', 'મનોરંજન', 'சினிமா', 'ಸಿನಿಮಾ', 'സിനിമ', 'বিনোদন', 'ମନୋରଞ୍ଜନ', 'মনোৰঞ্জন', 'تفریح'],
+    'వినోదం': ['సినిమా', 'వినోదం', 'cinema', 'movie', 'entertainment', 'films', 'hero', 'trailer', 'ott', 'मनोरंजन', 'सिनेमा', 'ਮਨੋਰੰਜਨ', 'મનોરંજન', 'சினிமா', 'ಸಿನಿಮಾ', 'സിനിമ', 'বিনোদন', 'ମନୋରଞ୍ଜନ', 'মনোৰঞ্জন', 'تفریح'],
+    'క్రీడలు': ['క్రీడలు', 'స్పోర్ట్స్', 'sports', 'cricket', 'ipl', 'football', 'खेल', 'क्रिकेट', 'ਖੇਡਾਂ', 'રમતગમત', 'விளையாட்டு', 'ಕ್ರೀಡೆ', 'കായികം', 'क्रीडा', 'খেলা', 'କ୍ରୀଡ଼ା', 'খেল', 'کھیل'],
+    'స్పోర్ట్స్': ['క్రీడలు', 'స్పోర్ట్స్', 'sports', 'cricket', 'ipl', 'football', 'खेल', 'क्रिकेट', 'ਖੇਡਾਂ', 'રમતગમત', 'விளையாட்டு', 'ಕ್ರೀಡೆ', 'കായികം', 'क्रीडा', 'খেলা', 'କ୍ରୀଡ଼ା', 'খেল', 'کھیل'],
+    'క్రైమ్': ['క్రైమ్', 'crime', 'accident', 'పోలీస్', 'police', 'अपराध', 'पुलिस', 'हादसा', 'ਅਪਰਾਧ', 'ક્રાઇમ', 'குற்றம்', 'ಅಪರಾಧ', 'ക്രൈം', 'गुन्हेगारी', 'অপরাধ', 'ଅପରାଧ', 'অপৰাধ', 'جرم'],
+    'వ్యాపారం': ['వ్యాపారం', 'బిజినెస్', 'business', 'economy', 'stock', 'gold', 'व्यापार', 'कारोबार', 'ਵਪਾਰ', 'વેપાર', 'வணிகம்', 'ವ್ಯಾಪಾರ', 'ബിസിനസ്', 'ব্যবসা', 'ବ୍ୟବସାୟ', 'ব্যৱসায়', 'کاروبار'],
+    'బిజినెస్': ['వ్యాపారం', 'బిజినెస్', 'business', 'economy', 'stock', 'gold', 'व्यापार', 'कारोबार', 'ਵਪਾਰ', 'વેપાર', 'வணிகம்', 'ವ್ಯಾಪಾರ', 'ബിസിനസ്', 'ব্যবসা', 'ବ୍ୟବସାୟ', 'ব্যৱসায়', 'کاروبار'],
+    'టెక్నాలజీ': ['టెక్నాలజీ', 'technology', 'tech', 'टेक्नोलॉजी', 'तकनीक', 'ਟੈਕਨਾਲੋਜੀ', 'ટેકનોલોજી', 'தொழில்நுட்பம்', 'ತಂತ್ರಜ್ಞಾನ', 'ടെക്നോളജി', 'तंत्रज्ञान', 'প্রযুক্তি', 'ଟେକ୍ନୋଲୋଜି', 'প্ৰযুক্তি', 'ٹیکنالوجی'],
+    'విద్య/ఉద్యోగాలు': ['విద్య', 'ఉద్యోగాలు', 'education', 'jobs', 'exam', 'शिक्षा', 'भर्ती', 'परीक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ', 'கல்வி', 'ಶಿಕ್ಷಣ', 'വിദ്യാഭ്യാസം', 'शिक्षण', 'শিক্ষা', 'ଶିକ୍ଷା', 'تعلیم'],
+    'విద్య': ['విద్య', 'ఉద్యోగాలు', 'education', 'jobs', 'exam', 'शिक्षा', 'भर्ती', 'परीक्षा', 'ਸਿੱਖਿਆ', 'શિક્ષણ', 'கல்வி', 'ಶಿಕ್ಷಣ', 'വിദ്യാഭ്യാസം', 'शिक्षण', 'শিক্ষা', 'ଶିକ୍ଷା', 'تعلیم'],
+    'భక్తి': ['భక్తి', 'spiritual', 'devotion', 'ఆధ్యాత్మికం', 'भक्ति', 'धर्म', 'मंदिर', 'ਧਰਮ', 'ભક્તિ', 'ஆன்மீகம்', 'ಭಕ್ತಿ', 'ഭക്തി', 'भक्ती', 'ধর্ম', 'ଭକ୍ତି', 'مذہب'],
+    'వ్యవసాయం': ['వ్యవసాయం', 'agriculture', 'రైతు', 'कृषि', 'किसान', 'ਖੇਤੀਬਾੜੀ', 'કૃષિ', 'விவசாயம்', 'ಕೃಷಿ', 'കൃഷി', 'शेती', 'কৃষি', 'କୃଷି', 'زراعت'],
+    'ఆరోగ్యం': ['ఆరోగ్యం', 'health', 'వైద్యం', 'स्वास्थ्य', 'सेहत', 'ਸਿਹਤ', 'આરોગ્ય', 'ஆரோக்கியம்', 'ಆರೋಗ್ಯ', 'ആരോഗ്യം', 'आरोग्य', 'স্বাস্থ্য', 'ସ୍ୱାସ୍ଥ୍ୟ', 'صحت'],
+    'జాతీయం': ['జాతీయం', 'national', 'భారత్', 'राष्ट्रीय', 'भारत', 'देश', 'ਰਾਸ਼ਟਰੀ', 'રાષ્ટ્રીય', 'தேசியம்', 'ರಾಷ್ಟ್ರೀಯ', 'ദേശീയം', 'জাতীয়', 'ଜାତୀୟ', 'ৰাষ্ট্ৰীয়', 'قومی'],
+    'అంతర్జాతీయం': ['అంతర్జాతీయం', 'international', 'world', 'अंतर्राष्ट्रीय', 'विश्व', 'ਅੰਤਰਰਾਸ਼ਟਰੀ', 'આંતરરાષ્ટ્રીય', 'உலகம்', 'ಅಂತಾರಾಷ್ಟ್ರೀಯ', 'അന്തർദേശീയം', 'आंतरराष्ट्रीय', 'আন্তর্জাতিক', 'ଆନ୍ତର୍ଜାତୀୟ', 'আন্তৰ্জাতিক', 'بین الاقوامی'],
+    'జిల్లా వార్తలు': ['జిల్లా వార్త', 'జిల్లా', 'local', 'స్థానిక', 'जिला', 'स्थानीय', 'ज़िला', 'જિલ્લા', 'மாவட்டம்', 'ಜಿಲ್ಲೆ', 'ജില്ല', 'जिल्हा', 'জেলা', 'ଜିଲ୍ଲା', 'জিলা', 'ضلع'],
+    'జిల్లా వార్త': ['జిల్లా వార్త', 'జిల్లా', 'local', 'స్థానిక', 'जिला', 'स्थानीय', 'ज़िला', 'જિલ્લા', 'மாவட்டம்', 'ಜಿಲ್ಲೆ', 'ജില്ല', 'जिल्हा', 'জেলা', 'ଜିଲ୍ଲା', 'জিলা', 'ضلع'],
   };
 
   const matchedKeywords = categoryKeywords[selectedKey] || [keyLower];
@@ -351,8 +434,8 @@ export function filterPostsByCategory(posts: NewsPost[], selectedKey: string): N
   return posts.filter((p) => {
     const pCat = (p.category || '').toLowerCase();
     const pCats = (p.categories || []).map((c) => c.toLowerCase());
-    const hLine = `${p.headline?.telugu || ''} ${p.headline?.hi || ''} ${p.headline?.pa || ''} ${p.headline?.gu || ''} ${p.headline?.local || ''} ${p.headline?.english || ''}`.toLowerCase();
-    const cLine = `${p.content?.telugu || ''} ${p.content?.hi || ''} ${p.content?.pa || ''} ${p.content?.gu || ''} ${p.content?.local || ''} ${p.content?.english || ''} ${p.fullStory?.telugu || ''} ${p.fullStory?.hi || ''} ${p.fullStory?.pa || ''} ${p.fullStory?.gu || ''} ${p.fullStory?.local || ''}`.toLowerCase();
+    const hLine = joinLocalizedField(p.headline).toLowerCase();
+    const cLine = `${joinLocalizedField(p.content)} ${joinLocalizedField(p.fullStory)}`.toLowerCase();
     const pTags = (Array.isArray(p.tags) ? p.tags : []).map((t) => String(t).replace(/^#/, '').toLowerCase());
     const pKeywords = (Array.isArray(p.keywords) ? p.keywords : []).map((k) => String(k).replace(/^#/, '').toLowerCase());
     const pPeople = (Array.isArray(p.entities?.people) ? p.entities.people : []).map((peep) => String(peep).toLowerCase());

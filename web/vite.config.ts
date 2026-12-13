@@ -23,7 +23,7 @@ export default defineConfig({
   css: {
     postcss: {
       plugins: [
-        tailwindcss(),
+        tailwindcss(path.resolve(__dirname, './tailwind.config.js')),
         autoprefixer(),
       ],
     },

@@ -181,8 +181,8 @@ const DistrictPickerModal: React.FC<DistrictPickerModalProps> = ({
               </div>
             )}
 
-            {/* 9-State Grid Selector (Admin/Unlocked only) */}
-            <div className="p-3 bg-black/40 border-b border-white/5 shrink-0">
+            {/* 36-State/UT Grid Selector (Admin/Unlocked only) */}
+            <div className="p-3 bg-black/40 border-b border-white/5 shrink-0 max-h-44 overflow-y-auto no-scrollbar">
               <div className="grid grid-cols-3 gap-1.5">
                 {ALL_EDITIONS_LIST.map((ed) => {
                   const isActive = selectedState === ed.code;

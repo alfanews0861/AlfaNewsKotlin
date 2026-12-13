@@ -104,18 +104,33 @@ val HindVadodaraBody = FontFamily(
 
 fun getHeadlineFontFamily(language: Language): FontFamily = when (language) {
     Language.TELUGU -> Ramabhadra
-    Language.HINDI -> Baloo2
+    Language.HINDI, Language.MARATHI -> Baloo2
     Language.PUNJABI -> BalooPaaji2
     Language.GUJARATI -> BalooBhai2
     Language.ENGLISH -> Baloo2
+    // APK Size Protection: use Android system Noto fonts for Tamil, Kannada, Malayalam, Bengali, Odia, Assamese, Urdu
+    Language.TAMIL,
+    Language.KANNADA,
+    Language.MALAYALAM,
+    Language.BENGALI,
+    Language.ODIA,
+    Language.ASSAMESE,
+    Language.URDU -> FontFamily.Default
 }
 
 fun getBodyFontFamily(language: Language): FontFamily = when (language) {
     Language.TELUGU -> Mallanna
-    Language.HINDI -> HindBody
+    Language.HINDI, Language.MARATHI -> HindBody
     Language.PUNJABI -> MuktaMaheeBody
     Language.GUJARATI -> HindVadodaraBody
     Language.ENGLISH -> Poppins
+    Language.TAMIL,
+    Language.KANNADA,
+    Language.MALAYALAM,
+    Language.BENGALI,
+    Language.ODIA,
+    Language.ASSAMESE,
+    Language.URDU -> FontFamily.Default
 }
 
 // Strict ZERO BOLD typography scale (FontWeight.Normal everywhere)

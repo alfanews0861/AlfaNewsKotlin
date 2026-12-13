@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
@@ -196,6 +198,7 @@ class MainActivity : ComponentActivity() {
         // pass initialPostId immediately so fast path loads the target post at index 0 without delay.
         try {
             val initialPostId = extractPostIdFromIntent(intent)
+            val initialCollection = extractCollectionFromIntent(intent)
             coldStartInitialPostId = initialPostId
             if (initialPostId != null) {
                 mainViewModel.deferRegionSetupForDeepLink()
@@ -212,7 +215,12 @@ class MainActivity : ComponentActivity() {
             if (!isUpdateMandatory) {
                 val language = mainViewModel.language.value
                 val currentUser = mainViewModel.currentUser.value
-                newsFeedViewModel.loadNews(language, currentUser, initialPostId = initialPostId)
+                newsFeedViewModel.loadNews(
+                    language,
+                    currentUser,
+                    initialPostId = initialPostId,
+                    preferredCollection = initialCollection
+                )
                 // 🛡️ PHASE 1 EGRESS REDUCTION: Do NOT auto-preload Local Feed on Home cold start.
                 // LocalNewsFeedViewModel loads on-demand when the user taps the "స్థానిక" (Local) tab.
             } else {
@@ -265,12 +273,15 @@ class MainActivity : ComponentActivity() {
             val isForceUpdateMandatory = minVersionCode > BuildConfig.VERSION_CODE
 
             val themeMode by mainViewModel.themeMode.collectAsState()
+            val activeLanguage by mainViewModel.language.collectAsState()
+            val layoutDirection = if (activeLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             val isDarkTheme = when (themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
             AlfaNewsTheme(darkTheme = isDarkTheme) {
                 if (isForceUpdateMandatory) {
                     MandatoryUpdateScreen(
@@ -376,6 +387,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -600,6 +612,15 @@ class MainActivity : ComponentActivity() {
         return parsePostIdFromUri(uri)
     }
 
+    private fun extractCollectionFromIntent(intent: Intent?): String? {
+        if (intent == null) return null
+        val extraCol = intent.getStringExtra("collectionName")?.trim()
+        if (!extraCol.isNullOrEmpty()) return extraCol
+        val fcmActionUrl = intent.getStringExtra("actionUrl") ?: intent.getStringExtra("webUrl")
+        val uri = intent.data ?: fcmActionUrl?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
+        return runCatching { uri.getQueryParameter("col")?.trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
     private fun parsePostIdFromUri(u: Uri): String? {
         return when (u.scheme) {
             "alfanews" -> {
@@ -649,6 +670,7 @@ class MainActivity : ComponentActivity() {
             val uri = intentData ?: fcmActionUrl?.let { Uri.parse(it) }
 
             val postId = extractPostIdFromIntent(intent)
+            val preferredCollection = extractCollectionFromIntent(intent)
             val reporterId = uri?.let { parseReporterIdFromUri(it) }
 
             if (postId != null) {
@@ -661,7 +683,12 @@ class MainActivity : ComponentActivity() {
                 val isAlreadyLoadingInitial = (postId == coldStartInitialPostId && newsFeedViewModel.loading.value)
                 // Only load if the post isn't already the first item in the list and not already being loaded from cold start
                 if (!alreadyLoadedFirst && !isAlreadyLoadingInitial) {
-                    newsFeedViewModel.loadNews(mainViewModel.language.value, mainViewModel.currentUser.value, initialPostId = postId)
+                    newsFeedViewModel.loadNews(
+                        mainViewModel.language.value,
+                        mainViewModel.currentUser.value,
+                        initialPostId = postId,
+                        preferredCollection = preferredCollection
+                    )
                 }
                 coldStartInitialPostId = null
             }

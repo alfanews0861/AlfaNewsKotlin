@@ -353,7 +353,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
                       return (
                         <div className="absolute top-full left-0 mt-1 w-[720px] bg-white text-gray-900 rounded-2xl shadow-2xl border border-gray-200 p-5 z-50 animate-fade-in font-mallanna">
                           {!isRegionLocked && (
-                            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-200 mb-4">
+                            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-200 mb-4 max-h-36 overflow-y-auto pr-1">
                               {ALL_EDITIONS_LIST.map((ed) => (
                                 <button
                                   key={ed.code}

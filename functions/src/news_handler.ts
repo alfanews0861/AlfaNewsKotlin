@@ -32,7 +32,7 @@ import { areMandalsMatching } from "./location_data";
 import { dispatchBreakingNotification } from "./notification_engine";
 import { dispatchSocialAutoPost } from "./social_auto_post";
 import { assignVideoToGeoPlaylists } from "./youtube_playlists";
-import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS, ALL_NEWS_COLLECTIONS, NewsCollectionName } from "./editions";
+import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS, ALL_NEWS_COLLECTIONS, COLLECTION_TO_DEFAULT_LANG, ExpansionNewsCollectionName, NewsCollectionName } from "./editions";
 import {
     buildLanguageSpeechPrompt,
     getEditorialCopy,
@@ -223,7 +223,8 @@ Output JSON only.`,
  */
 export function calculateTextSimilarity(text1: string, text2: string): number {
     if (!text1 || !text2) return 0;
-    const tokenRegex = /[^\u0C00-\u0C7F\u0900-\u097F\u0A00-\u0A7F\u0A80-\u0AFF0-9a-zA-Z]/g;
+    // Supports all 13 Pan-India scripts: Telugu, Devanagari (hi/mr), Bengali/Assamese, Gurmukhi (pa), Gujarati, Odia, Tamil, Kannada, Malayalam, Urdu/Arabic, and ASCII
+    const tokenRegex = /[^\u0600-\u06FF\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F0-9a-zA-Z]/g;
     const tokens1 = new Set(text1.toLowerCase().replace(tokenRegex, ' ').split(/\s+/).filter(w => w.length > 2));
     const tokens2 = new Set(text2.toLowerCase().replace(tokenRegex, ' ').split(/\s+/).filter(w => w.length > 2));
     if (tokens1.size === 0 || tokens2.size === 0) return 0;
@@ -1884,7 +1885,12 @@ async function runNewsPostPipeline(
 
             // Build enhanced description with hashtags and entities
             const tags: string[] = Array.isArray(data.tags) ? data.tags : [];
-            const langBaseTag = pipelineLang === 'hi' ? 'HindiNews' : pipelineLang === 'pa' ? 'PunjabiNews' : pipelineLang === 'gu' ? 'GujaratiNews' : pipelineLang === 'en' ? 'IndiaNews' : 'TeluguNews';
+            const langTagMap: Record<string, string> = {
+                te: 'TeluguNews', hi: 'HindiNews', pa: 'PunjabiNews', gu: 'GujaratiNews',
+                ta: 'TamilNews', kn: 'KannadaNews', ml: 'MalayalamNews', mr: 'MarathiNews',
+                bn: 'BengaliNews', or: 'OdiaNews', as: 'AssameseNews', ur: 'UrduNews', en: 'IndiaNews'
+            };
+            const langBaseTag = langTagMap[pipelineLang] || 'IndiaNews';
             const baseTags = ["AlfaNews", langBaseTag, "BreakingNews"];
             const allTags = Array.from(new Set([...tags, ...baseTags]));
             const hashTags = allTags.map(t => `#${t.replace(/\s+/g, '')}`).join(' ');
@@ -2876,7 +2882,23 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
         let totalReprocessed = 0;
         const items: any[] = [];
 
-        for (const colName of ALL_NEWS_COLLECTIONS) {
+        // Cost safeguard: scan only legacy 'news' + currently enabled expansion collections
+        let collectionsToScan: NewsCollectionName[] = ['news'];
+        try {
+            const msCfg = await loadMultiStateConfig(db);
+            const enabledSet = new Set<NewsCollectionName>(['news']);
+            for (const lang of (msCfg.enabledLanguages || [])) {
+                const col = lang === 'te' ? 'news' : (`news_${lang}` as NewsCollectionName);
+                if ((ALL_NEWS_COLLECTIONS as string[]).includes(col)) {
+                    enabledSet.add(col);
+                }
+            }
+            collectionsToScan = Array.from(enabledSet);
+        } catch {
+            collectionsToScan = ALL_NEWS_COLLECTIONS;
+        }
+
+        for (const colName of collectionsToScan) {
             const lookbackTs = admin.firestore.Timestamp.fromDate(lookbackTime);
             let snapshot: admin.firestore.QuerySnapshot;
             try {
@@ -3031,17 +3053,43 @@ export const scheduleReprocessFailedReporterNews = onSchedule({
     }
 });
 
+async function verifyAdminHttpAuth(req: any, res: any): Promise<boolean> {
+    const authHeader = String(req.headers?.authorization || '');
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+        res.status(401).json({ success: false, error: "Unauthorized: Admin Bearer token required." });
+        return false;
+    }
+    try {
+        const decoded = await admin.auth().verifyIdToken(match[1].trim());
+        const email = String(decoded.email || '').toLowerCase();
+        if (email === 'alfanews0861@gmail.com') return true;
+        const userSnap = await db.collection('users').doc(decoded.uid).get();
+        const role = String(userSnap.data()?.role || '').toUpperCase();
+        if (['ADMIN', 'EDITOR', 'NEWS_DESK', 'SUPER_ADMIN', '4', '4.0', '5', '5.0', '6', '6.0', '7', '7.0'].includes(role)) {
+            return true;
+        }
+        res.status(403).json({ success: false, error: "Forbidden: Admin or Editor role required." });
+        return false;
+    } catch {
+        res.status(401).json({ success: false, error: "Unauthorized: Invalid or expired token." });
+        return false;
+    }
+}
+
 /**
  * 6.3b HTTP Endpoint to immediately scan and reprocess failed/unprocessed reporter news.
- * Can be called via GET request to instantly trigger AI reprocessing for recent news.
+ * Requires Firebase Admin Bearer token.
  */
 export const reprocessUnprocessedNewsHttp = onRequest({ 
     region: REGION,
     memory: "1GiB",
     timeoutSeconds: 300 
 }, async (req, res) => {
+    if (!(await verifyAdminHttpAuth(req, res))) return;
     try {
-        const hours = parseInt(req.query.hours as string, 10) || 24;
+        const rawHours = parseInt(req.query.hours as string, 10) || 24;
+        const hours = Math.min(Math.max(rawHours, 1), 72);
         const result = await runReprocessFailedAndUnprocessedNews(hours);
         res.status(200).json({ success: true, hours, ...result });
     } catch (err: any) {
@@ -3051,13 +3099,16 @@ export const reprocessUnprocessedNewsHttp = onRequest({
 
 /**
  * 6.4 HTTP Endpoint to scan and recover any falsely rejected posts in the last 48 hours.
- * Can be called via GET request to instantly publish falsely rejected stories.
+ * Requires Firebase Admin Bearer token and bounded query (.limit(100)).
  */
 export const recoverFalselyRejectedNewsHttp = onRequest({ region: REGION }, async (req, res) => {
+    if (!(await verifyAdminHttpAuth(req, res))) return;
     try {
         const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
         const snapshot = await db.collection('news')
             .where('timestamp', '>=', admin.firestore.Timestamp.fromDate(twoDaysAgo))
+            .orderBy('timestamp', 'desc')
+            .limit(100)
             .get();
 
         const recovered: any[] = [];
@@ -3123,13 +3174,7 @@ export function evaluateEditionDraftOnCreate(
         return { shouldUpdate: false, updates: {} };
     }
 
-    const defaultLangByCol: Record<string, string> = {
-        news_hi: 'hi',
-        news_pa: 'pa',
-        news_gu: 'gu',
-        news_en: 'en'
-    };
-    const fallbackLang = defaultLangByCol[collectionName] || 'en';
+    const fallbackLang = COLLECTION_TO_DEFAULT_LANG[collectionName as NewsCollectionName] || 'en';
     const resolvedState = resolveStateCode(after.stateCode || after.state || reporterProfile?.stateCode, after.district || reporterProfile?.district);
     const resolvedLang = resolvedState
         ? validateLanguageForState(resolvedState, after.language || fallbackLang)
@@ -3268,7 +3313,7 @@ async function handleEditionApprovalTransition(
     // 3. Dispatch breaking notification & social auto-post unless runNewsPostPipeline already handled them
     if (after.pipelineHandled !== true && after.notificationHandled !== true) {
         if (after.isBreaking === true || after.tone === 'BREAKING' || after.tone === 'URGENT') {
-            await dispatchBreakingNotification(postId, after, before).catch((err: any) => {
+            await dispatchBreakingNotification(postId, { ...after, collectionName }, before).catch((err: any) => {
                 console.warn(`[EDITION_BREAKING_WARN] ${collectionName}/${postId}:`, err?.message);
             });
         }
@@ -3278,7 +3323,7 @@ async function handleEditionApprovalTransition(
     }
 }
 
-function createEditionCreatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'news_gu' | 'news_en') {
+function createEditionCreatedTrigger(collectionName: ExpansionNewsCollectionName) {
     return onDocumentCreated({
         document: `${collectionName}/{postId}`,
         region: REGION,
@@ -3286,7 +3331,7 @@ function createEditionCreatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'ne
         memory: "1GiB",
         cpu: 1,
         timeoutSeconds: 540,
-        maxInstances: 3
+        maxInstances: 2
     }, async (event) => {
         const snapshot = event.data;
         if (!snapshot || !snapshot.exists) return;
@@ -3304,14 +3349,14 @@ function createEditionCreatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'ne
     });
 }
 
-function createEditionUpdatedTrigger(collectionName: 'news_hi' | 'news_pa' | 'news_gu' | 'news_en') {
+function createEditionUpdatedTrigger(collectionName: ExpansionNewsCollectionName) {
     return onDocumentUpdated({
         document: `${collectionName}/{postId}`,
         region: REGION,
         memory: "256MiB",
         concurrency: 40,
         timeoutSeconds: 60,
-        maxInstances: 3
+        maxInstances: 2
     }, async (event) => {
         const before = event.data?.before?.data();
         const after = event.data?.after?.data();
@@ -3327,5 +3372,21 @@ export const onNewsGuPostCreated = createEditionCreatedTrigger('news_gu');
 export const onNewsGuPostUpdated = createEditionUpdatedTrigger('news_gu');
 export const onNewsEnPostCreated = createEditionCreatedTrigger('news_en');
 export const onNewsEnPostUpdated = createEditionUpdatedTrigger('news_en');
+export const onNewsTaPostCreated = createEditionCreatedTrigger('news_ta');
+export const onNewsTaPostUpdated = createEditionUpdatedTrigger('news_ta');
+export const onNewsKnPostCreated = createEditionCreatedTrigger('news_kn');
+export const onNewsKnPostUpdated = createEditionUpdatedTrigger('news_kn');
+export const onNewsMlPostCreated = createEditionCreatedTrigger('news_ml');
+export const onNewsMlPostUpdated = createEditionUpdatedTrigger('news_ml');
+export const onNewsMrPostCreated = createEditionCreatedTrigger('news_mr');
+export const onNewsMrPostUpdated = createEditionUpdatedTrigger('news_mr');
+export const onNewsBnPostCreated = createEditionCreatedTrigger('news_bn');
+export const onNewsBnPostUpdated = createEditionUpdatedTrigger('news_bn');
+export const onNewsOrPostCreated = createEditionCreatedTrigger('news_or');
+export const onNewsOrPostUpdated = createEditionUpdatedTrigger('news_or');
+export const onNewsAsPostCreated = createEditionCreatedTrigger('news_as');
+export const onNewsAsPostUpdated = createEditionUpdatedTrigger('news_as');
+export const onNewsUrPostCreated = createEditionCreatedTrigger('news_ur');
+export const onNewsUrPostUpdated = createEditionUpdatedTrigger('news_ur');
 
 

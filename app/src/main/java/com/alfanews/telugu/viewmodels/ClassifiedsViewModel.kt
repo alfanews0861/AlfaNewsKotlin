@@ -55,7 +55,7 @@ class ClassifiedsViewModel : ViewModel() {
         _selectedCategory.value = category
     }
 
-    fun loadAds(userId: String? = null) {
+    fun loadAds(userId: String? = null, activeStateCode: com.alfanews.telugu.utils.StateCode? = null) {
         viewModelScope.launch {
             _loading.value = _allAds.value.isEmpty()
             listenerRegistration?.remove()
@@ -74,6 +74,15 @@ class ClassifiedsViewModel : ViewModel() {
                     adsRef.orderBy("timestamp", Query.Direction.DESCENDING).limit(50)
                 }
 
+                fun isAllowedForState(ad: ClassifiedAd): Boolean {
+                    if (userId != null || activeStateCode == null) return true
+                    val explicit = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(ad.stateCode, ad.district.ifBlank { ad.location })
+                    if (explicit != null) return explicit == activeStateCode
+                    // Legacy untagged Telugu classifieds belong exclusively to AP/TS
+                    return activeStateCode == com.alfanews.telugu.utils.StateCode.AP ||
+                        activeStateCode == com.alfanews.telugu.utils.StateCode.TS
+                }
+
                 fun parseAds(documents: List<com.google.firebase.firestore.DocumentSnapshot>): List<ClassifiedAd> {
                     return documents.mapNotNull { doc ->
                         try {
@@ -87,6 +96,8 @@ class ClassifiedsViewModel : ViewModel() {
                                 price = (data["price"] as? Number)?.toDouble() ?: 0.0,
                                 category = data["category"] as? String ?: "",
                                 location = data["location"] as? String ?: "",
+                                stateCode = data["stateCode"] as? String ?: "",
+                                district = data["district"] as? String ?: "",
                                 imageUrl = data["imageUrl"] as? String ?: "",
                                 contactPhone = data["contactPhone"] as? String ?: "",
                                 whatsappNumber = data["whatsappNumber"] as? String,
@@ -96,7 +107,7 @@ class ClassifiedsViewModel : ViewModel() {
                         } catch (e: Exception) {
                             null
                         }
-                    }.sortedByDescending { it.timestamp }
+                    }.filter { isAllowedForState(it) }.sortedByDescending { it.timestamp }
                 }
 
                 // 1. ⚡ Instant Cache (< 15ms)

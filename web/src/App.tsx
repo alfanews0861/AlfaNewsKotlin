@@ -24,11 +24,17 @@ import { useIsMobile } from './utils/useIsMobile';
 import MobileAppView from './components/MobileAppView';
 import RegionSetupModal from './components/RegionSetupModal';
 import {
+  ensureScriptFontLoaded,
+  getBodyFontClass,
+  getHeadlineFontClass,
   getStoredMandal,
   getStoredStateCode,
   isRegionSetupDone,
+  isRtlLanguage,
+  type LanguageCode,
   type StateCode,
 } from './data/editions';
+import { POLICY_CHROME, resolvePolicyLang, type StaticPolicyKey } from './data/policyTranslations';
 import {
   listenForForegroundMessages,
   requestNotificationPermission,
@@ -45,7 +51,8 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [language, setLanguage] = useState<Language>(() => {
     const saved = localStorage.getItem('app_language');
-    return (saved as Language) || Language.TELUGU;
+    if (saved) return saved as Language;
+    return isRegionSetupDone() ? Language.TELUGU : Language.ENGLISH;
   });
 
   const [authChecked, setAuthChecked] = useState(false);
@@ -118,10 +125,15 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    localStorage.setItem('app_language', language);
+    if (isRegionSetupDone()) {
+      localStorage.setItem('app_language', language);
+    }
     if (typeof document !== 'undefined') {
-      const code = String(language || 'te').toLowerCase();
-      document.documentElement.lang = code === 'english' ? 'en' : code === 'telugu' ? 'te' : code;
+      const code = String(language || 'en').toLowerCase();
+      const normalized = code === 'english' ? 'en' : code === 'telugu' ? 'te' : code;
+      document.documentElement.lang = normalized;
+      document.documentElement.dir = isRtlLanguage(normalized) ? 'rtl' : 'ltr';
+      ensureScriptFontLoaded(normalized);
     }
   }, [language]);
 
@@ -155,104 +167,114 @@ const App: React.FC = () => {
       setAuthChecked(true);
       clearTimeout(timeout);
 
+      if (userUnsub) {
+        userUnsub();
+        userUnsub = null;
+      }
+
       if (firebaseUser) {
         const userRef = doc(db, 'users', firebaseUser.uid);
-        const userSnap = await getDoc(userRef);
+        try {
+          const userSnap = await getDoc(userRef);
 
-        if (!userSnap.exists()) {
-          let legacyData: any = null;
-          try {
-            if (firebaseUser.email) {
-              const qEmail = query(collection(db, 'users'), where('email', '==', firebaseUser.email));
-              const snap = await getDocs(qEmail);
-              if (!snap.empty) {
-                legacyData = snap.docs[0].data();
-              }
-            }
-            if (!legacyData && firebaseUser.phoneNumber) {
-              const clean10 = firebaseUser.phoneNumber.replace(/[^0-9]/g, '').slice(-10);
-              const qPhone1 = query(collection(db, 'users'), where('phone', '==', firebaseUser.phoneNumber));
-              let snapPhone = await getDocs(qPhone1);
-              if (!snapPhone.empty) {
-                legacyData = snapPhone.docs[0].data();
-              } else if (clean10) {
-                const qPhone2 = query(collection(db, 'users'), where('phone', '==', clean10));
-                snapPhone = await getDocs(qPhone2);
-                if (!snapPhone.empty) {
-                  legacyData = snapPhone.docs[0].data();
-                } else {
-                  const qPhone3 = query(collection(db, 'users'), where('phoneNumber', '==', clean10));
-                  snapPhone = await getDocs(qPhone3);
-                  if (!snapPhone.empty) {
-                    legacyData = snapPhone.docs[0].data();
-                  }
+          if (!userSnap.exists()) {
+            let legacyData: any = null;
+            try {
+              if (firebaseUser.email) {
+                const qEmail = query(collection(db, 'users'), where('email', '==', firebaseUser.email));
+                const snap = await getDocs(qEmail);
+                if (!snap.empty) {
+                  legacyData = snap.docs[0].data();
                 }
               }
-              if (!legacyData && clean10) {
-                try {
-                  const qApp = query(collection(db, 'reporter_applications'), where('phone', '==', clean10));
-                  const snapApp = await getDocs(qApp);
-                  if (!snapApp.empty) {
-                    const appData = snapApp.docs[0].data();
-                    legacyData = {
-                      name: appData.fullName || appData.name || firebaseUser.displayName || 'Reporter',
-                      role: UserRole.REPORTER,
-                      district: appData.district || '',
-                      assignedMandal: appData.assignedMandal || appData.mandal || '',
-                      mandal: appData.assignedMandal || appData.mandal || ''
-                    };
+              if (!legacyData && firebaseUser.phoneNumber) {
+                const clean10 = firebaseUser.phoneNumber.replace(/[^0-9]/g, '').slice(-10);
+                const qPhone1 = query(collection(db, 'users'), where('phone', '==', firebaseUser.phoneNumber));
+                let snapPhone = await getDocs(qPhone1);
+                if (!snapPhone.empty) {
+                  legacyData = snapPhone.docs[0].data();
+                } else if (clean10) {
+                  const qPhone2 = query(collection(db, 'users'), where('phone', '==', clean10));
+                  snapPhone = await getDocs(qPhone2);
+                  if (!snapPhone.empty) {
+                    legacyData = snapPhone.docs[0].data();
+                  } else {
+                    const qPhone3 = query(collection(db, 'users'), where('phoneNumber', '==', clean10));
+                    snapPhone = await getDocs(qPhone3);
+                    if (!snapPhone.empty) {
+                      legacyData = snapPhone.docs[0].data();
+                    }
                   }
-                } catch {}
+                }
+                if (!legacyData && clean10) {
+                  try {
+                    const qApp = query(collection(db, 'reporter_applications'), where('phone', '==', clean10));
+                    const snapApp = await getDocs(qApp);
+                    if (!snapApp.empty) {
+                      const appData = snapApp.docs[0].data();
+                      legacyData = {
+                        name: appData.fullName || appData.name || firebaseUser.displayName || 'Reporter',
+                        role: UserRole.REPORTER,
+                        district: appData.district || '',
+                        assignedMandal: appData.assignedMandal || appData.mandal || '',
+                        mandal: appData.assignedMandal || appData.mandal || ''
+                      };
+                    }
+                  } catch {}
+                }
               }
+            } catch (e) {
+              console.warn('Failed to query legacy user profile:', e);
             }
-          } catch (e) {
-            console.warn('Failed to query legacy user profile:', e);
-          }
 
-          const isAdminAuth = firebaseUser.email?.toLowerCase() === 'alfanews0861@gmail.com' ||
-            Boolean(firebaseUser.phoneNumber?.includes('9173811009')) ||
-            legacyData?.role === UserRole.ADMIN;
-          const isPermanentReporterAuth = firebaseUser.email?.toLowerCase() === 'alfanewsservice@gmail.com' ||
-            legacyData?.email?.toLowerCase() === 'alfanewsservice@gmail.com';
-          const hasReporterAttrs = Boolean(legacyData?.assignedMandal || legacyData?.previouslyDowngraded || isPermanentReporterAuth);
-          const initialRole = isAdminAuth ? UserRole.ADMIN : (isPermanentReporterAuth ? UserRole.REPORTER : (legacyData?.role || UserRole.SUBSCRIBER));
-
-          const newUser: any = {
-            id: firebaseUser.uid,
-            name: legacyData?.name || firebaseUser.displayName || (isAdminAuth ? 'శ్రీకాంత్ రెడ్డి' : (isPermanentReporterAuth ? 'Alfa News Service' : 'New User')),
-            email: firebaseUser.email || legacyData?.email || '',
-            photoUrl: firebaseUser.photoURL || legacyData?.photoUrl || '',
-            role: initialRole,
-            ...(isPermanentReporterAuth ? { assignedMandal: 'నెల్లూరు అర్బన్', mandal: 'నెల్లూరు అర్బన్', district: 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', isProtectedSenior: true } : {}),
-            ...(legacyData || {})
-          };
-          if (isAdminAuth) {
-            newUser.role = UserRole.ADMIN;
-          } else if (hasReporterAttrs || isPermanentReporterAuth) {
-            newUser.role = UserRole.REPORTER;
-            newUser.previouslyDowngraded = false;
-          }
-          await setDoc(userRef, { ...newUser, createdAt: legacyData?.createdAt || serverTimestamp(), lastLogin: serverTimestamp() }, { merge: true });
-        }
-
-        userUnsub = onSnapshot(userRef, (docSnap: any) => {
-          if (docSnap.exists()) {
-            const userData = docSnap.data();
-            const isAdmin = firebaseUser.email?.toLowerCase() === 'alfanews0861@gmail.com' ||
+            const isAdminAuth = firebaseUser.email?.toLowerCase() === 'alfanews0861@gmail.com' ||
               Boolean(firebaseUser.phoneNumber?.includes('9173811009')) ||
-              userData.role === UserRole.ADMIN;
-            const isPermanentReporter = firebaseUser.email?.toLowerCase() === 'alfanewsservice@gmail.com' ||
-              userData.email?.toLowerCase() === 'alfanewsservice@gmail.com';
-            const hasReporterAttrs = Boolean(userData.assignedMandal || (userData.previouslyDowngraded && userData.downgradedReason === 'INACTIVITY') || isPermanentReporter);
-            const effectiveRole = isAdmin ? UserRole.ADMIN : (isPermanentReporter ? UserRole.REPORTER : ((userData.role === UserRole.SUBSCRIBER && hasReporterAttrs) ? UserRole.REPORTER : userData.role));
-            const effectiveDistrict = isPermanentReporter ? 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు' : (userData.district || '');
-            const effectiveMandal = isPermanentReporter ? 'నెల్లూరు అర్బన్' : (userData.assignedMandal || userData.mandal || '');
-            setCurrentUser({ id: docSnap.id, ...userData, role: effectiveRole, district: effectiveDistrict, assignedMandal: effectiveMandal, mandal: effectiveMandal } as User);
+              legacyData?.role === UserRole.ADMIN;
+            const isPermanentReporterAuth = firebaseUser.email?.toLowerCase() === 'alfanewsservice@gmail.com' ||
+              legacyData?.email?.toLowerCase() === 'alfanewsservice@gmail.com';
+            const hasReporterAttrs = Boolean(legacyData?.assignedMandal || legacyData?.previouslyDowngraded || isPermanentReporterAuth);
+            const initialRole = isAdminAuth ? UserRole.ADMIN : (isPermanentReporterAuth ? UserRole.REPORTER : (legacyData?.role || UserRole.SUBSCRIBER));
+
+            const newUser: any = {
+              id: firebaseUser.uid,
+              name: legacyData?.name || firebaseUser.displayName || (isAdminAuth ? 'శ్రీకాంత్ రెడ్డి' : (isPermanentReporterAuth ? 'Alfa News Service' : 'New User')),
+              email: firebaseUser.email || legacyData?.email || '',
+              photoUrl: firebaseUser.photoURL || legacyData?.photoUrl || '',
+              role: initialRole,
+              ...(isPermanentReporterAuth ? { assignedMandal: 'నెల్లూరు అర్బన్', mandal: 'నెల్లూరు అర్బన్', district: 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', isProtectedSenior: true } : {}),
+              ...(legacyData || {})
+            };
+            if (isAdminAuth) {
+              newUser.role = UserRole.ADMIN;
+            } else if (hasReporterAttrs || isPermanentReporterAuth) {
+              newUser.role = UserRole.REPORTER;
+              newUser.previouslyDowngraded = false;
+            }
+            await setDoc(userRef, { ...newUser, createdAt: legacyData?.createdAt || serverTimestamp(), lastLogin: serverTimestamp() }, { merge: true });
           }
-        });
+
+          userUnsub = onSnapshot(userRef, (docSnap: any) => {
+            if (docSnap.exists()) {
+              const userData = docSnap.data();
+              const isAdmin = firebaseUser.email?.toLowerCase() === 'alfanews0861@gmail.com' ||
+                Boolean(firebaseUser.phoneNumber?.includes('9173811009')) ||
+                userData.role === UserRole.ADMIN;
+              const isPermanentReporter = firebaseUser.email?.toLowerCase() === 'alfanewsservice@gmail.com' ||
+                userData.email?.toLowerCase() === 'alfanewsservice@gmail.com';
+              const hasReporterAttrs = Boolean(userData.assignedMandal || (userData.previouslyDowngraded && userData.downgradedReason === 'INACTIVITY') || isPermanentReporter);
+              const effectiveRole = isAdmin ? UserRole.ADMIN : (isPermanentReporter ? UserRole.REPORTER : ((userData.role === UserRole.SUBSCRIBER && hasReporterAttrs) ? UserRole.REPORTER : userData.role));
+              const effectiveDistrict = isPermanentReporter ? 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు' : (userData.district || '');
+              const effectiveMandal = isPermanentReporter ? 'నెల్లూరు అర్బన్' : (userData.assignedMandal || userData.mandal || '');
+              setCurrentUser({ id: docSnap.id, ...userData, role: effectiveRole, district: effectiveDistrict, assignedMandal: effectiveMandal, mandal: effectiveMandal } as User);
+            }
+          }, (snapErr: any) => {
+            console.warn('User profile listener warning:', snapErr?.message || snapErr);
+          });
+        } catch (authSyncErr: any) {
+          console.warn('User profile sync warning:', authSyncErr?.message || authSyncErr);
+        }
         setShowLogin(false);
       } else {
-        if (userUnsub) userUnsub();
         setCurrentUser(null);
       }
       setAuthChecked(true);
@@ -281,33 +303,45 @@ const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [isBotVisitor, route.type]);
 
+  const activePolicyLang = resolvePolicyLang(language);
+  const chrome = POLICY_CHROME[activePolicyLang];
+  const activeHeadlineFont = getHeadlineFontClass(activePolicyLang);
+  const activeBodyFont = getBodyFontClass(activePolicyLang);
+  const activeIsRtl = isRtlLanguage(activePolicyLang);
+
   // Policy Pages Router
   if (route.type === 'policy') {
-    const policyPages: Record<string, { component: React.FC; title: string; teTitle: string }> = {
-      'privacy-policy': { component: PrivacyPolicyPage, title: 'Privacy Policy', teTitle: 'గోప్యతా విధానం (Privacy Policy)' },
-      terms: { component: TermsOfServicePage, title: 'Terms of Service', teTitle: 'నిబంధనలు & షరతులు (Terms)' },
-      about: { component: AboutUsPage, title: 'About Us', teTitle: 'మా గురించి (About Us)' },
-      contact: { component: ContactUsPage, title: 'Contact Us', teTitle: 'సంప్రదించండి (Contact Us)' },
-      'content-policy': { component: ContentPolicyPage, title: 'Content Policy', teTitle: 'కంటెంట్ పాలసీ (Content Policy)' },
-      disclaimer: { component: DisclaimerPage, title: 'Disclaimer', teTitle: 'డిస్క్లైమర్ (Disclaimer)' },
-      'ad-policy': { component: AdPolicyPage, title: 'Ad Policy', teTitle: 'ప్రకటనల విధానం (Ad Policy)' },
-      'data-collection': { component: DataCollectionPolicyPage, title: 'Data Collection Policy', teTitle: 'డేటా సేకరణ పాలసీ' },
+    const policyPages: Record<
+      string,
+      { component: React.FC<{ language?: Language | LanguageCode }>; key: StaticPolicyKey | 'contact' }
+    > = {
+      'privacy-policy': { component: PrivacyPolicyPage, key: 'privacy' },
+      terms: { component: TermsOfServicePage, key: 'terms' },
+      about: { component: AboutUsPage, key: 'about' },
+      contact: { component: ContactUsPage, key: 'contact' },
+      'content-policy': { component: ContentPolicyPage, key: 'content' },
+      disclaimer: { component: DisclaimerPage, key: 'disclaimer' },
+      'ad-policy': { component: AdPolicyPage, key: 'ad' },
+      'data-collection': { component: DataCollectionPolicyPage, key: 'data' },
     };
 
     const policyInfo = policyPages[route.policy];
     if (policyInfo) {
       const PolicyComponent = policyInfo.component;
-      // Update SEO
+      const localizedTitle = chrome.titles[policyInfo.key];
       updatePageSeo({
-        title: `${policyInfo.teTitle} - Alfa News Telugu`,
-        description: `ఆల్ఫా న్యూస్ తెలుగు - ${policyInfo.teTitle} వివరాలు.`,
+        title: `${localizedTitle} - Alfa News`,
+        description: `Alfa News - ${localizedTitle}`,
         url: `https://alfanews.app/${route.policy}`,
         type: 'website',
       });
 
       return (
-        <div className="min-h-screen bg-gray-50 flex flex-col animate-fade-in font-mallanna">
-          <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-gray-200 shadow-sm sticky top-0 z-30">
+        <div
+          dir={activeIsRtl ? 'rtl' : 'ltr'}
+          className={`min-h-screen bg-slate-50 flex flex-col animate-fade-in ${activeBodyFont}`}
+        >
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
             <button
               onClick={() => {
                 if (window.history.length > 1) {
@@ -316,18 +350,20 @@ const App: React.FC = () => {
                   navigateTo('/');
                 }
               }}
-              className="flex items-center gap-1.5 text-gray-700 hover:text-red-600 font-ramabhadra text-sm font-semibold transition-colors"
+              className={`flex items-center gap-1.5 min-h-[40px] text-slate-700 hover:text-red-600 ${activeHeadlineFont} text-sm transition-colors whitespace-nowrap shrink-0`}
             >
               <ArrowLeft className="w-5 h-5" />
-              <span>← ప్రధాన వార్తల పోర్టల్</span>
+              <span>{chrome.backToPortal}</span>
             </button>
-            <span className="font-ramabhadra text-lg font-bold text-gray-900 capitalize">
-              {policyInfo.teTitle}
+            <span className={`${activeHeadlineFont} text-base sm:text-lg text-slate-900 truncate px-2`}>
+              {localizedTitle}
             </span>
-            <div className="w-20"></div>
+            <div className="w-12 sm:w-20 shrink-0" />
           </div>
-          <div className="max-w-4xl mx-auto w-full p-6 text-black bg-white my-6 rounded-2xl shadow-sm border border-gray-200">
-            <PolicyComponent />
+          <div className="max-w-4xl mx-auto w-full px-3 sm:px-6 my-5 sm:my-6">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200">
+              <PolicyComponent language={language} />
+            </div>
           </div>
         </div>
       );
@@ -337,9 +373,9 @@ const App: React.FC = () => {
   // Only block with a loader if the user is explicitly navigating to the Admin Panel
   if (route.type === 'admin' && !authChecked) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white font-mallanna">
+      <div className={`min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white ${activeBodyFont}`}>
         <Loader2 className="w-10 h-10 text-red-500 animate-spin mb-4" />
-        <p className="text-xl font-ramabhadra">అడ్మిన్ ప్యానెల్ లోడ్ అవుతోంది...</p>
+        <p className={`text-xl ${activeHeadlineFont}`}>{chrome.loadingAdmin}</p>
       </div>
     );
   }
@@ -348,8 +384,11 @@ const App: React.FC = () => {
     <>
       {route.type === 'reporter' ? (
         /* 1. REPORTER PROFILE VIEW */
-        <div className="min-h-screen bg-gray-50 flex flex-col font-mallanna">
-          <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-gray-200 shadow-sm sticky top-0 z-30">
+        <div
+          dir={activeIsRtl ? 'rtl' : 'ltr'}
+          className={`min-h-screen bg-slate-50 flex flex-col ${activeBodyFont}`}
+        >
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
             <button
               onClick={() => {
                 if (window.history.length > 1) {
@@ -358,15 +397,15 @@ const App: React.FC = () => {
                   navigateTo('/');
                 }
               }}
-              className="flex items-center gap-1.5 text-gray-700 hover:text-red-600 font-ramabhadra text-sm font-semibold transition-colors"
+              className={`flex items-center gap-1.5 min-h-[40px] text-slate-700 hover:text-red-600 ${activeHeadlineFont} text-sm transition-colors whitespace-nowrap shrink-0`}
             >
               <ArrowLeft className="w-5 h-5" />
-              <span>← వెనుకకు</span>
+              <span>{chrome.back}</span>
             </button>
-            <span className="font-ramabhadra text-lg font-bold text-gray-900">
-              రిపోర్టర్ ప్రొఫైల్
+            <span className={`${activeHeadlineFont} text-base sm:text-lg text-slate-900 truncate px-2`}>
+              {chrome.reporterProfile}
             </span>
-            <div className="w-20"></div>
+            <div className="w-12 sm:w-20 shrink-0" />
           </div>
           <div className="max-w-4xl mx-auto w-full p-4 flex-1">
             <ReporterProfileView

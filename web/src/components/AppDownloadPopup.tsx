@@ -1,6 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { openNativePlayStore } from '../utils/playStoreHelper';
 import { X, Star, Bell, MapPin, Zap, Download } from 'lucide-react';
+import {
+  ensureScriptFontLoaded,
+  getBodyFontClass,
+  getHeadlineFontClass,
+  isRtlLanguage,
+} from '../data/editions';
+import { getActiveUiLanguage, getAdUiStrings } from '../data/adUiTranslations';
 
 interface AppDownloadPopupProps {
   onClose: () => void;
@@ -8,6 +15,16 @@ interface AppDownloadPopupProps {
 }
 
 const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) => {
+  const activeLang = getActiveUiLanguage();
+  const strings = getAdUiStrings(activeLang);
+  const bodyFontClass = getBodyFontClass(activeLang);
+  const headlineFontClass = getHeadlineFontClass(activeLang);
+  const rtl = isRtlLanguage(activeLang);
+
+  useEffect(() => {
+    ensureScriptFontLoaded(activeLang);
+  }, [activeLang]);
+
   const handleDownload = () => {
     openNativePlayStore(postId || null);
     onClose();
@@ -15,7 +32,9 @@ const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in font-mallanna"
+      lang={activeLang}
+      dir={rtl ? 'rtl' : 'ltr'}
+      className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in ${bodyFontClass}`}
       onClick={onClose}
     >
       <div
@@ -29,8 +48,8 @@ const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) 
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-gray-300 hover:text-white transition-all z-10"
-          aria-label="Close"
+          className={`absolute top-4 ${rtl ? 'left-4' : 'right-4'} p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-gray-300 hover:text-white transition-all z-10`}
+          aria-label={strings.closeLabel}
         >
           <X className="w-4 h-4" />
         </button>
@@ -41,54 +60,54 @@ const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) 
         </div>
 
         {/* Headline */}
-        <h3 className="font-ramabhadra text-xl text-white leading-tight mb-2">
-          ఆల్ఫా న్యూస్ యాప్
+        <h3 className={`${headlineFontClass} text-xl text-white leading-tight mb-2`}>
+          {strings.appTitle}
         </h3>
-        <p className="font-mallanna text-base text-gray-300 leading-snug mb-5">
-          మరిన్ని తాజా వార్తల కోసం మన అల్ఫాన్యూస్ యాప్ డౌన్‌లోడ్ చేసుకోండి!
+        <p className={`${bodyFontClass} text-base text-gray-300 leading-snug mb-5`}>
+          {strings.appTagline}
         </p>
 
         {/* Features list */}
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 mb-5 text-left space-y-2.5">
+        <div className={`bg-white/5 border border-white/10 rounded-2xl p-3.5 mb-5 ${rtl ? 'text-right' : 'text-left'} space-y-2.5`}>
           <div className="flex items-center gap-2.5 text-xs text-gray-200">
             <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>క్షణాల్లో వేగవంతమైన బ్రేకింగ్ న్యూస్</span>
+            <span>{strings.featBreaking}</span>
           </div>
           <div className="flex items-center gap-2.5 text-xs text-gray-200">
             <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>మీ స్వంత మండలం & జిల్లా తాజా వార్తలు</span>
+            <span>{strings.featLocal}</span>
           </div>
           <div className="flex items-center gap-2.5 text-xs text-gray-200">
             <Bell className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>ముఖ్యమైన వార్తలకు లైవ్ నోటిఫికేషన్లు</span>
+            <span>{strings.featAlerts}</span>
           </div>
         </div>
 
         {/* Rating Badge */}
         <div className="flex items-center justify-center gap-1.5 mb-5 text-xs text-amber-400 font-bold">
-          <div className="flex text-amber-400">
+          <div className="flex text-amber-400" dir="ltr">
             {[...Array(5)].map((_, i) => (
               <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
             ))}
           </div>
-          <span className="text-gray-300 ml-1">4.8 Rating • 100% ఉచితం</span>
+          <span className="text-gray-300 ml-1">{strings.ratingFree}</span>
         </div>
 
         {/* CTA Download Button */}
         <button
           onClick={handleDownload}
-          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 active:scale-98 text-white font-bold text-base font-ramabhadra flex items-center justify-center gap-2 shadow-lg shadow-red-600/30 transition-all cursor-pointer mb-3"
+          className={`w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 active:scale-98 text-white font-bold text-base ${headlineFontClass} flex items-center justify-center gap-2 shadow-lg shadow-red-600/30 transition-all cursor-pointer mb-3`}
         >
           <Download className="w-5 h-5" />
-          <span>డౌన్‌లోడ్ చేసుకోండి (Google Play)</span>
+          <span>{strings.downloadPlayCta}</span>
         </button>
 
         {/* Dismiss Button */}
         <button
           onClick={onClose}
-          className="text-gray-400 hover:text-white text-xs underline font-mallanna py-1 transition-colors cursor-pointer"
+          className={`text-gray-400 hover:text-white text-xs underline ${bodyFontClass} py-1 transition-colors cursor-pointer`}
         >
-          తర్వాత చూద్దాం (వార్తలు చదవండి)
+          {strings.laterBtn}
         </button>
       </div>
     </div>

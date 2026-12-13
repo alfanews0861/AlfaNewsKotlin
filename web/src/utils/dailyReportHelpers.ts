@@ -579,10 +579,18 @@ export function resolvePostEditionBucket(post: any): string {
     return `${EDITIONS[code].nativeName} (${code})`;
   }
   const col = String(post.collectionName || '').trim();
-  if (col === 'news_hi') return 'హిందీ ఎడిషన్ (UP/UK/HP)';
-  if (col === 'news_pa') return 'పంజాబ్ (PB)';
-  if (col === 'news_gu') return 'గుజరాత్ (GJ)';
-  if (col === 'news_en') return 'ఇంగ్లీష్ ఎడిషన్ (GA/MN)';
+  if (col === 'news_hi') return 'హిందీ ఎడిషన్ (HI)';
+  if (col === 'news_pa') return 'పంజాబీ ఎడిషన్ (PA)';
+  if (col === 'news_gu') return 'గుజరాతీ ఎడిషన్ (GU)';
+  if (col === 'news_en') return 'ఇంగ్లీష్ ఎడిషన్ (EN)';
+  if (col === 'news_ta') return 'తమిళ ఎడిషన్ (TA)';
+  if (col === 'news_kn') return 'కన్నడ ఎడిషన్ (KN)';
+  if (col === 'news_ml') return 'మలయాళ ఎడిషన్ (ML)';
+  if (col === 'news_mr') return 'మరాఠీ ఎడిషన్ (MR)';
+  if (col === 'news_bn') return 'బెంగాలీ ఎడిషన్ (BN)';
+  if (col === 'news_or') return 'ఒడియా ఎడిషన్ (OR)';
+  if (col === 'news_as') return 'అస్సామీ ఎడిషన్ (AS)';
+  if (col === 'news_ur') return 'ఉర్దూ ఎడిషన్ (UR)';
   return 'జాతీయం / జనరల్';
 }
 

@@ -1072,13 +1072,21 @@ export function getReporterApplicationLocale(
     const getSubDistrictUnit = (): string => {
         if (language === 'te') return 'మండలం';
         if (language === 'hi') {
-            if (stateCode === 'GA') return 'तालुका';
-            if (stateCode === 'MN') return 'उप-मंडल';
+            if (stateCode === 'GA' || stateCode === 'GJ' || stateCode === 'MH' || stateCode === 'DN') return 'तालुका';
+            if (stateCode === 'BR' || stateCode === 'JH' || stateCode === 'WB' || stateCode === 'OD') return 'प्रखंड';
+            if (stateCode === 'MN' || stateCode === 'TR' || stateCode === 'AS' || stateCode === 'AR' || stateCode === 'ML' || stateCode === 'MZ' || stateCode === 'NL' || stateCode === 'SK') return 'उप-मंडल';
             return 'तहसील';
         }
         if (language === 'pa') return 'ਤਹਿਸੀਲ';
         if (language === 'gu') return 'તાલુકા';
-        // English
+        if (language === 'ta') return 'வட்டம்';
+        if (language === 'kn') return 'ತಾಲೂಕು';
+        if (language === 'ml') return 'താലൂക്ക്';
+        if (language === 'mr') return 'तालुका';
+        if (language === 'bn') return 'মহকুমা';
+        if (language === 'or') return 'ତହସିଲ';
+        if (language === 'as') return 'মহকুমা';
+        if (language === 'ur') return 'تحصیل';
         return edition.subDistrictLabel || 'Tehsil';
     };
 

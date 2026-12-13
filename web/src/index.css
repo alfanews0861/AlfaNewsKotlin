@@ -100,6 +100,102 @@ body {
   font-weight: 400 !important;
 }
 
+.font-headline-ta {
+  font-family: 'Baloo Thambi 2', 'Noto Sans Tamil', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-ta {
+  font-family: 'Hind Madurai', 'Noto Sans Tamil', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-kn {
+  font-family: 'Baloo Tamma 2', 'Noto Sans Kannada', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-kn {
+  font-family: 'Noto Sans Kannada', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-ml {
+  font-family: 'Baloo Chettan 2', 'Noto Sans Malayalam', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-ml {
+  font-family: 'Noto Sans Malayalam', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-mr {
+  font-family: 'Baloo 2', 'Noto Sans Devanagari', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-mr {
+  font-family: 'Hind', 'Noto Sans Devanagari', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-bn {
+  font-family: 'Baloo Da 2', 'Noto Sans Bengali', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-bn {
+  font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-or {
+  font-family: 'Baloo Bhaina 2', 'Noto Sans Oriya', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-or {
+  font-family: 'Noto Sans Oriya', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-as {
+  font-family: 'Baloo Da 2', 'Noto Sans Bengali', sans-serif;
+  font-weight: 400 !important;
+  letter-spacing: normal;
+}
+
+.font-body-as {
+  font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
+  font-weight: 400 !important;
+}
+
+.font-headline-ur {
+  font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif;
+  font-weight: 400 !important;
+  line-height: 2 !important;
+  letter-spacing: normal;
+}
+
+.font-body-ur {
+  font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif;
+  font-weight: 400 !important;
+  line-height: 2.1 !important;
+}
+
+.rtl-script {
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: plaintext;
+}
+
 h1, h2, h3, h4, h5, h6,
 b, strong, th, button, input, optgroup, select, textarea {
   font-weight: 400 !important;

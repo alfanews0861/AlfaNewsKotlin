@@ -34,12 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import com.alfanews.telugu.R
 import com.alfanews.telugu.models.User
 import com.alfanews.telugu.services.FirebaseFunctionsService
 import com.alfanews.telugu.services.FirebaseService
@@ -78,7 +80,7 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
         StateCode.fromCode(selectedState) ?: prefs.getEffectiveStateCode()
     }
     val activeEdition = EditionRegistry.EDITIONS[activeStateCode] ?: EditionRegistry.EDITIONS[StateCode.TS]!!
-    val isStateLocked = prefs.isRegionSetupDone &&
+    val isStateLocked =
         user.role != com.alfanews.telugu.models.UserRole.ADMIN &&
         user.role != com.alfanews.telugu.models.UserRole.EDITOR &&
         user.role != com.alfanews.telugu.models.UserRole.NEWS_DESK
@@ -238,34 +240,60 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                     }
                 }
 
-                statusMessage = "వార్త సిద్ధం చేయబడుతోంది..."
-                val finalCategories = listOf("జనరల్", selectedDistrict).filter { it.isNotBlank() }
+                statusMessage = context.getString(R.string.sending_news_to_server)
+                val resolvedLang = EditionRegistry.validateLanguageForState(activeStateCode, prefs.language)
+                val defaultCategory = if (resolvedLang == com.alfanews.telugu.models.Language.TELUGU) "జనరల్" else "General"
+                val finalCategories = listOf(defaultCategory, selectedDistrict).filter { it.isNotBlank() }
+                val shortHeadline = if (content.length > 50) content.take(50) + "..." else content
+
+                val headlinePayload = hashMapOf<String, String>("local" to shortHeadline).apply {
+                    when (resolvedLang) {
+                        com.alfanews.telugu.models.Language.TELUGU -> put("telugu", shortHeadline)
+                        com.alfanews.telugu.models.Language.ENGLISH -> put("english", shortHeadline)
+                        else -> put(resolvedLang.code, shortHeadline)
+                    }
+                }
+                val contentPayload = hashMapOf<String, String>("local" to content).apply {
+                    when (resolvedLang) {
+                        com.alfanews.telugu.models.Language.TELUGU -> put("telugu", content)
+                        com.alfanews.telugu.models.Language.ENGLISH -> put("english", content)
+                        else -> put(resolvedLang.code, content)
+                    }
+                }
+                val reporterDisplayName = if (isAnonymous) {
+                    if (resolvedLang == com.alfanews.telugu.models.Language.TELUGU) "అజ్ఞాత పౌరుడు" else "Citizen Reporter"
+                } else {
+                    user.name.ifBlank { if (resolvedLang == com.alfanews.telugu.models.Language.TELUGU) "సిటిజెన్ పోస్ట్" else "Citizen Reporter" }
+                }
 
                 val newsData = hashMapOf(
-                    "headline" to mapOf("telugu" to (if (content.length > 50) content.take(50) + "..." else content), "english" to ""),
-                    "content" to mapOf("telugu" to content, "english" to ""),
+                    "headline" to headlinePayload,
+                    "content" to contentPayload,
                     "mediaUrl" to mediaUrl,
                     "mediaUrls" to listOf(mediaUrl).filter { it.isNotBlank() },
                     "mediaType" to if (mediaUrl.contains(".mp4") || mediaUrl.contains("video")) "VIDEO" else "IMAGE",
                     "mediaTypes" to listOf(if (mediaUrl.contains(".mp4") || mediaUrl.contains("video")) "VIDEO" else "IMAGE"),
-                    "location" to selectedMandal,
+                    "location" to selectedMandal.ifBlank { selectedDistrict },
+                    "mandal" to selectedMandal,
                     "categories" to finalCategories,
-                    "reporter" to mapOf("id" to user.id, "name" to "సిటిజెన్ పోస్ట్"),
-                    "category" to "జనరల్",
+                    "reporter" to mapOf("id" to user.id, "name" to reporterDisplayName),
+                    "category" to defaultCategory,
                     "district" to selectedDistrict,
-                    "state" to selectedState,
+                    "state" to activeEdition.nameEn,
+                    "stateCode" to activeStateCode.code,
+                    "language" to resolvedLang.code,
                     "likes" to 0,
                     "comments" to 0,
                     "shares" to 0,
                     "verificationStatus" to "VERIFIED",
-                    "verificationReason" to "పౌరుడి ద్వారా ధృవీకరించబడింది",
+                    "verificationReason" to "VERIFIED BY CITIZEN",
                     "isCitizen" to true,
                     "isReporter" to false,
                     "userConfirmed" to true
                 )
 
                 // Background Processing & Submission
-                statusMessage = "వార్తను పంపిస్తున్నాము..."
+                statusMessage = context.getString(R.string.sending_news_to_server)
                 try {
                     // Send to Cloud Function for unified processing
                     val result = FirebaseFunctionsService.processNewsPost(postData = newsData).getOrThrow()
@@ -362,6 +390,8 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                                     Text("Get Location")
                                 }
                             }
+                            val stateFieldLabel = stringResource(R.string.state)
+                            val districtFieldLabel = stringResource(R.string.district)
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (isStateLocked) {
                                     OutlinedTextField(
@@ -369,13 +399,13 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                                         onValueChange = {},
                                         readOnly = true,
                                         enabled = false,
-                                        label = { Text("రాష్ట్రం") },
+                                        label = { Text(stateFieldLabel) },
                                         modifier = Modifier.weight(1f)
                                     )
                                 } else {
                                     val stateCodes = EditionRegistry.ALL_EDITIONS_LIST.map { it.stateCode.code }
                                     Dropdown(
-                                        label = "రాష్ట్రం",
+                                        label = stateFieldLabel,
                                         options = stateCodes,
                                         selected = selectedState,
                                         onSelected = { s -> selectedState = s; selectedDistrict = ""; selectedMandal = "" },
@@ -385,7 +415,7 @@ fun CitizenPostPageView(user: User, onClose: () -> Unit) {
                                         ed?.nameNative ?: code
                                     }
                                 }
-                                Dropdown(label = "జిల్లా", options = districts, selected = selectedDistrict, onSelected = { d -> selectedDistrict = d; selectedMandal = "" }, modifier = Modifier.weight(1f))
+                                Dropdown(label = districtFieldLabel, options = districts, selected = selectedDistrict, onSelected = { d -> selectedDistrict = d; selectedMandal = "" }, modifier = Modifier.weight(1f))
                             }
                             Dropdown(
                                 label = EditionRegistry.getLocalizedSubDistrictLabel(activeStateCode, prefs.language),

@@ -72,6 +72,7 @@ class PreferenceManager(context: Context) {
         private const val KEY_SUBSCRIBED_CATEGORIES = "key_subscribed_cat_topics" // Set of subscribed category topics
         private const val KEY_SUBSCRIBED_DISTRICT_TOPIC = "key_subscribed_district_topic" // User's single subscribed district topic
         private const val KEY_SUBSCRIBED_EDITION_TOPIC = "key_subscribed_edition_topic" // User's active state/language edition FCM topic
+        private const val KEY_SUBSCRIBED_LANGUAGE_TOPIC = "key_subscribed_language_topic" // User's Pan-India national language breaking FCM topic (news_lang_<lang>)
         private const val KEY_HAS_CLEANED_STALE_DISTRICTS = "key_has_cleaned_stale_districts_v1" // One-time purge flag
         private const val KEY_WEATHER_GRID_TOPIC = "key_weather_grid_topic"        // Current weather grid FCM topic
         private const val KEY_STREAK_LAST_READ_DATE = "key_streak_last_read_date"
@@ -100,11 +101,16 @@ class PreferenceManager(context: Context) {
 
     var language: Language
         get() = try {
-            val langName = prefs.getString(KEY_LANGUAGE, Language.TELUGU.name)
-            val parsed = if (langName != null) Language.fromCode(langName) else Language.TELUGU
-            EditionRegistry.validateLanguageForState(getEffectiveStateCode(), parsed)
+            val langName = prefs.getString(KEY_LANGUAGE, null)
+            if (langName == null && !isRegionSetupDone) {
+                Language.ENGLISH
+            } else {
+                val parsed = if (langName != null) Language.fromCode(langName) else Language.TELUGU
+                EditionRegistry.validateLanguageForState(getEffectiveStateCode(), parsed)
+            }
         } catch (e: Exception) {
-            EditionRegistry.validateLanguageForState(getEffectiveStateCode(), Language.TELUGU)
+            if (!isRegionSetupDone) Language.ENGLISH
+            else EditionRegistry.validateLanguageForState(getEffectiveStateCode(), Language.TELUGU)
         }
         set(value) {
             val validated = EditionRegistry.validateLanguageForState(getEffectiveStateCode(), value)
@@ -787,6 +793,10 @@ class PreferenceManager(context: Context) {
     var subscribedEditionTopic: String?
         get() = prefs.getString(KEY_SUBSCRIBED_EDITION_TOPIC, null)
         set(value) = prefs.edit().putString(KEY_SUBSCRIBED_EDITION_TOPIC, value).apply()
+
+    var subscribedLanguageTopic: String?
+        get() = prefs.getString(KEY_SUBSCRIBED_LANGUAGE_TOPIC, null)
+        set(value) = prefs.edit().putString(KEY_SUBSCRIBED_LANGUAGE_TOPIC, value).apply()
 
     /** పాత వెర్షన్ల నుండి పేరుకుపోయిన జోంబీ జిల్లా టాపిక్స్ క్లీనప్ జరిగిందో లేదో ట్రాక్ చేస్తుంది. */
     var hasCleanedStaleDistricts: Boolean

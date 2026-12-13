@@ -15,11 +15,13 @@ const {
     sanitizeGenericText,
     resolveScraperTarget,
     parseScraperStatesFilter,
+    isCollectionActiveForStates,
     doesSourceMatchStateFilter,
     buildLocalizedTextMap,
     getReporterForLanguage,
     detectExpansionDistrict
 } = require('./editionsConfig');
+const { broadcastNationalArticleIfEligible } = require('./nationalBroadcaster');
 let HttpsProxyAgent = null;
 try {
     HttpsProxyAgent = require('https-proxy-agent').HttpsProxyAgent;
@@ -1722,15 +1724,9 @@ async function prewarmScraperCache() {
         // 2. Load recent published news across active collections (bounded .limit() + minimal .select() fields)
         // Skipping fullStory/content/mediaUrls cuts startup Firestore Internet Data Transfer Out by ~90%!
         const activeStateFilter = parseScraperStatesFilter();
-        const collectionsToPrewarm = ALL_NEWS_COLLECTIONS.filter(col => {
-            if (!activeStateFilter) return true;
-            if (col === 'news') return activeStateFilter.has('AP') || activeStateFilter.has('TS') || activeStateFilter.has('NATIONAL');
-            if (col === 'news_hi') return activeStateFilter.has('UP') || activeStateFilter.has('UK') || activeStateFilter.has('HP') || activeStateFilter.has('PB') || activeStateFilter.has('GA') || activeStateFilter.has('MN') || activeStateFilter.has('NATIONAL');
-            if (col === 'news_pa') return activeStateFilter.has('PB') || activeStateFilter.has('NATIONAL');
-            if (col === 'news_gu') return activeStateFilter.has('GJ') || activeStateFilter.has('NATIONAL');
-            if (col === 'news_en') return true;
-            return true;
-        });
+        const collectionsToPrewarm = ALL_NEWS_COLLECTIONS.filter(col =>
+            isCollectionActiveForStates(col, activeStateFilter)
+        );
 
         for (const colName of collectionsToPrewarm) {
             try {
@@ -1745,7 +1741,7 @@ async function prewarmScraperCache() {
                     if (data.sourceUrl) scannedUrlMemoryCache.add(normalizeUrl(data.sourceUrl));
                     if (data.originalUrl) scannedUrlMemoryCache.add(normalizeUrl(data.originalUrl));
                     if (data.storyFingerprint) storyFingerprintMemoryCache.add(data.storyFingerprint);
-                    const rawTitle = data.headline?.local || data.headline?.telugu || data.headline?.hi || data.headline?.pa || data.headline?.gu || data.headline?.english || (typeof data.headline === 'string' ? data.headline : '');
+                    const rawTitle = data.headline?.local || data.headline?.telugu || data.headline?.hi || data.headline?.pa || data.headline?.gu || data.headline?.ta || data.headline?.kn || data.headline?.ml || data.headline?.mr || data.headline?.bn || data.headline?.or || data.headline?.as || data.headline?.ur || data.headline?.english || (typeof data.headline === 'string' ? data.headline : '');
                     if (rawTitle && rawTitle.length > 5) {
                         const cleaned = colName === 'news' ? cleanTeluguHeadline(rawTitle) : cleanGenericHeadline(rawTitle);
                         if (cleaned) recentHeadlinesMemoryCache.push(cleaned);
@@ -2858,6 +2854,7 @@ async function processSingleWebSource(doc, signal = null) {
         const linksToProcess = newLinks.slice(0, 12);
         const batch = db.batch();
         let batchCount = 0;
+        const broadcastQueue = [];
         const staleThreshold = Date.now() - (24 * 60 * 60 * 1000); // 24 hours
 
         for (const link of linksToProcess) {
@@ -3233,6 +3230,24 @@ async function processSingleWebSource(doc, signal = null) {
                     });
 
                     batch.set(docRef, newsPayload);
+                    broadcastQueue.push({
+                        article: {
+                            headlineEn: parsed.headlineEn || '',
+                            contentEn: rawContentEn || parsed.contentEn || '',
+                            headlineLocal: cleanedHeadline,
+                            contentLocal: cleanedContent,
+                            category,
+                            categories: [...new Set([...categoriesList, category])].filter(Boolean),
+                            district: finalDistrict,
+                            location: parsed.location || finalDistrict || 'General',
+                            storyFingerprint: parsed.storyFingerprint || '',
+                            sourceUrl: link,
+                            qualityScore: notifMeta.qualityScore,
+                        },
+                        sourceLanguage: scraperTarget.language,
+                        sourceCollection: scraperTarget.collectionName,
+                        basePayload: newsPayload,
+                    });
                     await markUrlAsProcessed(link);
                     if (parsed.headline) {
                         recentHeadlinesMemoryCache.push(parsed.headline);
@@ -3277,6 +3292,35 @@ async function processSingleWebSource(doc, signal = null) {
                 new Promise((_, reject) => setTimeout(() => reject(new Error('Batch commit timeout (15s)')), 15000))
             ]);
             console.log(`[WEB] Committed ${batchCount} articles successfully for ${source.siteName}${signal?.aborted ? ' (before source timeout)' : ''}`);
+
+            // Pan-India Senior-Editor Batch Broadcast for truly National/General stories (non-blocking & Free-Tier paced)
+            if (!signal?.aborted && broadcastQueue.length > 0) {
+                for (const item of broadcastQueue) {
+                    if (signal?.aborted) break;
+                    try {
+                        await broadcastNationalArticleIfEligible({
+                            db,
+                            admin,
+                            callGeminiAPI: (promptText, _unused, sig) =>
+                                processWithGemini(
+                                    item.article.headlineEn || item.article.headlineLocal || 'National News',
+                                    promptText,
+                                    null,
+                                    2,
+                                    null,
+                                    { signal: sig, temperature: 0.3 }
+                                ),
+                            article: item.article,
+                            sourceLanguage: item.sourceLanguage,
+                            sourceCollection: item.sourceCollection,
+                            basePayload: item.basePayload,
+                            signal,
+                        });
+                    } catch (broadcastErr) {
+                        console.warn('[NAT_BROADCAST] Non-fatal broadcast error:', broadcastErr?.message || broadcastErr);
+                    }
+                }
+            }
         }
         if (signal?.aborted) return;
 

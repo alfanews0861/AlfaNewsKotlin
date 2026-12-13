@@ -8,6 +8,7 @@ import { openNativePlayStore } from '../utils/playStoreHelper';
 import {
     ALL_EDITIONS_LIST,
     EDITIONS,
+    ensureScriptFontLoaded,
     getBodyFontClass,
     getDistrictDisplayName,
     getHeadlineFontClass,
@@ -15,11 +16,13 @@ import {
     getStoredMandal,
     getStoredStateCode,
     isRegionSetupDone,
+    isRtlLanguage,
     resolveStateCode,
     validateLanguageForState,
     type LanguageCode,
     type StateCode,
 } from '../data/editions';
+import { getExtraJoinReporterStrings } from '../data/joinReporterExtraTranslations';
 
 const WHATSAPP_REPORTERS_GROUP_URL = 'https://chat.whatsapp.com/JWPOrEcqM5LEIvQ0k322Hi';
 const SUPPORT_WHATSAPP_NUMBER = '9173811009';
@@ -124,26 +127,33 @@ function getSubDistrictFormLabel(stateCode: StateCode, lang: LanguageCode): { lo
     if (lang === 'en') {
         return { local: ed.subDistrictLabel, en: ed.subDistrictLabel };
     }
-    if (lang === 'te') {
-        return { local: 'మండలం', en: ed.subDistrictLabel };
+    if (lang === ed.primaryLanguage && ed.subDistrictNativeLabel) {
+        return { local: ed.subDistrictNativeLabel, en: ed.subDistrictLabel };
     }
-    if (lang === 'pa') {
-        return { local: 'ਤਹਿਸੀਲ', en: ed.subDistrictLabel };
+    switch (lang) {
+        case 'te': return { local: 'మండలం', en: ed.subDistrictLabel };
+        case 'pa': return { local: 'ਤਹਿਸੀਲ', en: ed.subDistrictLabel };
+        case 'gu': return { local: 'તાલુકા', en: ed.subDistrictLabel };
+        case 'ta': return { local: 'வட்டம்', en: ed.subDistrictLabel };
+        case 'kn': return { local: 'ತಾಲೂಕು', en: ed.subDistrictLabel };
+        case 'ml': return { local: 'താലൂക്ക്', en: ed.subDistrictLabel };
+        case 'mr': return { local: 'तालुका', en: ed.subDistrictLabel };
+        case 'bn': return { local: 'ব্লক', en: ed.subDistrictLabel };
+        case 'or': return { local: 'ତହସିଲ', en: ed.subDistrictLabel };
+        case 'as': return { local: 'চক্ৰ', en: ed.subDistrictLabel };
+        case 'ur': return { local: 'تحصیل', en: ed.subDistrictLabel };
+        case 'hi':
+        default:
+            if (ed.subDistrictLabel === 'Taluka') return { local: 'तालुका', en: ed.subDistrictLabel };
+            if (ed.subDistrictLabel === 'Block') return { local: 'प्रखंड', en: ed.subDistrictLabel };
+            if (ed.subDistrictLabel === 'Sub-Division') return { local: 'उप-मंडल', en: ed.subDistrictLabel };
+            return { local: 'तहसील', en: ed.subDistrictLabel };
     }
-    if (lang === 'gu') {
-        return { local: 'તાલુકા', en: ed.subDistrictLabel };
-    }
-    // Hindi
-    if (stateCode === 'GA' || stateCode === 'GJ') {
-        return { local: 'तालुका', en: ed.subDistrictLabel };
-    }
-    if (stateCode === 'MN') {
-        return { local: 'उप-मंडल', en: ed.subDistrictLabel };
-    }
-    return { local: 'तहसील', en: ed.subDistrictLabel };
 }
 
 function getFormStrings(lang: LanguageCode): FormStrings {
+    const extra = getExtraJoinReporterStrings(lang, SUPPORT_WHATSAPP_NUMBER);
+    if (extra) return extra;
     switch (lang) {
         case 'hi':
             return {
@@ -629,6 +639,11 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
     );
     const headlineFont = getHeadlineFontClass(effectiveLang);
     const bodyFont = getBodyFontClass(effectiveLang);
+    const isRtl = isRtlLanguage(effectiveLang);
+
+    useEffect(() => {
+        ensureScriptFontLoaded(effectiveLang);
+    }, [effectiveLang]);
 
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const isPhoneValid = cleanPhone.length === 10 && /^[6-9]\d{9}$/.test(cleanPhone);
@@ -872,7 +887,11 @@ const JoinReporterPage: React.FC<JoinReporterPageProps> = ({
     };
 
     return (
-        <div className={`flex-1 bg-gray-50 flex flex-col h-full overflow-hidden text-black ${bodyFont} animate-fade-in relative z-50`}>
+        <div
+            lang={effectiveLang}
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className={`flex-1 bg-gray-50 flex flex-col h-full overflow-hidden text-black ${bodyFont} animate-fade-in relative z-50`}
+        >
             {/* Top Navigation Bar */}
             <div className="bg-white shadow-sm flex items-center px-4 py-3 shrink-0 border-b border-gray-100">
                 <button

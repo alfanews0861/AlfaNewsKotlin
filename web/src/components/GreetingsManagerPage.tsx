@@ -12,7 +12,7 @@ const GreetingsManagerPage: React.FC = () => {
     const handleTrigger = async () => {
         if (!window.confirm("నేటి పండుగలు మరియు చారిత్రక విశేషాల కోసం కార్డులను తయారు చేయాలా?")) return;
         setIsProcessing(true);
-        setStatus("AI కార్డులు తయారవుతున్నాయి... దయచేసి వేచి ఉండండి.");
+        setStatus("ప్రత్యేక కార్డులు తయారవుతున్నాయి... దయచేసి వేచి ఉండండి.");
         try {
             const processFn = httpsCallable(getFunctions(app, 'asia-south1'), 'processGreetings');
             const result: any = await processFn();
@@ -45,12 +45,12 @@ const GreetingsManagerPage: React.FC = () => {
                         📜
                     </div>
                     <div>
-                        <h2 className="text-3xl font-ramabhadra leading-tight">AI Special Cards</h2>
+                        <h2 className="text-3xl font-ramabhadra leading-tight">Editorial Special Cards</h2>
                         <p className="text-orange-100 text-sm font-bold uppercase tracking-widest opacity-80">గ్రీటింగ్స్ & చరిత్రలో ఈ రోజు</p>
                     </div>
                 </div>
                 <p className="text-orange-50 mb-6 opacity-90">
-                    ఈ టూల్ ద్వారా మీరు ఒకే క్లిక్‌తో నేటి పండుగ శుభాకాంక్షలు (9:16) మరియు చరిత్రలో ఈ రోజు (16:9) కార్డులను ఆటోమేటిక్‌గా తయారు చేయవచ్చు.
+                    ఈ టూల్ ద్వారా మీరు ఒకే క్లిక్‌తో నేటి పండుగ శుభాకాంక్షలు (9:16) మరియు చరిత్రలో ఈ రోజు (16:9) ప్రత్యేక కార్డులను న్యూస్ డెస్క్ ద్వారా సిద్ధం చేయవచ్చు.
                 </p>
                 <button 
                     onClick={handleTrigger} 
@@ -76,11 +76,11 @@ const GreetingsManagerPage: React.FC = () => {
                 <ul className="space-y-4 text-gray-600 text-lg">
                     <li className="flex gap-3">
                         <span className="text-purple-600 font-bold">1.</span>
-                        <span>ప్రతిరోజూ ఉదయం 6 గంటలకు AI ఆటోమేటిక్‌గా నేటి పండుగను చెక్ చేస్తుంది.</span>
+                        <span>ప్రతిరోజూ ఉదయం 6 గంటలకు ఎడిటోరియల్ డెస్క్ నేటి పండుగ మరియు విశేషాలను పరిశీలిస్తుంది.</span>
                     </li>
                     <li className="flex gap-3">
                         <span className="text-purple-600 font-bold">2.</span>
-                        <span>ఒకవేళ ఏదైనా పండుగ ఉంటే, దానికి తగినట్లుగా తెలుగులో శుభాకాంక్షలు మరియు ఒక అందమైన ఇమేజ్‌ను Nano Banana (Gemini AI) సహాయంతో తయారు చేస్తుంది.</span>
+                        <span>ఒకవేళ ఏదైనా పండుగ ఉంటే, దానికి తగినట్లుగా తెలుగులో శుభాకాంక్షలు మరియు ఒక అందమైన ప్రత్యేక పోస్టర్‌ను డిజైన్ డెస్క్ సిద్ధం చేస్తుంది.</span>
                     </li>
                     <li className="flex gap-3">
                         <span className="text-purple-600 font-bold">3.</span>

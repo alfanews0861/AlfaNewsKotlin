@@ -11,13 +11,21 @@ import {
 import {
   ALL_EDITIONS_LIST,
   EDITIONS,
+  ensureScriptFontLoaded,
+  getBodyFontClass,
   getConstituencyForSubDistrict,
   getDistrictDisplayName,
+  getHeadlineFontClass,
   getMandalsForDistrict,
   getStoredStateCode,
+  getSubDistrictLabelForLang,
+  isRtlLanguage,
   resolveStateCode,
+  type LanguageCode,
   type StateCode,
 } from '../data/editions';
+import { getFormUi } from '../data/uiFormTranslations';
+import { t } from '../utils/translations';
 import { extractYoutubeVideoId } from './NewsCard';
 import { Upload, Video as VideoIcon, X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
@@ -103,11 +111,24 @@ function checkVideoDuration(file: File): Promise<number> {
 const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionComplete }) => {
   const isEditMode = !!postToEdit;
 
-  const [headline, setHeadline] = useState(postToEdit?.headline?.telugu || '');
-  const [content, setContent] = useState(postToEdit?.content?.telugu || '');
+  const [headline, setHeadline] = useState(
+    postToEdit?.headline?.local ||
+      (postToEdit?.language ? (postToEdit?.headline as any)?.[postToEdit.language] : '') ||
+      postToEdit?.headline?.telugu ||
+      postToEdit?.headline?.english ||
+      ''
+  );
+  const [content, setContent] = useState(
+    postToEdit?.content?.local ||
+      (postToEdit?.language ? (postToEdit?.content as any)?.[postToEdit.language] : '') ||
+      postToEdit?.content?.telugu ||
+      postToEdit?.content?.english ||
+      ''
+  );
   const [youtubeUrl, setYoutubeUrl] = useState(postToEdit?.youtubeUrl || '');
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
+  const [feedbackBanner, setFeedbackBanner] = useState<{ text: string; type: 'error' | 'success' } | null>(null);
 
   const rawAssignedState = String(user.assignedState || '').trim().toUpperCase();
   const assignedStateResolved = rawAssignedState && rawAssignedState !== 'ALL' ? resolveStateCode(rawAssignedState) : null;
@@ -135,7 +156,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
   const [isGlobalNews, setIsGlobalNews] = useState(postToEdit?.isGlobal || false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [statusMessage, setStatusMessage] = useState(isEditMode ? 'వార్తను సవరించండి' : 'వార్తను ప్రచురించండి');
+  const [statusMessage, setStatusMessage] = useState('');
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -143,10 +164,22 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
   // Initialize media items on edit
   useEffect(() => {
     if (postToEdit) {
-      setHeadline(postToEdit.headline?.telugu || '');
-      setContent(postToEdit.content?.telugu || '');
+      setHeadline(
+        postToEdit.headline?.local ||
+          (postToEdit.language ? (postToEdit.headline as any)?.[postToEdit.language] : '') ||
+          postToEdit.headline?.telugu ||
+          postToEdit.headline?.english ||
+          ''
+      );
+      setContent(
+        postToEdit.content?.local ||
+          (postToEdit.language ? (postToEdit.content as any)?.[postToEdit.language] : '') ||
+          postToEdit.content?.telugu ||
+          postToEdit.content?.english ||
+          ''
+      );
       setYoutubeUrl(postToEdit.youtubeUrl || '');
-      setState(postToEdit.state || user.state || 'TS');
+      setState(postToEdit.stateCode || postToEdit.state || user.state || getStoredStateCode());
       setDistrict(postToEdit.district || user.district || '');
       setLocation(postToEdit.location || user.assignedMandal || '');
       setCategory(postToEdit.categories?.find((c) => CATEGORIES.includes(c)) || postToEdit.category || 'జిల్లా వార్త');
@@ -188,6 +221,39 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
 
   const resolvedStateCode: StateCode = resolveStateCode(state) || 'TS';
   const activeEdition = EDITIONS[resolvedStateCode];
+  const storedUiLang = (typeof localStorage !== 'undefined' ? localStorage.getItem('app_language') : null) as LanguageCode | null;
+  const uiLang: LanguageCode = storedUiLang || activeEdition.primaryLanguage;
+  const copy = getFormUi(uiLang).reporter;
+  const headlineFont = getHeadlineFontClass(uiLang);
+  const bodyFont = getBodyFontClass(uiLang);
+  const isRtl = isRtlLanguage(uiLang);
+  const subDistrictLabel = getSubDistrictLabelForLang(resolvedStateCode, uiLang);
+
+  useEffect(() => {
+    ensureScriptFontLoaded(uiLang);
+  }, [uiLang]);
+
+  const getCategoryDisplayLabel = (cat: string): string => {
+    const keyMap: Record<string, string> = {
+      'జిల్లా వార్త': 'district_news',
+      'రాజకీయం': 'politics',
+      'క్రైమ్': 'crime',
+      'వినోదం': 'cinema',
+      'క్రీడలు': 'sports',
+      'వ్యాపారం': 'business',
+      'టెక్నాలజీ': 'technology',
+      'విద్య/ఉద్యోగాలు': 'education',
+      'ఆరోగ్యం': 'health',
+    };
+    if (keyMap[cat]) return t(uiLang, keyMap[cat]);
+    if (uiLang === 'te') return cat;
+    const fallbackMap: Record<string, string> = {
+      'భక్తి': uiLang === 'hi' || uiLang === 'mr' ? 'भक्ति' : uiLang === 'ur' ? 'عقیدت' : 'Devotional',
+      'వ్యవసాయం': uiLang === 'hi' || uiLang === 'mr' ? 'कृषि' : uiLang === 'ur' ? 'زراعت' : 'Agriculture',
+      'ఇతరాలు': uiLang === 'hi' || uiLang === 'mr' ? 'अन्य' : uiLang === 'ur' ? 'دیگر' : 'Others',
+    };
+    return fallbackMap[cat] || cat;
+  };
 
   const districts = React.useMemo(() => {
     const base = activeEdition.districts;
@@ -215,7 +281,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
 
     const availableSlots = 3 - mediaItems.length;
     if (availableSlots <= 0) {
-      alert('గరిష్టంగా 3 మీడియా ఫైళ్లు మాత్రమే అనుమతించబడతాయి.');
+      setFeedbackBanner({ text: copy.pickMediaHint, type: 'error' });
       return;
     }
 
@@ -236,28 +302,22 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
     if (!file) return;
 
     const hasVideo = mediaItems.some((item) => item.type === 'VIDEO');
-    if (hasVideo) {
-      alert('ఒక వీడియో మాత్రమే అనుమతించబడుతుంది.');
-      return;
-    }
-
-    if (mediaItems.length >= 3) {
-      alert('గరిష్టంగా 3 మీడియా ఫైళ్లు మాత్రమే అనుమతించబడతాయి.');
+    if (hasVideo || mediaItems.length >= 3) {
+      setFeedbackBanner({ text: copy.pickMediaHint, type: 'error' });
       return;
     }
 
     // 100MB check
     const MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024;
     if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      const sizeMB = Math.round(file.size / (1024 * 1024));
-      alert(`ఎంచుకున్న వీడియో సైజు (${sizeMB} MB) చాలా ఎక్కువగా ఉంది. వీడియో సైజు గరిష్టంగా 100 MB లోపు మాత్రమే ఉండాలి.`);
+      setFeedbackBanner({ text: copy.pickMediaHint, type: 'error' });
       return;
     }
 
     // Duration check <= 10 mins (600s)
     const duration = await checkVideoDuration(file);
     if (duration > 600) {
-      alert('వీడియో నిడివి 10 నిమిషాల కంటే తక్కువ ఉండాలి.');
+      setFeedbackBanner({ text: copy.pickMediaHint, type: 'error' });
       return;
     }
 
@@ -285,17 +345,18 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
+    setFeedbackBanner(null);
     if (!isGlobalNews && (!headline.trim() || !content.trim() || !district.trim())) {
-      alert('దయచేసి అన్ని వివరాలు (శీర్షిక, వార్త వివరాలు, జిల్లా) పూరించండి.');
+      setFeedbackBanner({ text: getFormUi(uiLang).citizen.fillDetailsError, type: 'error' });
       return;
     }
     if (isGlobalNews && (!headline.trim() || !content.trim())) {
-      alert('దయచేసి శీర్షిక మరియు వార్త వివరాలు పూరించండి.');
+      setFeedbackBanner({ text: getFormUi(uiLang).citizen.fillDetailsError, type: 'error' });
       return;
     }
 
     setIsSubmitting(true);
-    setStatusMessage('మీడియా అప్‌లోడ్ అవుతోంది...');
+    setStatusMessage(copy.submittingEditorial);
 
     try {
       const finalMediaUrls: string[] = [];
@@ -311,7 +372,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
           const fileId = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
           if (isVideo) {
-            setStatusMessage('వీడియో సర్వర్‌కు చేరుతోంది: 0%');
+            setStatusMessage(`${copy.submittingEditorial} (0%)`);
             const videoRef = ref(storage, `news-media/${fileId}.mp4`);
             const uploadTask = uploadBytesResumable(videoRef, item.file);
 
@@ -320,7 +381,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                 'state_changed',
                 (snapshot: any) => {
                   const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                  setStatusMessage(`వీడియో సర్వర్‌కు చేరుతోంది: ${Math.round(progress)}%`);
+                  setStatusMessage(`${copy.submittingEditorial} (${Math.round(progress)}%)`);
                 },
                 (error: any) => reject(error),
                 async () => {
@@ -332,7 +393,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
               );
             });
           } else {
-            setStatusMessage('ఫోటో అప్‌లోడ్ అవుతోంది...');
+            setStatusMessage(copy.submittingEditorial);
             const webpBlob = await compressImageToWebP(item.file);
             const imageRef = ref(storage, `news-media/${fileId}.webp`);
             const uploadTask = uploadBytesResumable(imageRef, webpBlob, { contentType: 'image/webp' });
@@ -354,7 +415,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
         }
       }
 
-      setStatusMessage('వార్త సర్వర్‌కు చేరుతోంది...');
+      setStatusMessage(copy.submittingEditorial);
 
       const finalCategories = [category, isGlobalNews ? 'State' : district].filter(Boolean);
       const reporterData = postToEdit
@@ -366,6 +427,24 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
             id: user.id,
             name: user.name,
           };
+
+      const primaryLang = activeEdition.primaryLanguage;
+      const trimmedHeadline = headline.trim();
+      const trimmedContent = content.trim();
+      const headlineMap: Record<string, string> = {
+        telugu: primaryLang === 'te' ? trimmedHeadline : (postToEdit?.headline?.telugu || ''),
+        english: primaryLang === 'en' ? trimmedHeadline : (postToEdit?.headline?.english || ''),
+        local: trimmedHeadline,
+      };
+      const contentMap: Record<string, string> = {
+        telugu: primaryLang === 'te' ? trimmedContent : (postToEdit?.content?.telugu || ''),
+        english: primaryLang === 'en' ? trimmedContent : (postToEdit?.content?.english || ''),
+        local: trimmedContent,
+      };
+      if (primaryLang !== 'te' && primaryLang !== 'en') {
+        headlineMap[primaryLang] = trimmedHeadline;
+        contentMap[primaryLang] = trimmedContent;
+      }
 
       const postData: any = {
         mediaUrl: finalMediaUrls[0] || '',
@@ -382,7 +461,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
         district: isGlobalNews ? 'State' : district,
         state: activeEdition.name,
         stateCode: resolvedStateCode,
-        language: activeEdition.primaryLanguage,
+        language: primaryLang,
         isGlobal: isGlobalNews,
         likes: postToEdit?.likes || 0,
         comments: postToEdit?.comments || 0,
@@ -392,8 +471,8 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
         isReporter: true,
         isCitizen: false,
         meta: { location: location || district || 'General' },
-        headline: { telugu: headline.trim(), english: postToEdit?.headline?.english || '' },
-        content: { telugu: content.trim(), english: postToEdit?.content?.english || '' },
+        headline: headlineMap,
+        content: contentMap,
       };
 
       const functions = getFunctions(app, 'asia-south1');
@@ -406,85 +485,106 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
 
       const isVideoPost = finalMediaTypes.includes('VIDEO');
       const successMsg = isEditMode
-        ? 'వార్త విజయవంతంగా నవీకరించబడింది!'
+        ? (uiLang === 'te' ? 'వార్త విజయవంతంగా నవీకరించబడింది!' : 'News updated successfully!')
         : isVideoPost
-        ? 'వార్త అప్‌లోడ్ విజయవంతమైంది! వీడియో తయారీ మరియు ఇతర పనులు నేపథ్యంలో జరుగుతున్నాయి. 10 నిమిషాల తర్వాత చూడండి.'
-        : 'వార్త విజయవంతంగా పంపబడింది. త్వరలో హోమ్ ఫీడ్ లో చూడవచ్చు.';
+        ? (uiLang === 'te'
+            ? 'వార్త అప్‌లోడ్ విజయవంతమైంది! వీడియో తయారీ మరియు ఇతర పనులు నేపథ్యంలో జరుగుతున్నాయి. 10 నిమిషాల తర్వాత చూడండి.'
+            : 'News uploaded! Video preparation is running in the background and will appear shortly.')
+        : getFormUi(uiLang).citizen.successMsg;
 
-      alert(successMsg);
-      onActionComplete();
+      setFeedbackBanner({ text: successMsg, type: 'success' });
+      setTimeout(() => onActionComplete(), 800);
     } catch (err: any) {
       console.error('Error submitting reporter news:', err);
-      alert(`వార్త పంపడంలో లోపం: ${err.message || err}`);
+      setFeedbackBanner({ text: `${getFormUi(uiLang).citizen.errorMsg} (${err.message || err})`, type: 'error' });
     } finally {
       setIsSubmitting(false);
-      setStatusMessage(isEditMode ? 'వార్తను సవరించండి' : 'వార్తను ప్రచురించండి');
+      setStatusMessage('');
     }
   };
 
   const previewYoutubeId = extractYoutubeVideoId(youtubeUrl);
 
   return (
-    <div className="w-full max-w-4xl mx-auto p-4 md:p-6 font-mallanna text-gray-900 bg-gray-50 min-h-full rounded-2xl shadow-sm pb-24">
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className={`w-full max-w-4xl mx-auto p-4 md:p-6 ${bodyFont} text-gray-900 bg-gray-50 min-h-full rounded-2xl shadow-sm pb-24`}
+    >
       {/* Page Header */}
       <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-200">
         <div>
-          <h1 className="text-3xl md:text-4xl font-ramabhadra text-gray-900 font-bold">
-            {isEditMode ? 'వార్తను సవరించండి' : 'కొత్త వార్తను పోస్ట్ చేయండి'}
+          <h1 className={`text-3xl md:text-4xl ${headlineFont} text-gray-900 font-bold`}>
+            {isEditMode ? copy.editNewsTitle : copy.postNewsTitle}
           </h1>
           <p className="text-sm md:text-base text-gray-500 mt-1">
-            ఆల్ఫా న్యూస్ రిపోర్టర్ డెస్క్ ద్వారా వార్తలను పబ్లిష్ చేయండి.
+            {t(uiLang, 'app_name')} • {t(uiLang, 'reporter_desk')}
           </p>
         </div>
       </div>
 
+      {feedbackBanner && (
+        <div
+          className={`mb-4 p-4 rounded-xl text-sm font-bold border ${
+            feedbackBanner.type === 'success'
+              ? 'bg-green-50 text-green-800 border-green-200'
+              : 'bg-red-50 text-red-800 border-red-200'
+          }`}
+        >
+          {feedbackBanner.text}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Card 1: వార్త వివరాలు (News Details) */}
+        {/* Card 1: News Details */}
         <div className="bg-white p-5 md:p-6 rounded-2xl shadow-md border border-gray-100 space-y-4">
-          <h2 className="text-2xl font-ramabhadra text-red-600 font-semibold border-b pb-2">
-            వార్త వివరాలు
+          <h2 className={`text-2xl ${headlineFont} text-red-600 font-semibold border-b pb-2`}>
+            {copy.newsDetailsHeading}
           </h2>
 
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-1">
-              వార్త శీర్షిక (Headline) <span className="text-red-500">*</span>
+              {copy.headlineLabel} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               required
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
-              placeholder="ఉదాహరణ: జిల్లాలో ఘనంగా జరిగిన వేడుకలు..."
+              placeholder={copy.headlinePlaceholder}
               className="w-full border-2 border-gray-300 p-3.5 rounded-xl text-lg text-gray-900 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-all"
             />
           </div>
 
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-1">
-              వార్త పూర్తి వివరాలు (News Content) <span className="text-red-500">*</span>
+              {copy.contentLabel} <span className="text-red-500">*</span>
             </label>
             <textarea
               rows={8}
               required
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="వార్త పూర్తి వివరాలను ఇక్కడ రాయండి..."
+              placeholder={copy.contentPlaceholder}
               className="w-full border-2 border-gray-300 p-3.5 rounded-xl text-lg text-gray-900 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-all resize-y"
             />
           </div>
         </div>
 
-        {/* Card 2: ప్రాంతం వివరాలు (Region Details) */}
+        {/* Card 2: Region Details */}
         <div className="bg-white p-5 md:p-6 rounded-2xl shadow-md border border-gray-100 space-y-4">
-          <h2 className="text-2xl font-ramabhadra text-red-600 font-semibold border-b pb-2">
-            ప్రాంతం వివరాలు
+          <h2 className={`text-2xl ${headlineFont} text-red-600 font-semibold border-b pb-2`}>
+            {copy.locationHeading}
           </h2>
 
           {canManageGlobal && (
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
               <div>
-                <span className="block text-lg font-bold text-gray-900">రాష్ట్ర స్థాయి వార్త (Global News)</span>
-                <span className="block text-xs text-gray-500">ఈ వార్త యాప్ లోని అందరు పాఠకులకు కనిపిస్తుంది</span>
+                <span className="block text-lg font-bold text-gray-900">
+                  {t(uiLang, 'all_districts_state')}
+                </span>
+                <span className="block text-xs text-gray-500">
+                  {activeEdition.nativeName} ({activeEdition.name})
+                </span>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -502,7 +602,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-1">రాష్ట్రం (State)</label>
+                  <label className="block text-sm font-bold text-gray-700 mb-1">{copy.stateLabel}</label>
                   {isStateLocked ? (
                     <input
                       type="text"
@@ -531,8 +631,8 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                 </div>
 
                 <div>
-                  <label className="block text-sm text-gray-700 mb-1">
-                    జిల్లా (District) <span className="text-red-500">*</span>
+                  <label className="block text-sm font-bold text-gray-700 mb-1">
+                    {copy.districtLabel} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={district}
@@ -543,10 +643,10 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                     }}
                     className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 bg-white focus:border-red-500 outline-none"
                   >
-                    <option value="">జిల్లాను ఎంచుకోండి</option>
+                    <option value="">{copy.selectDistrict}</option>
                     {districts.map((d) => (
                       <option key={d} value={d}>
-                        {getDistrictDisplayName(d, activeEdition.primaryLanguage)}
+                        {getDistrictDisplayName(d, uiLang)}
                       </option>
                     ))}
                   </select>
@@ -554,8 +654,8 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
               </div>
 
               <div>
-                <label className="block text-sm text-gray-700 mb-1">
-                  {activeEdition.subDistrictNativeLabel} / {activeEdition.subDistrictLabel}
+                <label className="block text-sm font-bold text-gray-700 mb-1">
+                  {subDistrictLabel}
                 </label>
                 {mandals.length > 0 ? (
                   <select
@@ -563,7 +663,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                     onChange={(e) => setLocation(e.target.value)}
                     className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 bg-white focus:border-red-500 outline-none"
                   >
-                    <option value="">{activeEdition.subDistrictLabel} (Optional)</option>
+                    <option value="">{subDistrictLabel}</option>
                     {mandals.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -575,7 +675,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    placeholder={`${activeEdition.subDistrictLabel} / Location...`}
+                    placeholder={subDistrictLabel}
                     className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 focus:border-red-500 outline-none"
                   />
                 )}
@@ -584,22 +684,22 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
           )}
         </div>
 
-        {/* Card 3: వార్త మీడియా (News Media & YouTube) */}
+        {/* Card 3: News Media & YouTube */}
         <div className="bg-white p-5 md:p-6 rounded-2xl shadow-md border border-gray-100 space-y-4">
-          <h2 className="text-2xl font-ramabhadra text-red-600 font-semibold border-b pb-2">
-            వార్త మీడియా (News Media)
+          <h2 className={`text-2xl ${headlineFont} text-red-600 font-semibold border-b pb-2`}>
+            {copy.mediaHeading}
           </h2>
 
           {/* YouTube Link Field */}
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-1">
-              యూట్యూబ్ లింక్ (YouTube Video Link - ఐచ్ఛికం)
+              {copy.youtubeLabel}
             </label>
             <input
               type="url"
               value={youtubeUrl}
               onChange={(e) => setYoutubeUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=... లేదా https://youtu.be/..."
+              placeholder={copy.youtubePlaceholder}
               className="w-full border-2 border-gray-300 p-3 rounded-xl text-base text-gray-900 focus:border-red-500 outline-none bg-gray-50"
             />
           </div>
@@ -615,7 +715,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                 className="w-full h-full border-0"
               />
               <div className="absolute top-2 left-2 bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow">
-                YouTube Live Preview
+                YouTube
               </div>
             </div>
           ) : mediaItems.length > 0 ? (
@@ -640,7 +740,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
                 type="button"
                 onClick={() => removeMediaItem(activeMediaIndex)}
                 className="absolute top-3 right-3 bg-black/70 hover:bg-red-600 text-white p-2 rounded-full backdrop-blur-sm transition-all z-20"
-                title="మీడియాను తొలగించు"
+                title={copy.removeMedia}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -685,8 +785,8 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
           ) : (
             <div className="p-8 border-2 border-dashed border-gray-300 rounded-xl text-center bg-gray-50 flex flex-col items-center justify-center text-gray-400">
               <Upload className="w-10 h-10 mb-2 opacity-50 text-gray-400" />
-              <p className="text-base text-gray-500 font-bold">ఫోటోలు లేదా వీడియోను ఎంచుకోండి</p>
-              <p className="text-xs text-gray-400 mt-1">గరిష్టంగా 3 ఫోటోలు లేదా 1 వీడియో (10 నిమిషాల లోపు, 100MB)</p>
+              <p className="text-base text-gray-500 font-bold">{copy.pickMediaTitle}</p>
+              <p className="text-xs text-gray-400 mt-1">{copy.pickMediaHint}</p>
             </div>
           )}
 
@@ -716,7 +816,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
               className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 font-bold shadow transition-all active:scale-95"
             >
               <Upload className="w-5 h-5" />
-              <span>Image ({mediaItems.filter((i) => i.type === 'IMAGE').length}/3)</span>
+              <span>Photo ({mediaItems.filter((i) => i.type === 'IMAGE').length}/3)</span>
             </button>
 
             <button
@@ -731,13 +831,13 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
           </div>
         </div>
 
-        {/* Card 4: కేటగిరీ (Category) */}
+        {/* Card 4: Category */}
         <div className="bg-white p-5 md:p-6 rounded-2xl shadow-md border border-gray-100 space-y-3">
-          <h2 className="text-2xl font-ramabhadra text-red-600 font-semibold border-b pb-2">
-            కేటగిరీ (Category)
+          <h2 className={`text-2xl ${headlineFont} text-red-600 font-semibold border-b pb-2`}>
+            {copy.categoryHeading}
           </h2>
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">వార్త వర్గం</label>
+            <label className="block text-sm font-bold text-gray-700 mb-1">{copy.categoryLabel}</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
@@ -745,7 +845,7 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {getCategoryDisplayLabel(cat)}
                 </option>
               ))}
             </select>
@@ -756,15 +856,15 @@ const PostNewsPage: React.FC<PostNewsPageProps> = ({ user, postToEdit, onActionC
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white font-bold py-5 rounded-2xl text-2xl shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 font-ramabhadra cursor-pointer"
+          className={`w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white font-bold py-5 rounded-2xl text-2xl shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 ${headlineFont} cursor-pointer`}
         >
           {isSubmitting ? (
             <>
               <Loader2 className="w-7 h-7 animate-spin" />
-              <span>{statusMessage}</span>
+              <span>{statusMessage || copy.submittingEditorial}</span>
             </>
           ) : (
-            <span>{isEditMode ? 'వార్తను అప్‌డేట్ చేయండి' : 'వార్తను పబ్లిష్ చేయండి'}</span>
+            <span>{isEditMode ? copy.updateBtn : copy.publishBtn}</span>
           )}
         </button>
       </form>

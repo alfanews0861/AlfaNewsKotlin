@@ -43,6 +43,50 @@ const CITIES_BY_STATE: Record<StateCode, WeatherCity[]> = {
     { name: 'నిజామాబాద్', lat: 18.6725, lon: 78.0941 },
     { name: 'కరీంనగర్', lat: 18.4386, lon: 79.1288 },
   ],
+  TN: [
+    { name: 'Chennai', lat: 13.0827, lon: 80.2707 },
+    { name: 'Coimbatore', lat: 11.0168, lon: 76.9558 },
+    { name: 'Madurai', lat: 9.9252, lon: 78.1198 },
+  ],
+  KA: [
+    { name: 'Bengaluru', lat: 12.9716, lon: 77.5946 },
+    { name: 'Mysuru', lat: 12.2958, lon: 76.6394 },
+    { name: 'Mangaluru', lat: 12.9141, lon: 74.8560 },
+  ],
+  KL: [
+    { name: 'Thiruvananthapuram', lat: 8.5241, lon: 76.9366 },
+    { name: 'Kochi', lat: 9.9312, lon: 76.2673 },
+    { name: 'Kozhikode', lat: 11.2588, lon: 75.7804 },
+  ],
+  MH: [
+    { name: 'Mumbai', lat: 19.0760, lon: 72.8777 },
+    { name: 'Pune', lat: 18.5204, lon: 73.8567 },
+    { name: 'Nagpur', lat: 21.1458, lon: 79.0882 },
+  ],
+  GJ: [
+    { name: 'Ahmedabad', lat: 23.0225, lon: 72.5714 },
+    { name: 'Surat', lat: 21.1702, lon: 72.8311 },
+    { name: 'Vadodara', lat: 22.3072, lon: 73.1812 },
+    { name: 'Rajkot', lat: 22.3039, lon: 70.8022 },
+  ],
+  GA: [
+    { name: 'Panaji', lat: 15.4909, lon: 73.8278 },
+    { name: 'Margao', lat: 15.2832, lon: 73.9862 },
+  ],
+  RJ: [
+    { name: 'Jaipur', lat: 26.9124, lon: 75.7873 },
+    { name: 'Jodhpur', lat: 26.2389, lon: 73.0243 },
+    { name: 'Udaipur', lat: 24.5854, lon: 73.7125 },
+  ],
+  MP: [
+    { name: 'Bhopal', lat: 23.2599, lon: 77.4126 },
+    { name: 'Indore', lat: 22.7196, lon: 75.8577 },
+    { name: 'Gwalior', lat: 26.2183, lon: 78.1828 },
+  ],
+  CG: [
+    { name: 'Raipur', lat: 21.2514, lon: 81.6296 },
+    { name: 'Bilaspur', lat: 22.0797, lon: 82.1391 },
+  ],
   UP: [
     { name: 'Lucknow', lat: 26.8467, lon: 80.9462 },
     { name: 'Varanasi', lat: 25.3176, lon: 82.9739 },
@@ -50,33 +94,97 @@ const CITIES_BY_STATE: Record<StateCode, WeatherCity[]> = {
     { name: 'Prayagraj', lat: 25.4358, lon: 81.8463 },
     { name: 'Kanpur', lat: 26.4499, lon: 80.3319 },
   ],
+  UK: [
+    { name: 'Dehradun', lat: 30.3165, lon: 78.0322 },
+    { name: 'Haridwar', lat: 29.9457, lon: 78.1642 },
+    { name: 'Haldwani', lat: 29.2183, lon: 79.5130 },
+  ],
+  HP: [
+    { name: 'Shimla', lat: 31.1048, lon: 77.1734 },
+    { name: 'Dharamshala', lat: 32.2190, lon: 76.3234 },
+  ],
   PB: [
     { name: 'Chandigarh', lat: 30.7333, lon: 76.7794 },
     { name: 'Amritsar', lat: 31.6340, lon: 74.8723 },
     { name: 'Ludhiana', lat: 30.9010, lon: 75.8573 },
     { name: 'Jalandhar', lat: 31.3260, lon: 75.5762 },
   ],
-  UK: [
-    { name: 'Dehradun', lat: 30.3165, lon: 78.0322 },
-    { name: 'Haridwar', lat: 29.9457, lon: 78.1642 },
-    { name: 'Haldwani', lat: 29.2183, lon: 79.5130 },
+  HR: [
+    { name: 'Gurugram', lat: 28.4595, lon: 77.0266 },
+    { name: 'Faridabad', lat: 28.4089, lon: 77.3178 },
+    { name: 'Rohtak', lat: 28.8955, lon: 76.6066 },
   ],
-  GA: [
-    { name: 'Panaji', lat: 15.4909, lon: 73.8278 },
-    { name: 'Margao', lat: 15.2832, lon: 73.9862 },
+  BR: [
+    { name: 'Patna', lat: 25.5941, lon: 85.1376 },
+    { name: 'Gaya', lat: 24.7914, lon: 85.0002 },
+    { name: 'Muzaffarpur', lat: 26.1209, lon: 85.3647 },
+  ],
+  JH: [
+    { name: 'Ranchi', lat: 23.3441, lon: 85.3096 },
+    { name: 'Jamshedpur', lat: 22.8046, lon: 86.2029 },
+  ],
+  WB: [
+    { name: 'Kolkata', lat: 22.5726, lon: 88.3639 },
+    { name: 'Siliguri', lat: 26.7271, lon: 88.3953 },
+    { name: 'Durgapur', lat: 23.5204, lon: 87.3119 },
+  ],
+  OD: [
+    { name: 'Bhubaneswar', lat: 20.2961, lon: 85.8245 },
+    { name: 'Cuttack', lat: 20.4625, lon: 85.8830 },
+    { name: 'Puri', lat: 19.8135, lon: 85.8312 },
+  ],
+  AS: [
+    { name: 'Guwahati', lat: 26.1445, lon: 91.7362 },
+    { name: 'Dibrugarh', lat: 27.4728, lon: 94.9120 },
+  ],
+  TR: [
+    { name: 'Agartala', lat: 23.8315, lon: 91.2868 },
   ],
   MN: [
     { name: 'Imphal', lat: 24.8170, lon: 93.9368 },
   ],
-  HP: [
-    { name: 'Shimla', lat: 31.1048, lon: 77.1734 },
-    { name: 'Dharamshala', lat: 32.2190, lon: 76.3234 },
+  AR: [
+    { name: 'Itanagar', lat: 27.0844, lon: 93.6053 },
   ],
-  GJ: [
-    { name: 'Ahmedabad', lat: 23.0225, lon: 72.5714 },
-    { name: 'Surat', lat: 21.1702, lon: 72.8311 },
-    { name: 'Vadodara', lat: 22.3072, lon: 73.1812 },
-    { name: 'Rajkot', lat: 22.3039, lon: 70.8022 },
+  ML: [
+    { name: 'Shillong', lat: 25.5788, lon: 91.8933 },
+  ],
+  MZ: [
+    { name: 'Aizawl', lat: 23.7271, lon: 92.7176 },
+  ],
+  NL: [
+    { name: 'Kohima', lat: 25.6751, lon: 94.1086 },
+    { name: 'Dimapur', lat: 25.9091, lon: 93.7266 },
+  ],
+  SK: [
+    { name: 'Gangtok', lat: 27.3389, lon: 88.6065 },
+  ],
+  DL: [
+    { name: 'New Delhi', lat: 28.6139, lon: 77.2090 },
+  ],
+  JK: [
+    { name: 'Srinagar', lat: 34.0837, lon: 74.7973 },
+    { name: 'Jammu', lat: 32.7266, lon: 74.8570 },
+  ],
+  LA: [
+    { name: 'Leh', lat: 34.1526, lon: 77.5771 },
+    { name: 'Kargil', lat: 34.5539, lon: 76.1349 },
+  ],
+  CH: [
+    { name: 'Chandigarh', lat: 30.7333, lon: 76.7794 },
+  ],
+  PY: [
+    { name: 'Puducherry', lat: 11.9416, lon: 79.8083 },
+  ],
+  DN: [
+    { name: 'Daman', lat: 20.3974, lon: 72.8328 },
+    { name: 'Silvassa', lat: 20.2739, lon: 73.0196 },
+  ],
+  AN: [
+    { name: 'Port Blair', lat: 11.6234, lon: 92.7265 },
+  ],
+  LD: [
+    { name: 'Kavaratti', lat: 10.5593, lon: 72.6358 },
   ],
 };
 
@@ -87,6 +195,14 @@ function translateWeatherCondition(code: number, langCode: LanguageCode): string
     pa: ['ਆਸਮਾਨ ਸਾਫ਼ ਹੈ', 'ਹਲਕੇ ਬੱਦਲ', 'ਧੁੰਦ', 'ਹਲਕੀ ਬਾਰਿਸ਼', 'ਭਾਰੀ ਬਾਰਿਸ਼', 'ਗਰਜ ਨਾਲ ਛਿੱਟੇ'],
     gu: ['આકાશ સ્વચ્છ છે', 'આંશિક વાદળછાયું', 'ધુમ્મસ', 'હળવો વરસાદ', 'ભારે વરસાદ', 'ગાજવીજ સાથે વરસાદ'],
     en: ['Clear Sky', 'Partly Cloudy', 'Foggy', 'Light Rain', 'Heavy Rain', 'Thunderstorms'],
+    ta: ['தெளிவான வானம்', 'பகுதி மேகமூட்டம்', 'பனிமூட்டம்', 'லேசான மழை', 'கனமழை', 'இடியுடன் கூடிய மழை'],
+    kn: ['ಸ್ಪಷ್ಟ ಆಕಾಶ', 'ಭಾಗಶಃ ಮೋಡ', 'ಮಂಜು', 'ಹಗುರ ಮಳೆ', 'ಭಾರೀ ಮಳೆ', 'ಗುಡುಗು ಸಹಿತ ಮಳೆ'],
+    ml: ['തെളിഞ്ഞ ആകാശം', 'ഭാഗിക മേഘാവൃതം', 'മൂടൽമഞ്ഞ്', 'നേരിയ മഴ', 'കനത്ത മഴ', 'ഇടിമിന്നലോടെ മഴ'],
+    mr: ['स्वच्छ आकाश', 'अंशतः ढगाळ', 'धुके', 'हलका पाऊस', 'मुसळधार पाऊस', 'विजांसह पाऊस'],
+    bn: ['পরিষ্কার আকাশ', 'আংশিক মেঘলা', 'কুয়াশা', 'হালকা বৃষ্টি', 'ভারী বৃষ্টি', 'বজ্রসহ বৃষ্টি'],
+    or: ['ସଫା ଆକାଶ', 'ଆଂଶିକ ମେଘୁଆ', 'କୁହୁଡ଼ି', 'ହାଲୁକା ବର୍ଷା', 'ପ୍ରବଳ ବର୍ଷା', 'ବଜ୍ରପାତ ସହ ବର୍ଷା'],
+    as: ['পৰিষ্কাৰ আকাশ', 'আংশিক ডাৱৰীয়া', 'কুঁৱলী', 'পাতল বৰষুণ', 'প্ৰবল বৰষুণ', 'ধুমুহা-বৰষুণ'],
+    ur: ['صاف آسمان', 'جزوی ابر آلود', 'دھند', 'ہلکی بارش', 'موسلا دھار بارش', 'گرج چمک کے ساتھ بارش'],
   };
   const list = map[langCode] || map.en;
   if (code === 0) return list[0];

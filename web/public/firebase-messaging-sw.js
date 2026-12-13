@@ -30,13 +30,15 @@ function getEdgeProxiedImage(url) {
 
 function resolveTargetUrl(payload) {
     const data = payload?.data || {};
+    const colName = typeof data.collectionName === 'string' ? data.collectionName.trim() : '';
+    const colQuery = colName && colName !== 'news' ? `?col=${encodeURIComponent(colName)}` : '';
     if (data.webUrl && data.webUrl.startsWith('http')) return data.webUrl;
-    if (data.newsId) return `https://alfanews.app/news/${encodeURIComponent(data.newsId)}`;
+    if (data.newsId) return `https://alfanews.app/news/${encodeURIComponent(data.newsId)}${colQuery}`;
     if (payload?.fcmOptions?.link) return payload.fcmOptions.link;
     if (data.url && data.url.startsWith('http')) return data.url;
     if (data.actionUrl && data.actionUrl.startsWith('alfanews://news/')) {
         const id = data.actionUrl.replace('alfanews://news/', '').trim();
-        if (id) return `https://alfanews.app/news/${encodeURIComponent(id)}`;
+        if (id) return `https://alfanews.app/news/${id}`;
     }
     return 'https://alfanews.app/';
 }
@@ -49,7 +51,7 @@ messaging.onBackgroundMessage((payload) => {
     }
 
     const data = payload?.data || {};
-    const notificationTitle = data.title || 'ఆల్ఫా న్యూస్';
+    const notificationTitle = data.title || 'Alfa News';
     const imageUrl = getEdgeProxiedImage(data.imageUrl || data.image);
     const targetUrl = resolveTargetUrl(payload);
 
@@ -76,10 +78,12 @@ self.addEventListener('notificationclick', (event) => {
     const notifData = event.notification?.data || {};
     const fcmLink = notifData?.FCM_MSG?.fcmOptions?.link;
     const fcmNewsId = notifData?.FCM_MSG?.data?.newsId;
+    const fcmCol = String(notifData?.FCM_MSG?.data?.collectionName || '').trim();
+    const fcmColQuery = fcmCol && fcmCol !== 'news' ? `?col=${encodeURIComponent(fcmCol)}` : '';
     const targetUrl =
         notifData.url ||
         fcmLink ||
-        (fcmNewsId ? `https://alfanews.app/news/${encodeURIComponent(fcmNewsId)}` : null) ||
+        (fcmNewsId ? `https://alfanews.app/news/${encodeURIComponent(fcmNewsId)}${fcmColQuery}` : null) ||
         'https://alfanews.app/';
 
     event.waitUntil(

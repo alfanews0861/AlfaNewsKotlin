@@ -106,12 +106,15 @@ fun ClassifiedsView(
         viewMode = initialMode
     }
  
-    // Reload ads dynamically based on active view mode
-    LaunchedEffect(viewMode, currentUser?.id) {
+    // Reload ads dynamically based on active view mode & active state edition
+    val activeStateCode = remember(context) {
+        com.alfanews.telugu.utils.PreferenceManager.getInstance(context).getEffectiveStateCode()
+    }
+    LaunchedEffect(viewMode, currentUser?.id, activeStateCode) {
         if (viewMode == ClassifiedsViewMode.MY_ADS) {
-            viewModel.loadAds(currentUser?.id)
+            viewModel.loadAds(currentUser?.id, activeStateCode)
         } else if (viewMode == ClassifiedsViewMode.CATEGORIES || viewMode == ClassifiedsViewMode.CATEGORY_ADS) {
-            viewModel.loadAds(null)
+            viewModel.loadAds(null, activeStateCode)
         }
     }
     
@@ -289,7 +292,7 @@ fun ClassifiedsView(
                                 scope.launch {
                                     val result = viewModel.deleteAd(adId)
                                     if (result.isSuccess) {
-                                        Toast.makeText(context, "ప్రకటన తొలగించబడింది", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.ad_deleted), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -675,7 +678,7 @@ fun ClassifiedAdDetailView(
                             }
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            Toast.makeText(context, "కాల్ చేయలేకపోతున్నాము.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.error), Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
@@ -699,7 +702,7 @@ fun ClassifiedAdDetailView(
                             }
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            Toast.makeText(context, "WhatsApp తెరవలేకపోతున్నాము.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.error), Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.weight(1f).height(56.dp),

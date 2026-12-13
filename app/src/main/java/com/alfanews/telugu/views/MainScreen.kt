@@ -301,6 +301,14 @@ fun MainScreen(
                                 Language.HINDI -> "रिपोर्टर प्रोफ़ाइल"
                                 Language.PUNJABI -> "ਰਿਪੋਰਟਰ ਪ੍ਰੋਫਾਈਲ"
                                 Language.GUJARATI -> "રિપોર્ટર પ્રોફાઇલ"
+                                Language.TAMIL -> "நிருபர் சுயவிவரம்"
+                                Language.KANNADA -> "ವರದಿಗಾರರ ಪ್ರೊಫೈಲ್"
+                                Language.MALAYALAM -> "റിപ്പോർട്ടർ പ്രൊഫൈൽ"
+                                Language.MARATHI -> "रिपोर्टर प्रोफाइल"
+                                Language.BENGALI -> "রিপোর্টার প্রোফাইল"
+                                Language.ODIA -> "ରିପୋର୍ଟର ପ୍ରୋଫାଇଲ୍"
+                                Language.ASSAMESE -> "প্ৰতিবেদক প্ৰ'ফাইল"
+                                Language.URDU -> "رپورٹر پروفائل"
                                 Language.ENGLISH -> "Reporter Profile"
                             }
                             showPostNewsPage -> stringResource(R.string.post_news)
@@ -314,6 +322,14 @@ fun MainScreen(
                                 Language.HINDI -> "मासिक लीडरबोर्ड"
                                 Language.PUNJABI -> "ਮਾਸਿਕ ਲੀਡਰਬੋਰਡ"
                                 Language.GUJARATI -> "માસિક લીડરબોર્ડ"
+                                Language.TAMIL -> "மாதாந்திர தரவரிசை"
+                                Language.KANNADA -> "ಮಾಸಿಕ ಲೀಡರ್‌ಬೋರ್ಡ್"
+                                Language.MALAYALAM -> "പ്രതിമാസ ലീഡർബോർഡ്"
+                                Language.MARATHI -> "मासिक लीडरबोर्ड"
+                                Language.BENGALI -> "মাসিক লিডারবোর্ড"
+                                Language.ODIA -> "ମାସିକ ଲିଡରବୋର୍ଡ"
+                                Language.ASSAMESE -> "মাহিলী লিডাৰব'ৰ্ড"
+                                Language.URDU -> "ماہانہ لیڈر بورڈ"
                                 Language.ENGLISH -> "Monthly Leaderboard"
                             }
                             activeTab == "messages" -> stringResource(R.string.messages)
@@ -971,6 +987,14 @@ fun MainScreen(
                             Language.HINDI -> "अभी प्ले स्टोर से अपडेट करें"
                             Language.PUNJABI -> "ਹੁਣੇ ਪਲੇ ਸਟੋਰ ਤੋਂ ਅੱਪਡੇਟ ਕਰੋ"
                             Language.GUJARATI -> "હમણાં પ્લે સ્ટોર પરથી અપડેટ કરો"
+                            Language.TAMIL -> "இப்போது Play Store இல் புதுப்பிக்கவும்"
+                            Language.KANNADA -> "ಈಗ Play Store ನಲ್ಲಿ ನವೀಕರಿಸಿ"
+                            Language.MALAYALAM -> "ഇപ്പോൾ Play Store-ൽ അപ്‌ഡേറ്റ് ചെയ്യുക"
+                            Language.MARATHI -> "आता Play Store वर अपडेट करा"
+                            Language.BENGALI -> "এখনই Play Store থেকে আপডেট করুন"
+                            Language.ODIA -> "ଏବେ Play Store ରୁ ଅପଡେଟ୍ କରନ୍ତୁ"
+                            Language.ASSAMESE -> "এতিয়াই Play Store ৰ পৰা আপডেট কৰক"
+                            Language.URDU -> "ابھی پلے اسٹور سے اپ ڈیٹ کریں"
                             Language.ENGLISH -> "Update now on Play Store"
                         }
                         Text(

@@ -835,6 +835,14 @@ fun UserProfilePageView(
                     Language.HINDI -> "रिपोर्टर WhatsApp ग्रुप और सहायता"
                     Language.PUNJABI -> "ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਅਤੇ ਸਹਾਇਤਾ"
                     Language.GUJARATI -> "રિપોર્ટર WhatsApp ગ્રુપ અને સહાય"
+                    Language.TAMIL -> "நிருபர் WhatsApp குழு & உதவி"
+                    Language.KANNADA -> "ವರದಿಗಾರರ WhatsApp ಗುಂಪು & ಸಹಾಯ"
+                    Language.MALAYALAM -> "റിപ്പോർട്ടർ WhatsApp ഗ്രൂപ്പ് & സഹായം"
+                    Language.MARATHI -> "रिपोर्टर WhatsApp गट आणि मदत"
+                    Language.BENGALI -> "রিপোর্টার WhatsApp গ্রুপ ও সহায়তা"
+                    Language.ODIA -> "ରିପୋର୍ଟର WhatsApp ଗ୍ରୁପ୍ ଓ ସହାୟତା"
+                    Language.ASSAMESE -> "প্ৰতিবেদক WhatsApp গোট আৰু সহায়"
+                    Language.URDU -> "رپورٹر واٹس ایپ گروپ اور مدد"
                     Language.ENGLISH -> "Reporters WhatsApp Group & Support"
                 }
                 val groupBtnText = when (language) {
@@ -842,6 +850,14 @@ fun UserProfilePageView(
                     Language.HINDI -> "रिपोर्टर WhatsApp ग्रुप में जुड़ें"
                     Language.PUNJABI -> "ਰਿਪੋਰਟਰ WhatsApp ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ"
                     Language.GUJARATI -> "રિપોર્ટર WhatsApp ગ્રુપમાં જોડાઓ"
+                    Language.TAMIL -> "நிருபர் WhatsApp குழுவில் இணையுங்கள்"
+                    Language.KANNADA -> "ವರದಿಗಾರರ WhatsApp ಗುಂಪಿಗೆ ಸೇರಿ"
+                    Language.MALAYALAM -> "റിപ്പോർട്ടർ WhatsApp ഗ്രൂപ്പിൽ ചേരുക"
+                    Language.MARATHI -> "रिपोर्टर WhatsApp गटात सामील व्हा"
+                    Language.BENGALI -> "রিপোর্টার WhatsApp গ্রুপে যোগ দিন"
+                    Language.ODIA -> "ରିପୋର୍ଟର WhatsApp ଗ୍ରୁପରେ ଯୋଗ ଦିଅନ୍ତୁ"
+                    Language.ASSAMESE -> "প্ৰতিবেদক WhatsApp গোটত যোগদান কৰক"
+                    Language.URDU -> "رپورٹر واٹس ایپ گروپ میں شامل ہوں"
                     Language.ENGLISH -> "Join Reporters WhatsApp Group"
                 }
                 val supportText = when (language) {
@@ -849,21 +865,21 @@ fun UserProfilePageView(
                     Language.HINDI -> "यदि कोई तकनीकी समस्या हो तो $supportNumber पर WhatsApp संदेश भेजें। कृपया इस नंबर को सेव कर लें।"
                     Language.PUNJABI -> "ਜੇਕਰ ਕੋਈ ਤਕਨੀਕੀ ਸਮੱਸਿਆ ਹੋਵੇ ਤਾਂ $supportNumber 'ਤੇ WhatsApp ਸੁਨੇਹਾ ਭੇਜੋ। ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਨੰਬਰ ਨੂੰ ਸੇਵ ਕਰ ਲਓ।"
                     Language.GUJARATI -> "જો કોઈ તકનીકી સમસ્યા હોય તો $supportNumber પર WhatsApp સંદેશ મોકલો. કૃપા કરીને આ નંબર સેવ કરી લો."
-                    Language.ENGLISH -> "If you face any technical issues, message on WhatsApp to $supportNumber. Please save this number."
+                    else -> "If you face any technical issues, message on WhatsApp to $supportNumber. Please save this number."
                 }
                 val supportBtnText = when (language) {
                     Language.TELUGU -> "WhatsApp మెసేజ్ ($supportNumber)"
                     Language.HINDI -> "WhatsApp संदेश ($supportNumber)"
                     Language.PUNJABI -> "WhatsApp ਸੁਨੇਹਾ ($supportNumber)"
                     Language.GUJARATI -> "WhatsApp સંદેશ ($supportNumber)"
-                    Language.ENGLISH -> "WhatsApp ($supportNumber)"
+                    else -> "WhatsApp ($supportNumber)"
                 }
                 val copyToastText = when (language) {
                     Language.TELUGU -> "$supportNumber కాపీ చేయబడింది. దయచేసి ఈ నంబర్‌ను సేవ్ చేసుకోండి."
                     Language.HINDI -> "$supportNumber कॉपी हो गया। कृपया नंबर सेव करें।"
                     Language.PUNJABI -> "$supportNumber ਕਾਪੀ ਹੋ ਗਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਨੰਬਰ ਸੇਵ ਕਰੋ।"
                     Language.GUJARATI -> "$supportNumber કોપી થયો. કૃપા કરીને નંબર સેવ કરો."
-                    Language.ENGLISH -> "$supportNumber copied! Please save this number."
+                    else -> "$supportNumber copied! Please save this number."
                 }
 
                 Surface(
@@ -1018,6 +1034,14 @@ fun UserProfilePageView(
                 Language.HINDI -> "क्षेत्र और भाषा (Region & Language)"
                 Language.PUNJABI -> "ਇਲਾਕਾ ਅਤੇ ਭਾਸ਼ਾ (Region & Language)"
                 Language.GUJARATI -> "વિસ્તાર અને ભાષા (Region & Language)"
+                Language.TAMIL -> "பகுதி & மொழி (Region & Language)"
+                Language.KANNADA -> "ಪ್ರದೇಶ & ಭಾಷೆ (Region & Language)"
+                Language.MALAYALAM -> "പ്രദേശം & ഭാഷ (Region & Language)"
+                Language.MARATHI -> "प्रदेश आणि भाषा (Region & Language)"
+                Language.BENGALI -> "অঞ্চল ও ভাষা (Region & Language)"
+                Language.ODIA -> "ଅଞ୍ଚଳ ଓ ଭାଷା (Region & Language)"
+                Language.ASSAMESE -> "অঞ্চল আৰু ভাষা (Region & Language)"
+                Language.URDU -> "علاقہ اور زبان (Region & Language)"
                 Language.ENGLISH -> "Region & Language"
             }
             val changeBtnText = when (language) {
@@ -1025,6 +1049,14 @@ fun UserProfilePageView(
                 Language.HINDI -> "बदलें"
                 Language.PUNJABI -> "ਬਦਲੋ"
                 Language.GUJARATI -> "બદલો"
+                Language.TAMIL -> "மாற்று"
+                Language.KANNADA -> "ಬದಲಾಯಿಸಿ"
+                Language.MALAYALAM -> "മാറ്റുക"
+                Language.MARATHI -> "बदला"
+                Language.BENGALI -> "পরিবর্তন করুন"
+                Language.ODIA -> "ବଦଳାନ୍ତୁ"
+                Language.ASSAMESE -> "সলনি কৰক"
+                Language.URDU -> "تبدیل کریں"
                 Language.ENGLISH -> "Change"
             }
 

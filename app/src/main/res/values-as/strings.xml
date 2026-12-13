@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">আলফা নিউজ</string>
+    <string name="home">হোম</string>
+    <string name="local_news">স্থানীয় বাতৰি</string>
+    <string name="create">পোষ্ট</string>
+    <string name="classifieds">বিজ্ঞাপন</string>
+    <string name="profile">প্ৰফাইল</string>
+    <string name="login">লগইন</string>
+    <string name="logout">লগআউট</string>
+    <string name="loading">লোড হৈছে...</string>
+    <string name="error">ত্ৰুটি</string>
+    <string name="retry">পুনৰ চেষ্টা কৰক</string>
+
+    <string name="news_language">বাতৰিৰ ভাষা</string>
+    <string name="about_us">আমাৰ বিষয়ে</string>
+    <string name="contact_us">যোগাযোগ কৰক</string>
+    <string name="privacy_policy">গোপনীয়তা নীতি</string>
+    <string name="terms_of_service">সেৱাৰ চৰ্তাৱলী</string>
+    <string name="content_policy">বিষয়বস্তু নীতি</string>
+    <string name="disclaimer">দাবী ত্যাগ</string>
+    <string name="ad_policy">বিজ্ঞাপন নীতি</string>
+    <string name="data_policy">ডাটা নীতি</string>
+    <string name="display_theme">ডিছপ্লে থীম</string>
+    <string name="notifications">জাননী</string>
+    <string name="push_notifications">পুশ্ব জাননী</string>
+    <string name="edit_profile">প্ৰফাইল সম্পাদনা</string>
+    <string name="id_card">পৰিচয় পত্ৰ</string>
+    <string name="login_signup">লগইন / পঞ্জীয়ন</string>
+    <string name="guest">অতিথি</string>
+    <string name="subscriber">সদস্য</string>
+    <string name="reporter">সাংবাদিক</string>
+    <string name="editor">সম্পাদক</string>
+    <string name="admin">প্ৰশাসক</string>
+    <string name="delete_account">একাউণ্ট মচক</string>
+    <string name="language_telugu">তেলুগু</string>
+    <string name="language_english">ইংৰাজী</string>
+    <string name="theme_light">লাইট</string>
+    <string name="theme_dark">ডাৰ্ক</string>
+    <string name="theme_system">ছিষ্টেম</string>
+    <string name="policies_info">নীতি আৰু তথ্য</string>
+    <string name="reporters">সাংবাদিকসকল</string>
+    <string name="reporters_directory">সাংবাদিক তালিকা</string>
+    <string name="select_state">ৰাজ্য বাছনি কৰক</string>
+    <string name="all_district_reporters">জিলা সাংবাদিক</string>
+    <string name="mandal_reporter_details">চক্ৰ সাংবাদিক তথ্য</string>
+    <string name="no_reporters_found">এই অঞ্চলত কোনো সাংবাদিক পোৱা নগল।</string>
+    <string name="storage_management">ষ্টৰেজ ব্যৱস্থাপনা</string>
+    <string name="current_cache_usage">বৰ্তমান ষ্টৰেজ ব্যৱহাৰ: %1$s</string>
+    <string name="clear_cache_now">কেশ্ব পৰিষ্কাৰ কৰক</string>
+    <string name="cache_cleared_success">কেশ্ব সফলতাৰে পৰিষ্কাৰ হল!</string>
+    <string name="notification_setting_error">জাননী ছেটিং আপডেট বিফল হল</string>
+    <string name="account_delete_error">একাউণ্ট মচাত সমস্যা: %1$s</string>
+
+    <!-- Main Screen Strings -->
+    <string name="update_required">সকলোৱে নতুন সংস্কৰণলৈ আপডেট কৰক</string>
+    <string name="update_downloaded">নতুন আপডেট ডাউনলোড হল। এতিয়াই ইনষ্টল কৰিবনে?</string>
+    <string name="update_now">এতিয়াই আপডেট কৰক</string>
+    <string name="post_news">বাতৰি পোষ্ট কৰক</string>
+    <string name="post_survey">সমীক্ষা পোষ্ট কৰক</string>
+    <string name="settings_onboarding">ইয়াত আপোনাৰ পছন্দ অনুসৰি ছেটিং সলনি কৰিব পাৰে</string>
+    <string name="rate_us_title">আমাৰ এপ ৰেট কৰক</string>
+    <string name="rate_us_text">আমাৰ এপ ভাল পালে Play Store-ত ৰেটিং দিয়ক। আপোনাৰ মতামত আমাৰ বাবে মূল্যৱান।</string>
+    <string name="rate_now">এতিয়াই ৰেট কৰক</string>
+    <string name="already_rated">ইতিমধ্যে ৰেট কৰিছো</string>
+    <string name="later">পিছত</string>
+
+    <!-- Admin Panel Strings -->
+    <string name="admin_panel">ব্যৱস্থাপনা পেনেল</string>
+    <string name="admin_dashboard">এডমিন ডেশ্ববৰ্ড</string>
+    <string name="manage_news">বাতৰি ব্যৱস্থাপনা</string>
+    <string name="manage_reporters">সাংবাদিক ব্যৱস্থাপনা</string>
+    <string name="messages">বাৰ্তা</string>
+    <string name="manage_users">ব্যৱহাৰকাৰী ব্যৱস্থাপনা</string>
+    <string name="ads_manager">বিজ্ঞাপন ব্যৱস্থাপক</string>
+    <string name="push_notifications_title">পুশ্ব জাননী</string>
+    <string name="web_scraping">বাতৰি সংগ্ৰহ</string>
+    <string name="gnews_dashboard">জিনিউজ ডেশ্ববৰ্ড</string>
+
+    <!-- Navigation Strings -->
+    <string name="nav_home">হোম</string>
+    <string name="nav_local">স্থানীয়</string>
+    <string name="nav_post">পোষ্ট</string>
+    <string name="nav_classifieds">বিজ্ঞাপন</string>
+    <string name="nav_profile">প্ৰফাইল</string>
+    <string name="nav_survey">সমীক্ষা</string>
+
+    <!-- News Feed Strings -->
+    <string name="news_preparing">উপ-সম্পাদকসকলে সতেজ বাতৰি প্ৰস্তুত কৰি আছে...</string>
+    <string name="no_news_available">বৰ্তমান বাতৰি উপলব্ধ নহয়। পিছত পুনৰ চেষ্টা কৰক।</string>
+    <string name="no_internet">ইণ্টাৰনেট সংযোগ নাই</string>
+    <string name="check_internet">আপোনাৰ ইণ্টাৰনেট সংযোগ পৰীক্ষা কৰি পুনৰ চেষ্টা কৰক।</string>
+    <string name="news_source">উৎস : %1$s</string>
+    <string name="share_news">বাতৰি শ্বেয়াৰ কৰক</string>
+    <string name="share_failed">শ্বেয়াৰ বিফল হল</string>
+    <string name="screenshot_failed">স্ক্ৰীনশ্বট বিফল হল</string>
+
+    <!-- Policy - About Us -->
+    <string name="about_us_title">আমাৰ বিষয়ে</string>
+    <string name="news_aggregator">সংবাদ মঞ্চ</string>
+    <string name="about_us_description">আলফা নিউজ সমগ্ৰ ভাৰতৰ স্থানীয় আৰু ৰাষ্ট্ৰীয় বাতৰিৰ এক নিৰ্ভৰযোগ্য মঞ্চ। বিশ্বাসযোগ্য উৎস আৰু আঞ্চলিক সাংবাদিকৰ পৰা তথ্য সংগ্ৰহ কৰি সংক্ষিপ্ত আৰু স্পষ্টভাৱে পাঠকৰ ওচৰলৈ লৈ যোৱা আমাৰ লক্ষ্য।</string>
+    <string name="time_valuable">আপোনাৰ সময় মূল্যৱান, সেয়েহে আমি মূল বাতৰি ৬০টা শব্দত আগবঢ়াওঁ।</string>
+    <string name="our_vision">আমাৰ লক্ষ্য</string>
+    <string name="our_vision_description">সংবাদ জগতত এক নিৰ্ভৰযোগ্য মঞ্চ হিচাপে থিয় দিয়াটোৱেই আমাৰ লক্ষ্য।</string>
+    <string name="our_values">আমাৰ মূল্যবোধ</string>
+    <string name="value_honesty">• সততা: প্ৰতিটো বাতৰিত সত্যতা আৰু স্বচ্ছতা।</string>
+    <string name="value_speed">• গতি: ঘটনা ঘটাৰ লগে লগে আপোনাৰ সন্মুখত।</string>
+    <string name="value_brevity">• সংক্ষিপ্ততা: অনাৱশ্যক বিৱৰণ নোহোৱাকৈ মূল সাৰাংশ।</string>
+    <string name="value_public_interest">• জনস্বাৰ্থ: সদায় ৰাইজৰ পক্ষত থিয় দি তেওঁলোকৰ কণ্ঠ হোৱা।</string>
+    <string name="dmca_policy">DMCA / বিষয়বস্তু আঁতৰোৱা নীতি</string>
+    <string name="dmca_description">আমি আনৰ কপিৰাইটক সন্মান কৰোঁ। কোনো বাতৰি বা ছবি লৈ আপত্তি থাকিলে আমাক জনাওক।</string>
+    <string name="dmca_email">ইমেইল: contact@alfanews.app</string>
+    <string name="dmca_response">আপোনাৰ অনুৰোধ পোৱাৰ ২৪ ঘণ্টাৰ ভিতৰত পৰ্যালোচনা কৰি ব্যৱস্থা লোৱা হব।</string>
+    <string name="thank_you">আমাৰ যাত্ৰাত সংগী হোৱাৰ বাবে ধন্যবাদ।</string>
+
+    <!-- Categories -->
+    <string name="cat_local">স্থানীয়</string>
+    <string name="cat_politics">ৰাজনীতি</string>
+    <string name="cat_crime">অপৰাধ</string>
+    <string name="cat_entertainment">মনোৰঞ্জন</string>
+    <string name="cat_sports">ক্ৰীড়া</string>
+    <string name="cat_business">ব্যৱসায়</string>
+    <string name="cat_technology">প্ৰযুক্তি</string>
+    <string name="cat_devotion">ভক্তি</string>
+    <string name="cat_agriculture">কৃষি</string>
+    <string name="cat_education_jobs">শিক্ষা/চাকৰি</string>
+    <string name="cat_health">স্বাস্থ্য</string>
+    <string name="cat_others">অন্যান্য</string>
+
+    <!-- Policy - Privacy Policy -->
+    <string name="privacy_policy_title">গোপনীয়তা নীতি</string>
+    <string name="privacy_intro">আলফা নিউজে আপোনাৰ গোপনীয়তাক সন্মান কৰে। আমাৰ এপৰ জৰিয়তে সংগ্ৰহ কৰা তথ্য কেনেকৈ ব্যৱহাৰ আৰু সুৰক্ষিত কৰা হয় সেয়া এই নীতিত বৰ্ণনা কৰা হৈছে।</string>
+    <string name="info_we_collect">আমি সংগ্ৰহ কৰা তথ্য</string>
+    <string name="pii_desc">• ব্যক্তিগত তথ্য: পঞ্জীয়নৰ সময়ত নাম, ইমেইল আৰু প্ৰফাইল ফটো।</string>
+    <string name="usage_data_desc">• ব্যৱহাৰৰ তথ্য: আপুনি পঢ়া বাতৰি আৰু ব্যৱহাৰ কৰা সুবিধা।</string>
+    <string name="device_info_desc">• ডিভাইচ তথ্য: ডিভাইচৰ প্ৰকাৰ, অপাৰেটিং ছিষ্টেম আৰু নেটৱৰ্ক তথ্য।</string>
+    <string name="how_we_use_info">তথ্যৰ ব্যৱহাৰ</string>
+    <string name="use_provide_service">• আমাৰ সেৱা প্ৰদান আৰু পৰিচালনাৰ বাবে।</string>
+    <string name="use_personalize">• আপোনাৰ ৰাজ্য আৰু জিলা অনুসৰি বাতৰি দেখুৱাবলৈ।</string>
+    <string name="use_improve">• সেৱা উন্নত আৰু নতুন সুবিধা তৈয়াৰ কৰিবলৈ।</string>
+    <string name="use_communicate">• গুৰুত্বপূৰ্ণ আপডেট আৰু জাননী পঠিয়াবলৈ।</string>
+    <string name="use_fraud_prevention">• প্ৰতাৰণা ৰোধ আৰু সুৰক্ষা নিশ্চিত কৰিবলৈ।</string>
+    <string name="data_security">ডাটা সুৰক্ষা</string>
+    <string name="data_security_desc">আপোনাৰ তথ্য সুৰক্ষিত ৰাখিবলৈ আমি উপযুক্ত কাৰিকৰী ব্যৱস্থা লওঁ। তথাপিও ইণ্টাৰনেটত 100%% সুৰক্ষা নিশ্চিত নহয়।</string>
+
+    <!-- Policy - Ad Policy -->
+    <string name="ad_policy_title">বিজ্ঞাপন নীতি</string>
+    <string name="ad_intro">আলফা নিউজৰ সেৱা বিনামূলীয়াকৈ দিবলৈ আমি এপ আৰু ৱেবছাইটত বিজ্ঞাপন দেখুৱাওঁ।</string>
+    <string name="ad_purpose">বিজ্ঞাপনৰ উদ্দেশ্য</string>
+    <string name="ad_pay_journalists">• সাংবাদিক আৰু কৰ্মচাৰীৰ পাৰিশ্ৰমিকৰ বাবে।</string>
+    <string name="ad_cover_costs">• চাৰ্ভাৰ আৰু কাৰিকৰী ব্যয় বহন কৰিবলৈ।</string>
+    <string name="ad_improve_service">• সেৱা নিৰন্তৰ উন্নত কৰিবলৈ।</string>
+    <string name="ad_partners">বিজ্ঞাপন সহযোগী</string>
+    <string name="ad_partners_desc">আমি Google AdMob-ৰ দৰে বিজ্ঞাপন নেটৱৰ্কৰ সৈতে কাম কৰোঁ।</string>
+    <string name="ad_types">বিজ্ঞাপনৰ প্ৰকাৰ</string>
+    <string name="ad_types_desc">বেনাৰ, ফুল-স্ক্ৰীন আৰু স্থানীয় বিজ্ঞাপন দেখা যাব পাৰে।</string>
+    <string name="user_choices">ব্যৱহাৰকাৰীৰ পছন্দ</string>
+    <string name="user_choices_desc">আপুনি মোবাইল ছেটিংত ব্যক্তিগতকৃত বিজ্ঞাপন নিয়ন্ত্ৰণ কৰিব পাৰে।</string>
+
+    <!-- Policy - Contact Us -->
+    <string name="contact_us_title">যোগাযোগ কৰক</string>
+    <string name="contact_intro">আমাৰ বাতৰি সেৱাৰ বিষয়ে কোনো প্ৰশ্ন বা পৰামৰ্শ আছেনে? আমাৰ সৈতে যোগাযোগ কৰক।</string>
+    <string name="send_message">আপোনাৰ বাৰ্তা পঠিয়াওক</string>
+    <string name="fill_details_error">অনুগ্ৰহ কৰি সকলো তথ্য পূৰণ কৰক।</string>
+    <string name="message_success">আপোনাৰ বাৰ্তা সফলতাৰে পালে! আমাৰ দলে শীঘ্ৰেই যোগাযোগ কৰিব।</string>
+    <string name="message_send_error">বাৰ্তা পঠিয়াওঁতে ত্ৰুটি: %1$s</string>
+    <string name="your_name">আপোনাৰ নাম</string>
+    <string name="phone_number">ফোন নম্বৰ</string>
+    <string name="message">বাৰ্তা</string>
+    <string name="sending">পঠিওৱা হৈছে...</string>
+    <string name="general_inquiries">সাধাৰণ অনুসন্ধানৰ বাবে:</string>
+    <string name="contact_by_email">ইমেইলৰ জৰিয়তে যোগাযোগ কৰিব পাৰে। আমি সোনকালে উত্তৰ দিম।</string>
+    <string name="our_office">আমাৰ কাৰ্যালয়:</string>
+
+    <!-- Policy - Content Policy -->
+    <string name="content_policy_title">বিষয়বস্তু নীতি</string>
+    <string name="content_policy_intro">আলফা নিউজ মঞ্চত নিৰাপদ আৰু সন্মানজনক পৰিৱেশ বজাই ৰাখিবলৈ আমি প্ৰতিশ্ৰুতিবদ্ধ।</string>
+    <string name="copyright_complaints">কপিৰাইট অভিযোগ:</string>
+    <string name="copyright_objection">কোনো লেখা বা ছবি লৈ আপত্তি থাকিলে ইমেইল কৰক।</string>
+    <string name="prohibited_content">নিষিদ্ধ বিষয়বস্তু</string>
+    <string name="hate_speech_desc">• ঘৃণা ভাষণ: ধৰ্ম, জাতি বা লিংগৰ ভিত্তিত হিংসা উচটনি দিয়া বিষয়বস্তু।</string>
+    <string name="harassment_desc">• হাৰাশাস্তি আৰু ভাবুকি: আনক ভাবুকি দিয়া বা অপমানজনক বিষয়বস্তু।</string>
+    <string name="obscenity_desc">• অশ্লীলতা: অশ্লীল ছবি বা ভিডিঅ।</string>
+    <string name="violence_desc">• হিংসা: অনাৱশ্যক হিংসা বা ভয়ংকৰ দৃশ্য।</string>
+
+    <!-- Policy - Data Collection Policy -->
+    <string name="data_collection_title">ডাটা সংগ্ৰহ নীতি</string>
+    <string name="data_collection_intro">উন্নত সেৱা দিবলৈ আমি কেৱল প্ৰয়োজনীয় তথ্যহে সংগ্ৰহ কৰোঁ।</string>
+    <string name="info_types">সংগ্ৰহ কৰা তথ্যৰ প্ৰকাৰ</string>
+    <string name="info_provided">1. আপুনি দিয়া তথ্য:</string>
+    <string name="account_info_desc">• একাউণ্ট তথ্য: Google লগইনৰ সময়ত নাম, ইমেইল আৰু ফটো।</string>
+    <string name="user_content_desc">• ব্যৱহাৰকাৰী বিষয়বস্তু: আপোনাৰ মন্তব্য আৰু পোষ্ট।</string>
+    <string name="info_automatic">2. স্বয়ংক্ৰিয়ভাৱে সংগ্ৰহ হোৱা তথ্য:</string>
+    <string name="usage_details_desc">• ব্যৱহাৰৰ বিৱৰণ: পঢ়া বাতৰি, লাইক আৰু শ্বেয়াৰ।</string>
+    <string name="technical_info_desc">• কাৰিকৰী তথ্য: ডিভাইচৰ প্ৰকাৰ, অএছ আৰু ব্ৰাউজাৰ তথ্য।</string>
+    <string name="location_info_desc">• স্থানৰ তথ্য: আপোনাৰ অনুমতিত স্থানীয় বাতৰিৰ বাবে জিলা/চক্ৰ।</string>
+    <string name="why_collect_info">কিয় তথ্য সংগ্ৰহ কৰোঁ</string>
+    <string name="why_personalize">• আপোনাৰ অঞ্চলৰ উপযুক্ত বাতৰি দেখুৱাবলৈ।</string>
+    <string name="why_analyze">• সেৱা বিশ্লেষণ আৰু উন্নত কৰিবলৈ।</string>
+    <string name="why_prevent_fraud">• প্ৰতাৰণা ৰোধ আৰু সুৰক্ষা বজাই ৰাখিবলৈ।</string>
+
+    <!-- Policy - Disclaimer -->
+    <string name="disclaimer_title">দাবী ত্যাগ</string>
+    <string name="aggregator_disclaimer">বাতৰি সংকলন দাবী ত্যাগ</string>
+    <string name="aggregator_disclaimer_desc">আলফা নিউজ এটা বাতৰি সংকলন আৰু আঞ্চলিক প্ৰতিবেদন মঞ্চ। আমাৰ সম্পাদকীয় ডেস্কে বিশ্বাসযোগ্য উৎসৰ পৰা বাতৰি প্ৰস্তুত কৰে।</string>
+    <string name="general_info_disclaimer">ইয়াত দিয়া তথ্য কেৱল সাধাৰণ তথ্যৰ উদ্দেশ্যে।</string>
+    <string name="takedown_policy">বিষয়বস্তু আঁতৰোৱা নীতি</string>
+    <string name="takedown_desc">কোনো বাতৰিত আপত্তি থাকিলে alfanews0861@gmail.com-লৈ ইমেইল কৰক বা \'ৰিপোৰ্ট\' টিপক।</string>
+    <string name="reliance_disclaimer">তথ্যৰ ওপৰত নিৰ্ভৰতা</string>
+    <string name="reliance_desc">এই তথ্যৰ ভিত্তিত লোৱা যিকোনো সিদ্ধান্তৰ দায়িত্ব সম্পূৰ্ণ আপোনাৰ।</string>
+
+    <!-- News Reporting & Mini Disclaimer -->
+    <string name="article_disclaimer_note">এই বাতৰি বিশ্বাসযোগ্য ৰাজহুৱা উৎস, নাগৰিক সাংবাদিক আৰু আমাৰ সম্পাদকীয় ডেস্কৰ দ্বাৰা প্ৰস্তুত। আপত্তি থাকিলে \'ৰিপোৰ্ট\' কৰক।</string>
+    <string name="report">ৰিপোৰ্ট</string>
+    <string name="report_news">এই বাতৰি ৰিপোৰ্ট কৰক</string>
+    <string name="report_reason_title">ৰিপোৰ্টৰ কাৰণ বাছনি কৰক:</string>
+    <string name="report_reason_fake">ভুল বা বিভ্ৰান্তিকৰ তথ্য</string>
+    <string name="report_reason_defamation">মানহানি / ব্যক্তিগত আক্ৰমণ</string>
+    <string name="report_reason_hate">ঘৃণা ভাষণ / সাম্প্ৰদায়িক উত্তেজনা</string>
+    <string name="report_reason_inappropriate">অনুচিত / অশ্লীল বিষয়বস্তু</string>
+    <string name="report_reason_other">অন্যান্য সমস্যা</string>
+    <string name="report_submit">ৰিপোৰ্ট জমা দিয়ক</string>
+    <string name="report_submitting">জমা দিয়া হৈছে...</string>
+    <string name="report_success">ধন্যবাদ! আপোনাৰ ৰিপোৰ্ট পৰ্যালোচনাৰ বাবে পঠিওৱা হৈছে।</string>
+    <string name="report_error">ৰিপোৰ্ট জমা দিয়াত বিফল হল। পুনৰ চেষ্টা কৰক।</string>
+
+    <!-- Policy - Terms of Service -->
+    <string name="tos_title">সেৱাৰ চৰ্তাৱলী</string>
+    <string name="tos_welcome">আলফা নিউজলৈ স্বাগতম। এই সেৱা ব্যৱহাৰ কৰি আপুনি এই চৰ্তাৱলী মানি লৈছে।</string>
+    <string name="tos_use_service">1. সেৱাৰ ব্যৱহাৰ</string>
+    <string name="tos_use_desc">আপুনি কেৱল বৈধ উদ্দেশ্যেহে আমাৰ সেৱা ব্যৱহাৰ কৰিব।</string>
+    <string name="tos_user_accounts">2. ব্যৱহাৰকাৰী একাউণ্ট</string>
+    <string name="tos_accounts_desc">আপোনাৰ একাউণ্টৰ সুৰক্ষাৰ দায়িত্ব আপোনাৰ।</string>
+    <string name="tos_ip_rights">3. বৌদ্ধিক সম্পত্তি অধিকাৰ</string>
+    <string name="tos_ip_desc">এই মঞ্চৰ মূল বিষয়বস্তু আৰু ডিজাইন আলফা নিউজৰ সম্পত্তি।</string>
+    <string name="tos_user_content">4. ব্যৱহাৰকাৰী বিষয়বস্তু</string>
+    <string name="tos_user_content_desc">আপুনি পোষ্ট কৰা বিষয়বস্তুৰ সম্পূৰ্ণ দায়িত্ব আপোনাৰ।</string>
+    <string name="tos_termination">5. সেৱা বন্ধ</string>
+    <string name="tos_termination_desc">চৰ্ত উলংঘা কৰিলে একাউণ্ট স্থগিত কৰাৰ অধিকাৰ আমাৰ আছে।</string>
+    <string name="tos_changes">6. চৰ্তাৱলীৰ পৰিৱৰ্তন</string>
+    <string name="tos_changes_desc">আমি যিকোনো সময়তে এই চৰ্তাৱলী আপডেট কৰিব পাৰোঁ।</string>
+
+    <!-- File Picker -->
+    <string name="select_media">মিডিয়া বাছনি কৰক</string>
+    <string name="camera">কেমেৰা</string>
+    <string name="gallery">গেলেৰী</string>
+    <string name="cancel">বাতিল</string>
+
+    <!-- Classifieds -->
+    <string name="title_classifieds">বিজ্ঞাপন</string>
+    <string name="my_ads">মোৰ বিজ্ঞাপন</string>
+    <string name="ad_details">বিৱৰণ</string>
+    <string name="post_ad">বিজ্ঞাপন দিয়ক</string>
+    <string name="price_not_available">মূল্য উপলব্ধ নহয়</string>
+    <string name="seller">বিক্ৰেতা</string>
+    <string name="call_now">কল কৰক</string>
+    <string name="chat_now">চেট কৰক</string>
+    <string name="no_ads_found">কোনো বিজ্ঞাপন পোৱা নগল।</string>
+    <string name="login_to_post_ad">বিজ্ঞাপন দিবলৈ অনুগ্ৰহ কৰি লগইন কৰক।</string>
+    <string name="go_back">উভতি যাওক</string>
+    <string name="ad_deleted">বিজ্ঞাপন মচা হল</string>
+    <string name="loading_ads">বিজ্ঞাপন লোড হৈছে...</string>
+    <string name="whatsapp_message">নমস্কাৰ, আপোনাৰ \'%1$s\' বিজ্ঞাপনটোৰ বিষয়ে অধিক জানিব বিচাৰোঁ।</string>
+
+    <!-- Classified Categories -->
+    <string name="cls_real_estate">ৰিয়েল ইষ্টেট</string>
+    <string name="cls_vehicles">যানবাহন</string>
+    <string name="cls_electronics">ইলেক্ট্ৰনিকছ</string>
+    <string name="cls_jobs">চাকৰি</string>
+    <string name="cls_services">সেৱা</string>
+    <string name="cls_furniture">আচবাব</string>
+    <string name="cls_personal">ব্যক্তিগত</string>
+    <string name="cls_others">অন্যান্য</string>
+
+    <!-- Post News -->
+    <string name="news_details">বাতৰিৰ বিৱৰণ</string>
+    <string name="headline">শিৰোনাম</string>
+    <string name="news_content">বাতৰিৰ বিস্তৃত</string>
+    <string name="region_category">অঞ্চল আৰু বিভাগ</string>
+    <string name="state">ৰাজ্য</string>
+    <string name="district">জিলা</string>
+    <string name="mandal">চক্ৰ / খণ্ড</string>
+    <string name="location_placeholder">স্থান (চক্ৰ/গাঁও)</string>
+    <string name="category">বিভাগ</string>
+    <string name="news_media">বাতৰিৰ মিডিয়া</string>
+    <string name="upload">আপলোড</string>
+    <string name="youtube_link">ইউটিউব লিংক (ঐচ্ছিক)</string>
+    <string name="publish_news">বাতৰি প্ৰকাশ কৰক</string>
+    <string name="update_news">বাতৰি আপডেট কৰক</string>
+    <string name="uploading_media">মিডিয়া আপলোড হৈছে...</string>
+    <string name="uploading_video_progress">ভিডিঅ আপলোড হৈছে: %1$d%%</string>
+    <string name="uploading_photo">ফটো আপলোড হৈছে...</string>
+    <string name="sending_news_to_server">উপ-সম্পাদকসকলে আপোনাৰ বাতৰি পৰ্যালোচনা কৰি আছে...</string>
+    <string name="video_duration_limit">ভিডিঅৰ দৈৰ্ঘ্য ১০ মিনিটৰ কম হব লাগিব।</string>
+    <string name="news_published_successfully">বাতৰি জমা হল! উপ-সম্পাদকৰ পৰ্যালোচনাৰ পিছত প্ৰকাশিত হব।</string>
+    <string name="news_updated_successfully">বাতৰি আপডেট হল! সম্পাদকীয় পৰ্যালোচনা চলি আছে।</string>
+    <string name="error_publishing_news">বাতৰি প্ৰকাশত ত্ৰুটি: %1$s</string>
+    <string name="camera_permission_required">কেমেৰাৰ অনুমতি প্ৰয়োজন</string>
+    <string name="telangana">তেলেংগানা</string>
+    <string name="andhra_pradesh">অন্ধ্ৰপ্ৰদেশ</string>
+    <string name="global_news_label">ৰাজ্যিক বাতৰি</string>
+    <string name="global_news_desc">এইটো চালু কৰিলে ৰাজ্যৰ সকলো পাঠকে দেখিব পাৰিব।</string>
+
+    <!-- Reporting -->
+    <string name="citizen_journalism">নাগৰিক সাংবাদিকতা</string>
+    <string name="join_reporter">সাংবাদিক হিচাপে যোগ দিয়ক</string>
+    <string name="reporter_registration">সাংবাদিক পঞ্জীয়ন</string>
+    <string name="apply_now">এতিয়াই আবেদন কৰক</string>
+
+    <!-- Create Menu -->
+    <string name="what_to_post">আপুনি কি পোষ্ট কৰিব বিচাৰে?</string>
+    <string name="share_story">আপোনাৰ অঞ্চলৰ বাতৰি সকলোৰে সৈতে শ্বেয়াৰ কৰক।</string>
+    <string name="public_submission">ৰাইজৰ প্ৰতিবেদন</string>
+    <string name="reporter_staff_desk">সাংবাদিক ডেস্ক</string>
+    <string name="join_team">আমাৰ সাংবাদিক দলত যোগ দিয়ক</string>
+    <string name="buy_sell_services">কিনা-বেচা আৰু সেৱা</string>
+    <string name="go_back_home">হোমলৈ উভতি যাওক</string>
+    <string name="post_new_classified">নতুন বিজ্ঞাপন দিয়ক</string>
+    <string name="post_new_news">নতুন বাতৰি পোষ্ট কৰক</string>
+
+    <!-- Join Reporter -->
+    <string name="reporter_benefits_title">কিয় সাংবাদিক হিচাপে যোগ দিব?</string>
+    <string name="reporter_benefit_1">• স্থানীয় বাতৰি তাৎক্ষণিক শ্বেয়াৰ কৰক</string>
+    <string name="reporter_benefit_2">• আপোনাৰ পাঠক বঢ়াওক</string>
+    <string name="reporter_benefit_3">• পেছাদাৰী পৰিচয় পত্ৰ</string>
+    <string name="reporter_benefit_4">• বিজ্ঞাপনৰ জৰিয়তে উপাৰ্জন</string>
+    <string name="fill_reporter_details">আবেদনৰ বাবে আপোনাৰ তথ্য পূৰণ কৰক</string>
+    <string name="application_submitted">আবেদন সফলতাৰে জমা হল!</string>
+    <string name="already_reporter">আপুনি ইতিমধ্যে এজন সাংবাদিক!</string>
+
+    <!-- Join Reporter Form -->
+    <string name="reporter_app_form">সাংবাদিক আবেদন ফৰ্ম</string>
+    <string name="reporter_rules_title">সাংবাদিক নিয়মাৱলী</string>
+    <string name="reporter_rules_subtitle">আবেদনৰ আগতে তলৰ নিয়মসমূহ পঢ়ক:</string>
+    <string name="reporter_rule_1_title">দৈনিক বাতৰি পোষ্ট</string>
+    <string name="reporter_rule_1_desc">আপোনাৰ অঞ্চলৰ পৰা প্ৰতিদিনে অন্ততঃ এটা বাতৰি পোষ্ট কৰিব লাগিব।</string>
+    <string name="reporter_rule_2_title">দ্ৰুত আৰু সঠিক প্ৰতিবেদন</string>
+    <string name="reporter_rule_2_desc">সঠিক তথ্যসহ সোনকালে বাতৰি পঠিয়াব লাগিব।</string>
+    <string name="reporter_rule_3_title">গুণগত মান আৰু ব্যৱস্থাপনা অধিকাৰ</string>
+    <string name="reporter_rule_3_desc">মানসম্পন্ন বাতৰি দিব নোৱাৰিলে নতুন সাংবাদিক নিয়োগৰ অধিকাৰ ব্যৱস্থাপনাৰ আছে।</string>
+    <string name="reporter_rule_4_title">অবৈতনিক সেৱা</string>
+    <string name="reporter_rule_4_desc">বৰ্তমান বাতৰি পোষ্টৰ বাবে পোনপটীয়া বেতন নাই।</string>
+    <string name="reporter_rules_agree_checkbox">মই ওপৰৰ সকলো নিয়ম পঢ়ি সন্মত হৈছোঁ।</string>
+    <string name="reporter_agree_and_continue">সন্মত হৈ আগবাঢ়ক</string>
+    <string name="reporter_login_required_title">পঞ্জীয়ন প্ৰয়োজন</string>
+    <string name="reporter_login_required_desc">সাংবাদিক হিচাপে আবেদন কৰিবলৈ প্ৰথমে লগইন কৰক।</string>
+    <string name="reporter_login_button">লগইন / পঞ্জীয়ন</string>
+    <string name="app_auto_approved_success">অভিনন্দন! %1$s অঞ্চলৰ সাংবাদিক হিচাপে আপুনি নিযুক্ত হল।</string>
+    <string name="full_name">সম্পূৰ্ণ নাম</string>
+    <string name="father_name">পিতৃৰ নাম</string>
+    <string name="phone_number_label">ফোন নম্বৰ</string>
+    <string name="region_details">অঞ্চলৰ বিৱৰণ</string>
+    <string name="select_district">জিলা বাছনি কৰক</string>
+    <string name="select_mandal">চক্ৰ বাছনি কৰক</string>
+    <string name="no_mandals_available">কোনো চক্ৰ উপলব্ধ নহয়</string>
+    <string name="position">পদবী</string>
+    <string name="interested_category">আগ্ৰহী বিভাগ (যেনে: ৰাজনীতি, ক্ৰীড়া)</string>
+    <string name="education_qualification">শিক্ষাগত অৰ্হতা</string>
+    <string name="current_organization">বৰ্তমান প্ৰতিষ্ঠান</string>
+    <string name="additional_message">অতিৰিক্ত বাৰ্তা (ঐচ্ছিক)</string>
+    <string name="message_placeholder">আপোনাৰ বিষয়ে ইয়াত লিখক...</string>
+    <string name="submit">জমা দিয়ক</string>
+    <string name="congratulations">অভিনন্দন!</string>
+    <string name="ok">ঠিক আছে</string>
+    <string name="fill_all_details">অনুগ্ৰহ কৰি সকলো তথ্য পূৰণ কৰক</string>
+    <string name="app_success_logged_in">ধন্যবাদ, আপোনাৰ আবেদন পৰ্যালোচনা কৰা হৈছে।</string>
+    <string name="app_reapplication_review_pending">ধন্যবাদ। আপোনাৰ আবেদন এডমিনে পৰ্যালোচনা কৰিব।</string>
+    <string name="app_success_guest">ধন্যবাদ, আপোনাৰ আবেদন পৰ্যালোচনাধীন। অনুগ্ৰহ কৰি লগইন কৰক।</string>
+    <string name="submission_failed">আবেদন বিফল হল: %1$s</string>
+    <string name="district_staff_reporter">জিলা সাংবাদিক</string>
+    <string name="mandal_reporter">চক্ৰ সাংবাদিক</string>
+
+    <!-- Login -->
+    <string name="welcome_back">স্বাগতম</string>
+    <string name="login_desc">বাতৰি আৰু বিজ্ঞাপন পোষ্ট কৰিবলৈ আলফা নিউজত লগইন কৰক।</string>
+    <string name="google_login">Google-ৰে লগইন</string>
+    <string name="privacy_consent">লগইন কৰি আপুনি আমাৰ গোপনীয়তা নীতি আৰু চৰ্তাৱলী মানি লৈছে।</string>
+    <string name="login_error">লগইন বিফল হল: %1$s</string>
+    <string name="explore_news_world">সংবাদ জগতত প্ৰৱেশ কৰক</string>
+    <string name="or_separator">নাইবা</string>
+    <string name="send_otp">OTP পঠিয়াওক</string>
+    <string name="enter_otp">OTP দিয়ক</string>
+    <string name="invalid_otp">ভুল OTP</string>
+    <string name="otp_send_failed">OTP পঠিওৱা বিফল হল</string>
+    <string name="change_mobile_number">মোবাইল নম্বৰ সলনি কৰক</string>
+    <string name="enter_valid_phone">সঠিক ১০টা অংকৰ মোবাইল নম্বৰ দিয়ক</string>
+    <string name="technical_error">কাৰিকৰী ত্ৰুটি ঘটিছে</string>
+    <string name="google_login_failed">Google লগইন বিফল: %1$s</string>
+    <string name="google_id_token_missing">Google ID টোকেন পোৱা নগল</string>
+
+    <!-- Admin & Dashboard -->
+    <string name="active_page">সক্ৰিয় পৃষ্ঠা: %1$s</string>
+    <string name="profile_updated">প্ৰফাইল সফলতাৰে আপডেট হল!</string>
+    <string name="profile_update_failed">প্ৰফাইল আপডেট বিফল: %1$s</string>
+    <string name="authorized_signature">অনুমোদিত স্বাক্ষৰ</string>
+    <string name="verify_reporter">সাংবাদিক যাচাই কৰক</string>
+    <string name="manage_ads">বিজ্ঞাপন ব্যৱস্থাপনা</string>
+    <string name="scraping_dashboard">বাতৰি সংগ্ৰহ পেনেল</string>
+    <string name="user_mgmt">ব্যৱহাৰকাৰী ব্যৱস্থাপনা</string>
+    <string name="admin_notify">এডমিন জাননী</string>
+    <string name="gnews">GNews</string>
+    <string name="post_update">পোষ্ট আপডেট কৰক</string>
+    <string name="post_publish">পোষ্ট প্ৰকাশ কৰক</string>
+    <string name="verified_by_reporter">সাংবাদিকৰ দ্বাৰা যাচাইকৃত</string>
+    <string name="unverified">অযাচাইকৃত</string>
+    <string name="delete">মচক</string>
+    <string name="edit">সম্পাদনা</string>
+    <string name="confirm">নিশ্চিত কৰক</string>
+
+    <!-- UI - Miscellaneous -->
+    <string name="detecting_location">আপোনাৰ অঞ্চল চিনাক্ত কৰা হৈছে...</string>
+    <string name="select_district_prompt">অনুগ্ৰহ কৰি আপোনাৰ জিলা বাছনি কৰক</string>
+    <string name="no_news_in_district">এই জিলাত বাতৰি নাই</string>
+    <string name="go_to_home">হোম পেজলৈ যাওক</string>
+    <string name="news_not_available">বাতৰি উপলব্ধ নহয়</string>
+    <string name="splash_tagline_1">এক মিনিটত বাতৰি.. মুহূৰ্ততে আপোনাৰ সন্মুখত।</string>
+    <string name="splash_tagline_2">সত্যৰ সৈতে আপোচহীন.. প্ৰকৃত বাতৰি</string>
+    <string name="splash_tagline_3">বাতৰি কোলাহল নহয়.. ই প্ৰকৃত তথ্য।</string>
+    <string name="splash_tagline_4">কোটি মানুহৰ হৃদস্পন্দন</string>
+    <string name="word_straight">পোনপটীয়া</string>
+    <string name="word_no_hammer">সহজ</string>
+    <string name="word_concise">সংক্ষিপ্ত</string>
+    <string name="error_occurred">ত্ৰুটি ঘটিছে: %1$s</string>
+
+    <!-- UI/Other -->
+    <string name="back">উভতি যাওক</string>
+    <string name="close">বন্ধ কৰক</string>
+    <string name="menu">মেনু</string>
+    <string name="news">বাতৰি</string>
+    <string name="district_desc">জিলা</string>
+    <string name="sponsored_content">প্ৰচাৰমূলক বিষয়বস্তু</string>
+    <string name="weather_report_label">বতৰৰ খবৰ</string>
+    <string name="weather_temperature">তাপমাত্ৰা</string>
+    <string name="weather_feels_like">অনুভূত তাপমাত্ৰা</string>
+    <string name="weather_humidity">আৰ্দ্ৰতা</string>
+    <string name="weather_wind">বতাহ</string>
+    <string name="weather_upcoming">অহা ৩ দিন</string>
+    <string name="weather_today">আজি</string>
+    <string name="weather_tomorrow">কাইলৈ</string>
+    <string name="loading_dots">লোড হৈছে...</string>
+
+    <!-- Edit Profile -->
+    <string name="display_name">নাম</string>
+    <string name="phone_whatsapp">ফোন নম্বৰ (WhatsApp)</string>
+    <string name="mobile_placeholder">১০টা অংকৰ মোবাইল নম্বৰ</string>
+    <string name="address_full">সম্পূৰ্ণ ঠিকনা (পৰিচয় পত্ৰৰ বাবে)</string>
+    <string name="address_placeholder">ঘৰ নং, ৰাস্তা, চক্ৰ...</string>
+    <string name="profile_photo">প্ৰফাইল ফটো</string>
+    <string name="choose_photo">ফটো বাছনি কৰক</string>
+    <string name="auth_signature_admin">অনুমোদিত স্বাক্ষৰ (কেৱল এডমিন)</string>
+    <string name="auth_signature_desc">এই স্বাক্ষৰ সকলো সাংবাদিক পৰিচয় পত্ৰত দেখা যাব।</string>
+    <string name="choose_signature">স্বাক্ষৰ বাছনি কৰক</string>
+    <string name="skip">এৰাই চলক</string>
+    <string name="save">সংৰক্ষণ</string>
+
+    <!-- Login Screen -->
+    <string name="technical_error_with_message">কাৰিকৰী ত্ৰুটি: %1$s</string>
+    <string name="google_sign_in_failed">Google লগইন বিফল। কোড: %1$d</string>
+    <string name="invalid_otp_with_message">ভুল OTP: %1$s</string>
+    <string name="otp_send_failed_with_message">OTP পঠিয়াব নোৱাৰিলে: %1$s</string>
+    <string name="firestore_error">ডাটাবেছ ত্ৰুটি</string>
+    <string name="firebase_user_null">ব্যৱহাৰকাৰী তথ্য নাই</string>
+    <string name="login_error_auto_verification_failed">লগইন বিফল হল</string>
+    <string name="user_default_name">ব্যৱহাৰকাৰী</string>
+    <string name="google_login_status_code">স্থিতি কোড: %1$s</string>
+    <string name="unknown_error">অজ্ঞাত ত্ৰুটি</string>
+    <string name="unknown_exception">অজ্ঞাত সমস্যা</string>
+    <string name="firestore_profile_creation_failed">প্ৰফাইল সৃষ্টি বিফল</string>
+    <string name="copyright_text">© 2024 Alfa News. সৰ্বস্বত্ব সংৰক্ষিত।</string>
+    <string name="google_logo_text">G</string>
+</resources>

@@ -17,6 +17,7 @@ import com.alfanews.telugu.services.AnalyticsService
 import com.alfanews.telugu.services.FirebaseService
 import com.alfanews.telugu.utils.PreferenceManager
 import com.alfanews.telugu.utils.Constants
+import com.alfanews.telugu.utils.EditionRegistry
 import com.alfanews.telugu.BuildConfig
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -124,24 +125,42 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
                     ads
                 }
                 
+                val userStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
+                    prefs.selectedState,
+                    district
+                ) ?: prefs.getEffectiveStateCode()
+                val userState = userStateCode.code
+                val isTeluguEdition = userStateCode == com.alfanews.telugu.utils.StateCode.AP ||
+                    userStateCode == com.alfanews.telugu.utils.StateCode.TS
+                val teluguScriptRegex = Regex("[\\u0C00-\\u0C7F]")
+
                 val validAds = allAds.filter { ad ->
-                    // district null అయితే (user location unknown) - targetDistrict == "ALL" ads మాత్రమే చూపించు
+                    val targetDist = ad.targetDistrict.trim()
                     val isForDistrict = if (district == null) {
-                        ad.targetDistrict == "ALL"
+                        targetDist.equals("ALL", ignoreCase = true) || targetDist.isEmpty()
                     } else {
-                        ad.targetDistrict == "ALL" || ad.targetDistrict == district
+                        targetDist.equals("ALL", ignoreCase = true) ||
+                            targetDist.isEmpty() ||
+                            targetDist.equals(district, ignoreCase = true)
                     }
-                    // targetState filter: "ALL" అయితే అందరికీ, లేదా user state కి match అయితే
-                    val userState = if (district != null) {
-                        val tsDistricts = com.alfanews.telugu.utils.Constants.TS_DISTRICTS
-                        val apDistricts = com.alfanews.telugu.utils.Constants.AP_DISTRICTS
-                        when {
-                            tsDistricts.contains(district) -> "TS"
-                            apDistricts.contains(district) -> "AP"
-                            else -> null
-                        }
-                    } else null
-                    val isForState = ad.targetState == "ALL" || userState == null || ad.targetState == userState
+
+                    // Strict multi-state targetState isolation across all 36 states/UTs
+                    val rawTargetState = ad.targetState.trim()
+                    val isAllStates = rawTargetState.equals("ALL", ignoreCase = true) || rawTargetState.isEmpty()
+                    val isForState = if (isAllStates) {
+                        val inferredDistState = if (targetDist.isNotEmpty() && !targetDist.equals("ALL", ignoreCase = true)) {
+                            com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, targetDist)
+                        } else null
+                        val hasLegacyTeluguText = !isTeluguEdition && (
+                            teluguScriptRegex.containsMatchIn(ad.actionText) ||
+                                teluguScriptRegex.containsMatchIn(targetDist)
+                            )
+                        (inferredDistState == null || inferredDistState == userStateCode) && !hasLegacyTeluguText
+                    } else {
+                        val resolvedTargetState = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(rawTargetState, null)
+                        resolvedTargetState == userStateCode || rawTargetState.equals(userState, ignoreCase = true)
+                    }
+
                     val isWithinDate = if (ad.adType == com.alfanews.telugu.models.AdType.TIME_BASED_FIXED) {
                         (ad.startDate ?: 0) <= now && (ad.endDate ?: Long.MAX_VALUE) >= now
                     } else true
@@ -206,8 +225,13 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         _shouldScrollToTop.value = true
     }
 
-    private suspend fun fetchPostAcrossCollections(postId: String, primaryCollection: String): NewsPost? {
-        val cols = listOf(primaryCollection, "news", "news_hi", "news_pa", "news_gu", "news_en", "localAds").distinct()
+    private suspend fun fetchPostAcrossCollections(
+        postId: String,
+        primaryCollection: String,
+        preferredCollection: String? = null
+    ): NewsPost? {
+        val validPreferred = preferredCollection?.takeIf { it in EditionRegistry.ALL_COLLECTIONS || it == "localAds" }
+        val cols = (listOfNotNull(validPreferred, primaryCollection) + EditionRegistry.ALL_COLLECTIONS + listOf("localAds")).distinct()
         for (col in cols) {
             try {
                 val doc = FirebaseService.db.collection(col).document(postId).get().await()
@@ -297,12 +321,17 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
      * - OTHER DISTRICTS' local news are STRICTLY FILTERED OUT!
      */
     private fun isPostAllowedForHomeFeed(post: NewsPost, userDistrict: String?, userState: String?): Boolean {
+        // 0. Pan-India National/General Broadcasts are universal for all 36 states & UTs
+        if (post.isNationalBroadcast || post.stateCode.equals("NATIONAL", ignoreCase = true)) {
+            return true
+        }
+
         val userStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
             prefs.selectedState?.code ?: userState,
             userDistrict
         )
 
-        // 1. Strict State Isolation across all 9 states (including AP vs TS, regardless of isGlobal)
+        // 1. Strict State Isolation across all 36 states (including AP vs TS, regardless of isGlobal)
         if (userStateCode != null && userState != "BOTH") {
             val postStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
                 post.stateCode ?: post.state,
@@ -333,12 +362,26 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
             return true
         }
 
-        // 3. District Check: Is this a local district post?
+        // 3. District Check: Is this a local district post (all 13 languages)?
         val postDist = post.district?.trim()
-        val hasLocalCategory = post.category?.trim() == "జిల్లా వార్త" || 
-                               post.category?.trim() == "స్థానిక" || 
-                               post.categories.any { it.trim() == "జిల్లా వార్త" || it.trim() == "Local" || it.trim() == "స్థానిక" }
-        
+        val localCategoryLabels = setOf(
+            "జిల్లా వార్త", "జిల్లా వార్తలు", "స్థానిక", "local", "district", "district news",
+            "जिला समाचार", "ज़िला ख़बर", "स्थानीय",
+            "ਜ਼ਿਲ੍ਹਾ ਖ਼ਬਰ", "ਸਥਾਨਕ",
+            "જિલ્લા સમાચાર", "સ્થાનિક",
+            "மாவட்ட செய்தி", "உள்ளூர்",
+            "ಜಿಲ್ಲಾ ಸುದ್ದಿ", "ಸ್ಥಳೀಯ",
+            "ജില്ലാ വാർത്ത", "പ്രാദേശികം",
+            "जिल्हा बातमी", "स्थानिक",
+            "জেলার খবর", "স্থানীয়",
+            "ଜିଲ୍ଲା ଖବର", "ସ୍ଥାନୀୟ",
+            "জিলাৰ বাতৰি", "স্থানীয়",
+            "ضلعی خبریں", "مقامی"
+        )
+        val catLower = post.category?.trim()?.lowercase() ?: ""
+        val hasLocalCategory = catLower in localCategoryLabels ||
+            post.categories.any { it.trim().lowercase() in localCategoryLabels }
+
         val isSpecificDistrict = !postDist.isNullOrBlank() && Constants.isSpecificDistrict(postDist)
 
         if (hasLocalCategory || isSpecificDistrict) {
@@ -372,7 +415,8 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         currentUser: User?,
         initialPostId: String? = null,
         forceRefresh: Boolean = false,
-        isExplicitScrollToTop: Boolean = false
+        isExplicitScrollToTop: Boolean = false,
+        preferredCollection: String? = null
     ) {
         if (prefs.cachedMinVersionCode > BuildConfig.VERSION_CODE) {
             Log.w("NewsFeedVM", "Force update required (cachedMinVersionCode: ${prefs.cachedMinVersionCode} > ${BuildConfig.VERSION_CODE}). Skipping loadNews to avoid egress.")
@@ -407,8 +451,10 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
             } ?: prefs.detectedDistrict?.takeIf {
                 Constants.isSpecificDistrict(it) &&
                     com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, it) == activeStateCodeForFeed
-            } ?: stateDefaultDist ?: "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు"
-            prefs.selectedDistrict = validFallback
+            } ?: stateDefaultDist ?: if (activeStateCodeForFeed == com.alfanews.telugu.utils.StateCode.AP) "శ్రీ పొట్టి శ్రీరాములు నెల్లూరు" else ""
+            if (validFallback.isNotBlank()) {
+                prefs.selectedDistrict = validFallback
+            }
             validFallback
         }
         _userDistrict.value = district
@@ -471,7 +517,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
 
                 val initialTargetDeferred = async(Dispatchers.IO) {
                     if (!initialPostId.isNullOrBlank()) {
-                        fetchPostAcrossCollections(initialPostId, collectionName)?.also {
+                        fetchPostAcrossCollections(initialPostId, collectionName, preferredCollection)?.also {
                             pinnedPost = it
                         }
                     } else null

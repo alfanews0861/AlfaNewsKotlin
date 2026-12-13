@@ -793,6 +793,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (isAdminStaff && !isReporter) {
             reporterConvListener = FirebaseService.db.collection("reporter_conversations")
                 .whereGreaterThan("unreadCountForAdmin", 0)
+                .limit(50)
                 .addSnapshotListener { snapshot, e ->
                     if (e != null || snapshot == null) return@addSnapshotListener
                     unreadConvCount = snapshot.documents.sumOf { (it.getLong("unreadCountForAdmin") ?: 0L).toInt() }
@@ -1744,6 +1745,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     messaging.unsubscribeFromTopic("breaking_news").await()
                     prefs.subscribedEditionTopic?.takeIf { it.isNotBlank() }?.let { edTopic ->
                         try { messaging.unsubscribeFromTopic(edTopic).await() } catch (_: Exception) {}
+                    }
+                    prefs.subscribedLanguageTopic?.takeIf { it.isNotBlank() }?.let { langTopic ->
+                        try { messaging.unsubscribeFromTopic(langTopic).await() } catch (_: Exception) {}
                     }
                     NotificationHelper.syncDistrictTopic(getApplication(), null)
                     interests.forEach { category ->

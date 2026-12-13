@@ -122,6 +122,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   content: {
     telugu: string;
@@ -130,6 +138,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   fullStory?: {
     telugu: string;
@@ -138,6 +154,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   mediaUrl: string;
   mediaUrls?: string[];
@@ -178,6 +202,8 @@ export interface NewsPost {
   isCitizen?: boolean;
   isReporter?: boolean;
   isSpecialStory?: boolean;
+  isNationalBroadcast?: boolean;
+  broadcastGroupId?: string;
   qualityScore?: number;
   webOnly?: boolean;
   originalReporterId?: string;
@@ -211,6 +237,14 @@ export enum Language {
     HINDI = 'hi',
     PUNJABI = 'pa',
     GUJARATI = 'gu',
+    TAMIL = 'ta',
+    KANNADA = 'kn',
+    MALAYALAM = 'ml',
+    MARATHI = 'mr',
+    BENGALI = 'bn',
+    ODIA = 'or',
+    ASSAMESE = 'as',
+    URDU = 'ur',
     ENGLISH = 'en'
 }
 
@@ -234,6 +268,8 @@ export interface ClassifiedAd {
   price: number;
   category: string;
   location: string;
+  stateCode?: string;
+  district?: string;
   imageUrl: string;
   contactPhone: string;
   whatsappNumber?: string;

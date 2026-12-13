@@ -23,6 +23,14 @@ export const LANGUAGE_DISPLAY_NAMES: Record<LanguageCode, string> = {
     hi: "Hindi",
     pa: "Punjabi",
     gu: "Gujarati",
+    ta: "Tamil",
+    kn: "Kannada",
+    ml: "Malayalam",
+    mr: "Marathi",
+    bn: "Bengali",
+    or: "Odia",
+    as: "Assamese",
+    ur: "Urdu",
     en: "English"
 };
 

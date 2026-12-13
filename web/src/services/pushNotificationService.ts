@@ -3,6 +3,13 @@ import * as _firestore from 'firebase/firestore';
 import * as _messaging from 'firebase/messaging';
 import * as _functions from 'firebase/functions';
 import { getDistrictTopicName, getEdgeProxiedImageUrl } from '../utils/notificationHelpers';
+import {
+  getStoredStateCode,
+  getEditionTopic,
+  getLanguageTopic,
+  resolveStateCode,
+  type StateCode,
+} from '../data/editions';
 
 const { doc, setDoc, arrayUnion } = _firestore as any;
 const { getMessaging, getToken, onMessage } = _messaging as any;
@@ -12,6 +19,8 @@ const VAPID_KEY = 'BGYAhkRQ0Wr8u18LCWTg7nkA-QOWNktBzgRaviW_yZt4MOESNNGtRWJLpsD0Y
 const STORAGE_TOKEN_KEY = 'alfa_web_fcm_token';
 const STORAGE_ENABLED_KEY = 'alfa_web_push_enabled';
 const STORAGE_DISTRICT_TOPIC_KEY = 'alfa_web_district_topic';
+const STORAGE_EDITION_TOPIC_KEY = 'alfa_web_edition_topic';
+const STORAGE_LANGUAGE_TOPIC_KEY = 'alfa_web_language_topic';
 
 export type WebPushPermissionStatus = 'unsupported' | 'denied' | 'granted' | 'default';
 
@@ -35,10 +44,12 @@ export function isWebPushSubscribed(): boolean {
 }
 
 async function subscribeTopics(token: string, topics: string[]): Promise<void> {
+  const uniqueTopics = Array.from(new Set(topics.filter(Boolean)));
+  if (uniqueTopics.length === 0) return;
   const functions = getFunctions(app, 'asia-south1');
   const subscribeFn = httpsCallable(functions, 'subscribeToNewsTopic');
   await Promise.all(
-    topics.map((topic) =>
+    uniqueTopics.map((topic) =>
       subscribeFn({ token, topic }).catch((err: any) => {
         console.warn(`[WebPush] Topic subscribe failed for ${topic}:`, err?.message || err);
       })
@@ -56,16 +67,65 @@ async function unsubscribeTopic(token: string, topic: string): Promise<void> {
   }
 }
 
+async function syncEditionTopicsForToken(
+  token: string,
+  stateOverride?: string | null,
+  langOverride?: string | null
+): Promise<void> {
+  const resolvedState: StateCode =
+    (stateOverride ? resolveStateCode(stateOverride) : null) || getStoredStateCode();
+  const storedLang = langOverride || localStorage.getItem('app_language');
+  const editionTopic = getEditionTopic(resolvedState, storedLang);
+  const prevEditionTopic = localStorage.getItem(STORAGE_EDITION_TOPIC_KEY);
+  const prevLangTopic = localStorage.getItem(STORAGE_LANGUAGE_TOPIC_KEY);
+  const isLegacyTelugu = resolvedState === 'AP' || resolvedState === 'TS';
+
+  const toSubscribe: string[] = [editionTopic];
+  const toUnsubscribe: string[] = [];
+
+  if (prevEditionTopic && prevEditionTopic !== editionTopic) {
+    toUnsubscribe.push(prevEditionTopic);
+  }
+
+  if (isLegacyTelugu) {
+    toSubscribe.push('all_users', 'breaking_news');
+    if (prevLangTopic) {
+      toUnsubscribe.push(prevLangTopic);
+      localStorage.removeItem(STORAGE_LANGUAGE_TOPIC_KEY);
+    }
+  } else {
+    // Non-AP/TS Pan-India readers strictly unsubscribe from legacy Telugu all_users/breaking_news
+    // and subscribe to their state edition topic + language-scoped national breaking topic.
+    const langTopic = getLanguageTopic(resolvedState, storedLang);
+    toSubscribe.push(langTopic);
+    toUnsubscribe.push('all_users', 'breaking_news');
+    if (prevLangTopic && prevLangTopic !== langTopic) {
+      toUnsubscribe.push(prevLangTopic);
+    }
+    localStorage.setItem(STORAGE_LANGUAGE_TOPIC_KEY, langTopic);
+  }
+
+  localStorage.setItem(STORAGE_EDITION_TOPIC_KEY, editionTopic);
+
+  await Promise.all([
+    subscribeTopics(token, toSubscribe),
+    ...Array.from(new Set(toUnsubscribe)).map((topic) => unsubscribeTopic(token, topic)),
+  ]);
+}
+
 /**
  * Requests browser push permission, registers the service worker & FCM token,
  * saves token for authenticated users (and locally for guests), and subscribes
- * to `all_users`, `breaking_news`, and optional canonical district topic.
+ * strictly to state/language-appropriate topics (AP/TS -> all_users + edition;
+ * other 34 states/UTs -> edition_<lang>_<state> + news_lang_<lang>).
  */
 export const requestNotificationPermission = async (
-  options?: string | { userId?: string | null; district?: string | null }
+  options?: string | { userId?: string | null; district?: string | null; stateCode?: string | null; language?: string | null }
 ): Promise<WebPushRegistrationResult> => {
   const userId = typeof options === 'string' ? options : options?.userId || null;
   const district = typeof options === 'string' ? null : options?.district || localStorage.getItem('user_local_district');
+  const stateCode = typeof options === 'string' ? null : options?.stateCode || null;
+  const language = typeof options === 'string' ? null : options?.language || null;
 
   try {
     const currentStatus = getWebPushStatus();
@@ -122,16 +182,16 @@ export const requestNotificationPermission = async (
       ).catch((e: any) => console.warn('[WebPush] User doc token sync failed:', e?.message || e));
     }
 
-    const topicsToSubscribe = ['all_users', 'breaking_news'];
+    await syncEditionTopicsForToken(token, stateCode, language);
+
     if (district) {
       const distTopic = getDistrictTopicName(district);
       if (distTopic.startsWith('district_')) {
-        topicsToSubscribe.push(distTopic);
+        await subscribeTopics(token, [distTopic]);
         localStorage.setItem(STORAGE_DISTRICT_TOPIC_KEY, distTopic);
       }
     }
 
-    await subscribeTopics(token, topicsToSubscribe);
     return { success: true, status: 'granted', token };
   } catch (error: any) {
     console.error('[WebPush] Registration error:', error);
@@ -144,12 +204,14 @@ export const requestNotificationPermission = async (
 };
 
 /**
- * Keeps a subscribed web browser synced with the user's selected district topic.
+ * Keeps a subscribed web browser synced with the user's selected district, state edition, and language topics.
  */
 export const syncWebDistrictTopic = async (district: string | null): Promise<void> => {
   if (typeof window === 'undefined' || !isWebPushSubscribed()) return;
   const token = localStorage.getItem(STORAGE_TOKEN_KEY);
   if (!token) return;
+
+  await syncEditionTopicsForToken(token);
 
   const prevTopic = localStorage.getItem(STORAGE_DISTRICT_TOPIC_KEY);
   const nextTopic = district ? getDistrictTopicName(district) : null;
@@ -173,9 +235,10 @@ export const listenForForegroundMessages = (
     if (typeof window === 'undefined' || !('Notification' in window)) return () => {};
     const messaging = getMessaging(app);
     const unsubscribe = onMessage(messaging, (payload: any) => {
-      const title = payload?.notification?.title || payload?.data?.title || 'ఆల్ఫా న్యూస్';
+      const title = payload?.notification?.title || payload?.data?.title || 'Alfa News';
       const body = payload?.notification?.body || payload?.data?.body || '';
       const newsId = payload?.data?.newsId || '';
+      const colName = String(payload?.data?.collectionName || '').trim();
       const rawImage = payload?.notification?.image || payload?.data?.imageUrl || '';
       const imageUrl = getEdgeProxiedImageUrl(rawImage);
 
@@ -193,7 +256,8 @@ export const listenForForegroundMessages = (
         notif.onclick = () => {
           window.focus();
           if (newsId) {
-            window.location.href = `/news/${encodeURIComponent(newsId)}`;
+            const colQuery = colName && colName !== 'news' ? `?col=${encodeURIComponent(colName)}` : '';
+            window.location.href = `/news/${encodeURIComponent(newsId)}${colQuery}`;
           }
           notif.close();
         };

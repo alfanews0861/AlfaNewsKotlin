@@ -10,10 +10,18 @@ const { collection, query, where, orderBy, limit, getDocs, doc, deleteDoc, Times
 
 const COLLECTION_OPTIONS: Array<{ value: NewsCollectionName; label: string }> = [
   { value: 'news', label: 'AP / TS (తెలుగు)' },
-  { value: 'news_hi', label: 'UP / UK / HP (हिन्दी)' },
+  { value: 'news_hi', label: 'Hindi Belt (हिन्दी)' },
+  { value: 'news_ta', label: 'TN / PY (தமிழ்)' },
+  { value: 'news_kn', label: 'Karnataka (ಕನ್ನಡ)' },
+  { value: 'news_ml', label: 'Kerala / LD (മലയാളം)' },
+  { value: 'news_mr', label: 'Maharashtra (मराठी)' },
+  { value: 'news_gu', label: 'Gujarat / DN (ગુજરાતી)' },
   { value: 'news_pa', label: 'Punjab (ਪੰਜਾਬੀ)' },
-  { value: 'news_gu', label: 'Gujarat (ગુજરાતી)' },
-  { value: 'news_en', label: 'Goa / Manipur (English)' },
+  { value: 'news_bn', label: 'WB / Tripura (বাংলা)' },
+  { value: 'news_or', label: 'Odisha (ଓଡ଼ିଆ)' },
+  { value: 'news_as', label: 'Assam (অসমীয়া)' },
+  { value: 'news_ur', label: 'J&K / Urdu (اردو)' },
+  { value: 'news_en', label: 'Pan-India (English)' },
 ];
 
 interface ManagePostsPageProps {

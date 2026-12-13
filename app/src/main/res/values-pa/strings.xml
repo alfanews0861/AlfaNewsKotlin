@@ -288,6 +288,10 @@
     <string name="publish_news">ਖ਼ਬਰ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ</string>
     <string name="update_news">ਖ਼ਬਰ ਅੱਪਡੇਟ ਕਰੋ</string>
     <string name="uploading_media">ਮੀਡੀਆ ਅੱਪਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...</string>
+    <string name="uploading_video_progress">ਵੀਡੀਓ ਅੱਪਲੋਡ ਹੋ ਰਿਹਾ ਹੈ: %1$d%%</string>
+    <string name="uploading_photo">ਫੋਟੋ ਅੱਪਲੋਡ ਹੋ ਰਹੀ ਹੈ...</string>
+    <string name="sending_news_to_server">ਸੰਪਾਦਕੀ ਡੈਸਕ ਤੁਹਾਡੀ ਖ਼ਬਰ ਦੀ ਸਮੀਖਿਆ ਕਰ ਰਿਹਾ ਹੈ...</string>
+    <string name="video_duration_limit">ਵੀਡੀਓ ਦੀ ਮਿਆਦ 10 ਮਿੰਟ ਤੋਂ ਘੱਟ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।</string>
     <string name="news_published_successfully">ਖ਼ਬਰ ਜਮ੍ਹਾਂ ਹੋ ਗਈ! ਸਬ-ਐਡੀਟਰ ਇਸ ਦੀ ਸਮੀਖਿਆ ਕਰ ਰਹੇ ਹਨ, ਪ੍ਰਕਾਸ਼ਿਤ ਹੁੰਦੇ ਹੀ ਤੁਹਾਨੂੰ ਸੂਚਨਾ ਮਿਲੇਗੀ।</string>
     <string name="news_updated_successfully">ਖ਼ਬਰ ਅੱਪਡੇਟ ਹੋ ਗਈ! ਸੰਪਾਦਕੀ ਸਮੀਖਿਆ ਸ਼ੁਰੂ ਹੋ ਗਈ ਹੈ।</string>
     <string name="error_publishing_news">ਖ਼ਬਰ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰਨ ਵਿੱਚ ਗਲਤੀ: %1$s</string>

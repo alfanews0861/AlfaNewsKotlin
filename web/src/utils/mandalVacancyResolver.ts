@@ -580,7 +580,9 @@ export function getAdjacentDistrictCandidates(
   return result;
 }
 
-export type RecruitmentLangCode = 'te' | 'hi' | 'pa' | 'gu' | 'en';
+export type RecruitmentLangCode =
+  | 'te' | 'hi' | 'pa' | 'gu' | 'en'
+  | 'ta' | 'kn' | 'ml' | 'mr' | 'bn' | 'or' | 'as' | 'ur';
 
 export interface RecruitmentAdLocalizedCopy {
   lang: RecruitmentLangCode;
@@ -598,7 +600,7 @@ export interface RecruitmentAdLocalizedCopy {
 
 /**
  * Generates native-language editorial copy for the dynamic reporter recruitment card
- * based on the state's local language (AP/TS -> Telugu, UP/UK/HP -> Hindi, PB -> Punjabi, GJ -> Gujarati, GA/MN -> English).
+ * across all 13 Pan-India languages (36 states & UTs).
  */
 export function getRecruitmentAdCopy(params: {
   lang: RecruitmentLangCode;
@@ -716,6 +718,230 @@ export function getRecruitmentAdCopy(params: {
         ariaLabel: mandal
           ? `${mandal} ${subGu} માટે રિપોર્ટર જોઈએ છે - હમણાં અરજી કરો`
           : 'સ્થાનિક રિપોર્ટર જોઈએ છે - હમણાં અરજી કરો',
+      };
+    }
+
+    case 'ta': {
+      const subTa = sub || 'வட்டம்';
+      const kicker =
+        isNeighbor && dist
+          ? `உங்கள் அருகிலுள்ள ${subTa} · ${dist} மாவட்டம்`
+          : dist
+            ? `${dist} மாவட்டம் · உள்ளூர் செய்தியாளர் வாய்ப்பு`
+            : 'ஆல்பா நியூஸ் · உள்ளூர் செய்தியாளர் வாய்ப்பு';
+      const subHeadline = `${subTa} செய்தியாளர் தேவை`;
+      const fallbackHeadline = `உங்கள் ${subTa} பகுதிக்கு செய்தியாளர் தேவை`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} மாவட்ட ` : ''}${mandal} ${subTa} பகுதியின் உடனுக்குடன் உள்ளூர் செய்திகள், மக்கள் பிரச்சனைகள் மற்றும் வளர்ச்சித் தகவல்களை வழங்க ஆர்வமுள்ள உள்ளூர் செய்தியாளர் தேவை.`
+        : 'உங்கள் பகுதியின் உள்ளூர் செய்திகள் மற்றும் மக்கள் பிரச்சனைகளை வழங்க ஆர்வமுள்ள உள்ளூர் செய்தியாளர்கள் தேவை.';
+      return {
+        lang: 'ta',
+        topTag: 'அறிவிப்பு · ஆசிரியர் குழு',
+        loadingText: 'உங்கள் பகுதி விவரங்களை சரிபார்க்கிறது...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['பிரஸ் ஐடி கார்டு', 'விரைவான செய்தி வெளியீடு', 'ஆசிரியர் குழு ஆதரவு'],
+        ctaLabel: 'இப்போதே விண்ணப்பிக்கவும்',
+        swipeHint: '↑ அடுத்த செய்திக்கு மேல்நோக்கி ஸ்வைப் செய்க',
+        ariaLabel: mandal ? `${mandal} செய்தியாளர் தேவை` : 'உள்ளூர் செய்தியாளர் தேவை',
+      };
+    }
+
+    case 'kn': {
+      const subKn = sub || 'ತಾಲೂಕು';
+      const kicker =
+        isNeighbor && dist
+          ? `ನಿಮ್ಮ ಸಮೀಪದ ${subKn} · ${dist} ಜಿಲ್ಲೆ`
+          : dist
+            ? `${dist} ಜಿಲ್ಲೆ · ಸ್ಥಳೀಯ ವರದಿಗಾರ ಅವಕಾಶ`
+            : 'ಆಲ್ಫಾ ನ್ಯೂಸ್ · ಸ್ಥಳೀಯ ವರದಿಗಾರ ಅವಕಾಶ';
+      const subHeadline = `${subKn} ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ`;
+      const fallbackHeadline = `ನಿಮ್ಮ ${subKn} ಪ್ರದೇಶಕ್ಕೆ ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} ಜಿಲ್ಲೆಯ ` : ''}${mandal} ${subKn} ವ್ಯಾಪ್ತಿಯ ತಾಜಾ ಸ್ಥಳೀಯ ಸುದ್ದಿಗಳು, ಜನಸಮಸ್ಯೆಗಳು ಮತ್ತು ಅಭಿವೃದ್ಧಿ ಮಾಹಿತಿಯನ್ನು ತಲುಪಿಸಲು ಆಸಕ್ತ ಸ್ಥಳೀಯ ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ.`
+        : 'ನಿಮ್ಮ ಪ್ರದೇಶದ ತಾಜಾ ಸ್ಥಳೀಯ ಸುದ್ದಿಗಳು ಮತ್ತು ಜನಸಮಸ್ಯೆಗಳನ್ನು ತಲುಪಿಸಲು ಆಸಕ್ತ ಸ್ಥಳೀಯ ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ.';
+      return {
+        lang: 'kn',
+        topTag: 'ಪ್ರಕಟಣೆ · ಸಂಪಾದಕೀಯ ತಂಡ',
+        loadingText: 'ನಿಮ್ಮ ಪ್ರದೇಶದ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['ಪ್ರೆಸ್ ಐಡಿ ಕಾರ್ಡ್', 'ವೇಗದ ಸುದ್ದಿ ಪ್ರಕಟಣೆ', 'ಸಂಪಾದಕೀಯ ಬೆಂಬಲ'],
+        ctaLabel: 'ಈಗಲೇ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ',
+        swipeHint: '↑ ಮುಂದಿನ ಸುದ್ದಿಗಾಗಿ ಮೇಲೆ ಸ್ವೈಪ್ ಮಾಡಿ',
+        ariaLabel: mandal ? `${mandal} ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ` : 'ಸ್ಥಳೀಯ ವರದಿಗಾರರು ಬೇಕಾಗಿದ್ದಾರೆ',
+      };
+    }
+
+    case 'ml': {
+      const subMl = sub || 'താലൂക്ക്';
+      const kicker =
+        isNeighbor && dist
+          ? `നിങ്ങളുടെ സമീപ ${subMl} · ${dist} ജില്ല`
+          : dist
+            ? `${dist} ജില്ല · പ്രാദേശിക റിപ്പോർട്ടർ അവസരം`
+            : 'ആൽഫ ന്യൂസ് · പ്രാദേശിക റിപ്പോർട്ടർ അവസരം';
+      const subHeadline = `${subMl} റിപ്പോർട്ടറെ ആവശ്യമുണ്ട്`;
+      const fallbackHeadline = `നിങ്ങളുടെ ${subMl} മേഖലയിൽ റിപ്പോർട്ടറെ ആവശ്യമുണ്ട്`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} ജില്ലയിലെ ` : ''}${mandal} ${subMl} പ്രദേശത്തെ ഏറ്റവും പുതിയ പ്രാദേശിക വാർത്തകളും പൊതുജന പ്രശ്നങ്ങളും റിപ്പോർട്ട് ചെയ്യാൻ താൽപ്പര്യമുള്ള പ്രാദേശിക റിപ്പോർട്ടറെ ആവശ്യമുണ്ട്.`
+        : 'നിങ്ങളുടെ പ്രദേശത്തെ പ്രാദേശിക വാർത്തകളും പൊതുജന പ്രശ്നങ്ങളും റിപ്പോർട്ട് ചെയ്യാൻ താൽപ്പര്യമുള്ള പ്രാദേശിക റിപ്പോർട്ടർമാരെ ആവശ്യമുണ്ട്.';
+      return {
+        lang: 'ml',
+        topTag: 'അറിയിപ്പ് · എഡിറ്റോറിയൽ ഡെസ്ക്',
+        loadingText: 'നിങ്ങളുടെ പ്രദേശത്തെ വിവരങ്ങൾ പരിശോധിക്കുന്നു...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['പ്രസ് ഐഡി കാർഡ്', 'വേഗത്തിലുള്ള വാർത്താ പ്രസിദ്ധീകരണം', 'എഡിറ്റോറിയൽ പിന്തുണ'],
+        ctaLabel: 'ഇപ്പോൾ അപേക്ഷിക്കുക',
+        swipeHint: '↑ അടുത്ത വാർത്തയ്ക്കായി മുകളിലേക്ക് സ്വൈപ്പ് ചെയ്യുക',
+        ariaLabel: mandal ? `${mandal} റിപ്പോർട്ടറെ ആവശ്യമുണ്ട്` : 'പ്രാദേശിക റിപ്പോർട്ടറെ ആവശ്യമുണ്ട്',
+      };
+    }
+
+    case 'mr': {
+      const subMr = sub || 'तालुका';
+      const kicker =
+        isNeighbor && dist
+          ? `तुमच्या जवळील ${subMr} · ${dist} जिल्हा`
+          : dist
+            ? `${dist} जिल्हा · स्थानिक प्रतिनिधी संधी`
+            : 'अल्फा न्यूज · स्थानिक प्रतिनिधी संधी';
+      const subHeadline = `${subMr} प्रतिनिधी हवे आहेत`;
+      const fallbackHeadline = `तुमच्या ${subMr} साठी प्रतिनिधी हवे आहेत`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} जिल्ह्यातील ` : ''}${mandal} ${subMr} परिसरातील ताज्या स्थानिक बातम्या, जनसमस्या आणि विकासकामे लोकांपर्यंत पोहोचवण्यासाठी इच्छुक स्थानिक प्रतिनिधी हवे आहेत.`
+        : 'तुमच्या परिसरातील ताज्या स्थानिक बातम्या आणि जनसमस्या लोकांपर्यंत पोहोचवण्यासाठी स्थानिक प्रतिनिधी हवे आहेत.';
+      return {
+        lang: 'mr',
+        topTag: 'जाहिरात · संपादकीय डेस्क',
+        loadingText: 'तुमच्या परिसराची माहिती तपासली जात आहे...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['प्रेस आयडी कार्ड', 'जलद बातमी प्रकाशन', 'संपादकीय सहकार्य'],
+        ctaLabel: 'आत्ताच अर्ज करा',
+        swipeHint: '↑ पुढील बातमीसाठी वर स्वाइप करा',
+        ariaLabel: mandal ? `${mandal} प्रतिनिधी हवे आहेत` : 'स्थानिक प्रतिनिधी हवे आहेत',
+      };
+    }
+
+    case 'bn': {
+      const subBn = sub || 'মহকুমা';
+      const kicker =
+        isNeighbor && dist
+          ? `আপনার কাছের ${subBn} · ${dist} জেলা`
+          : dist
+            ? `${dist} জেলা · স্থানীয় প্রতিবেদক সুযোগ`
+            : 'আলফা নিউজ · স্থানীয় প্রতিবেদক সুযোগ';
+      const subHeadline = `${subBn} এলাকায় প্রতিবেদক প্রয়োজন`;
+      const fallbackHeadline = `আপনার ${subBn} এলাকায় প্রতিবেদক প্রয়োজন`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} জেলার ` : ''}${mandal} ${subBn} এলাকার স্থানীয় সংবাদ, জনসমস্যা ও উন্নয়নের খবর মানুষের কাছে পৌঁছে দিতে আগ্রহী স্থানীয় প্রতিবেদক প্রয়োজন।`
+        : 'আপনার এলাকার স্থানীয় সংবাদ ও জনসমস্যা মানুষের কাছে পৌঁছে দিতে আগ্রহী স্থানীয় প্রতিবেদক প্রয়োজন।';
+      return {
+        lang: 'bn',
+        topTag: 'বিজ্ঞপ্তি · সম্পাদকীয় ডেস্ক',
+        loadingText: 'আপনার এলাকার তথ্য যাচাই করা হচ্ছে...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['প্রেস আইডি কার্ড', 'দ্রুত সংবাদ প্রকাশ', 'সম্পাদকীয় সহায়তা'],
+        ctaLabel: 'এখনই আবেদন করুন',
+        swipeHint: '↑ পরবর্তী খবরের জন্য উপরে সোয়াইপ করুন',
+        ariaLabel: mandal ? `${mandal} প্রতিবেদক প্রয়োজন` : 'স্থানীয় প্রতিবেদক প্রয়োজন',
+      };
+    }
+
+    case 'or': {
+      const subOr = sub || 'ତହସିଲ';
+      const kicker =
+        isNeighbor && dist
+          ? `ଆପଣଙ୍କ ନିକଟସ୍ଥ ${subOr} · ${dist} ଜିଲ୍ଲା`
+          : dist
+            ? `${dist} ଜିଲ୍ଲା · ସ୍ଥାନୀୟ ପ୍ରତିନିଧି ସୁଯୋଗ`
+            : 'ଆଲଫା ନ୍ୟୁଜ୍ · ସ୍ଥାନୀୟ ପ୍ରତିନିଧି ସୁଯୋଗ';
+      const subHeadline = `${subOr} ପାଇଁ ପ୍ରତିନିଧି ଆବଶ୍ୟକ`;
+      const fallbackHeadline = `ଆପଣଙ୍କ ${subOr} ପାଇଁ ପ୍ରତିନିଧି ଆବଶ୍ୟକ`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} ଜିଲ୍ଲାର ` : ''}${mandal} ${subOr} ଅଞ୍ଚଳର ସ୍ଥାନୀୟ ଖବର ଓ ଜନସମସ୍ୟା ଲୋକଙ୍କ ନିକଟରେ ପହଞ୍ଚାଇବାକୁ ଆଗ୍ରହୀ ସ୍ଥାନୀୟ ପ୍ରତିନିଧି ଆବଶ୍ୟକ।`
+        : 'ଆପଣଙ୍କ ଅଞ୍ଚଳର ସ୍ଥାନୀୟ ଖବର ଓ ଜନସମସ୍ୟା ଲୋକଙ୍କ ନିକଟରେ ପହଞ୍ଚାଇବାକୁ ସ୍ଥାନୀୟ ପ୍ରତିନିଧି ଆବଶ୍ୟକ।';
+      return {
+        lang: 'or',
+        topTag: 'ବିଜ୍ଞପ୍ତି · ସମ୍ପାଦକୀୟ ଡେସ୍କ',
+        loadingText: 'ଆପଣଙ୍କ ଅଞ୍ଚଳର ସୂଚନା ଯାଞ୍ଚ ହେଉଛି...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['ପ୍ରେସ୍ ଆଇଡି କାର୍ଡ', 'ଦ୍ରୁତ ଖବର ପ୍ରକାଶନ', 'ସମ୍ପାଦକୀୟ ସହଯୋଗ'],
+        ctaLabel: 'ଏବେ ଆବେଦନ କରନ୍ତୁ',
+        swipeHint: '↑ ପରବର୍ତ୍ତୀ ଖବର ପାଇଁ ଉପରକୁ ସ୍ୱାଇପ୍ କରନ୍ତୁ',
+        ariaLabel: mandal ? `${mandal} ପ୍ରତିନିଧି ଆବଶ୍ୟକ` : 'ସ୍ଥାନୀୟ ପ୍ରତିନିଧି ଆବଶ୍ୟକ',
+      };
+    }
+
+    case 'as': {
+      const subAs = sub || 'মহকুমা';
+      const kicker =
+        isNeighbor && dist
+          ? `আপোনাৰ ওচৰৰ ${subAs} · ${dist} জিলা`
+          : dist
+            ? `${dist} জিলা · স্থানীয় সাংবাদিকৰ সুযোগ`
+            : 'আলফা নিউজ · স্থানীয় সাংবাদিকৰ সুযোগ';
+      const subHeadline = `${subAs} অঞ্চলত সাংবাদিকৰ প্ৰয়োজন`;
+      const fallbackHeadline = `আপোনাৰ ${subAs} অঞ্চলত সাংবাদিকৰ প্ৰয়োজন`;
+      const bodyText = mandal
+        ? `${dist ? `${dist} জিলাৰ ` : ''}${mandal} ${subAs} অঞ্চলৰ স্থানীয় বাতৰি আৰু ৰাইজৰ সমস্যা প্ৰচাৰ কৰিবলৈ আগ্ৰহী স্থানীয় সাংবাদিকৰ প্ৰয়োজন।`
+        : 'আপোনাৰ অঞ্চলৰ স্থানীয় বাতৰি আৰু ৰাইজৰ সমস্যা প্ৰচাৰ কৰিবলৈ আগ্ৰহী স্থানীয় সাংবাদিকৰ প্ৰয়োজন।';
+      return {
+        lang: 'as',
+        topTag: 'জাননী · সম্পাদকীয় ডেস্ক',
+        loadingText: 'আপোনাৰ অঞ্চলৰ তথ্য পৰীক্ষা কৰা হৈছে...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['প্ৰেছ আইডি কাৰ্ড', 'দ্ৰুত বাতৰি প্ৰকাশ', 'সম্পাদকীয় সহায়'],
+        ctaLabel: 'এতিয়াই আবেদন কৰক',
+        swipeHint: '↑ পৰৱৰ্তী বাতৰিৰ বাবে ওপৰলৈ চুৱাইপ কৰক',
+        ariaLabel: mandal ? `${mandal} সাংবাদিকৰ প্ৰয়োজন` : 'স্থানীয় সাংবাদিকৰ প্ৰয়োজন',
+      };
+    }
+
+    case 'ur': {
+      const subUr = sub || 'تحصیل';
+      const kicker =
+        isNeighbor && dist
+          ? `آپ کی قریبی ${subUr} · ضلع ${dist}`
+          : dist
+            ? `ضلع ${dist} · مقامی رپورٹر کا موقع`
+            : 'الفا نیوز · مقامی رپورٹر کا موقع';
+      const subHeadline = `${subUr} کے لیے رپورٹر درکار ہے`;
+      const fallbackHeadline = `آپ کی ${subUr} کے لیے رپورٹر درکار ہے`;
+      const bodyText = mandal
+        ? `${dist ? `ضلع ${dist} کی ` : ''}${mandal} ${subUr} کی تازہ مقامی خبریں، عوامی مسائل اور ترقیاتی اپ ڈیٹس عوام تک پہنچانے کے لیے مقامی رپورٹر درکار ہے۔`
+        : 'آپ کے علاقے کی تازہ مقامی خبریں اور عوامی مسائل عوام تک پہنچانے کے لیے مقامی رپورٹرز درکار ہیں۔';
+      return {
+        lang: 'ur',
+        topTag: 'اعلان · ایڈیٹوریل ڈیسک',
+        loadingText: 'آپ کے علاقے کی تفصیلات دیکھی جا رہی ہیں...',
+        kicker,
+        subHeadline,
+        fallbackHeadline,
+        bodyText,
+        highlights: ['پریس آئی ڈی کارڈ', 'تیز خبر اشاعت', 'ایڈیٹوریل تعاون'],
+        ctaLabel: 'ابھی درخواست دیں',
+        swipeHint: '↑ اگلی خبر کے لیے اوپر سوائپ کریں',
+        ariaLabel: mandal ? `${mandal} کے لیے رپورٹر درکار ہے` : 'مقامی رپورٹر درکار ہے',
       };
     }
 

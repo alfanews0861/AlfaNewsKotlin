@@ -119,19 +119,23 @@ service cloud.firestore {
       }
     }
     
-    // Helper: Edition-partitioned News Collections (AP/TS legacy 'news' + Hindi, Punjabi, Gujarati, English)
+    // Helper: Edition-partitioned News Collections (AP/TS legacy 'news' + 12 Pan-India language editions)
     function isNewsCollection(col) {
-      return col in ['news', 'news_hi', 'news_pa', 'news_gu', 'news_en'];
+      return col in [
+        'news', 'news_hi', 'news_pa', 'news_gu', 'news_en',
+        'news_ta', 'news_kn', 'news_ml', 'news_mr', 'news_bn', 'news_or', 'news_as', 'news_ur'
+      ];
     }
 
-    // News Posts across all 5 Edition Collections
+    // News Posts across all 13 Edition Collections
     match /{newsCol}/{postId} {
       allow read: if isNewsCollection(newsCol);
       // Allow reporters/admins/regional_incharge to create posts OR
-      // any citizen to create a citizen post.
+      // any citizen to submit an UNAPPROVED citizen post for editorial review (never directly approved).
       allow create: if isNewsCollection(newsCol) && isAuthed() && (
                       isStaffOrAdmin() ||
-                      (request.resource.data.isCitizen == true)
+                      (request.resource.data.isCitizen == true &&
+                        (!('approved' in request.resource.data) || request.resource.data.approved == false))
                     );
       allow update, delete: if isNewsCollection(newsCol) && isAuthed() && (
         isEditorOrAdmin() ||
@@ -142,12 +146,19 @@ service cloud.firestore {
             getUserData().assignedState == 'ALL' ||
             (('stateCode' in resource.data) && resource.data.stateCode == getUserData().assignedState) ||
             (('state' in resource.data) && resource.data.state == getUserData().assignedState) ||
-            (getUserData().assignedState == 'UP' && newsCol == 'news_hi') ||
-            (getUserData().assignedState in ['RJ', 'MP', 'BR', 'HR', 'JH', 'UK', 'HP', 'CG'] && newsCol == 'news_hi') ||
-            (getUserData().assignedState == 'PB' && newsCol == 'news_pa') ||
-            (getUserData().assignedState == 'GJ' && newsCol == 'news_gu') ||
             (getUserData().assignedState in ['AP', 'TS'] && newsCol == 'news') ||
-            (getUserData().assignedState == 'EN' && newsCol == 'news_en')
+            (getUserData().assignedState in ['UP', 'UK', 'HP', 'RJ', 'MP', 'BR', 'HR', 'JH', 'CG', 'DL', 'CH', 'JK', 'LA', 'DN', 'GA', 'MN', 'AR', 'ML', 'MZ', 'NL', 'SK', 'AN', 'MH', 'PB', 'WB'] && newsCol == 'news_hi') ||
+            (getUserData().assignedState in ['PB', 'CH', 'DL'] && newsCol == 'news_pa') ||
+            (getUserData().assignedState in ['GJ', 'DN'] && newsCol == 'news_gu') ||
+            (getUserData().assignedState in ['TN', 'PY', 'AN'] && newsCol == 'news_ta') ||
+            (getUserData().assignedState == 'KA' && newsCol == 'news_kn') ||
+            (getUserData().assignedState in ['KL', 'LD'] && newsCol == 'news_ml') ||
+            (getUserData().assignedState in ['MH', 'GA'] && newsCol == 'news_mr') ||
+            (getUserData().assignedState in ['WB', 'TR', 'AS', 'AN'] && newsCol == 'news_bn') ||
+            (getUserData().assignedState == 'OD' && newsCol == 'news_or') ||
+            (getUserData().assignedState == 'AS' && newsCol == 'news_as') ||
+            (getUserData().assignedState in ['JK', 'LA', 'BR', 'DL'] && newsCol == 'news_ur') ||
+            (newsCol == 'news_en')
           ))
         ))
       );
@@ -173,7 +184,8 @@ service cloud.firestore {
       // Comments Sub-collection
       match /comments/{commentId} {
         allow read: if isNewsCollection(newsCol);
-        allow create: if isNewsCollection(newsCol) && isAuthed();
+        allow create: if isNewsCollection(newsCol) && isAuthed() &&
+                      (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid);
         allow delete: if isNewsCollection(newsCol) && isAuthed() && (resource.data.userId == request.auth.uid || isAdmin());
       }
 
@@ -203,20 +215,22 @@ service cloud.firestore {
       allow write: if isEditorOrAdmin();
     }
 
-    // Social Auto-Post Configs & Logs
+    // Social Auto-Post Configs & Logs (Contain Meta/Page access tokens — strictly Admin/Editor only!)
     match /social_auto_post_configs/{configId} {
-      allow read: if true;
-      allow write: if isEditorOrAdmin();
+      allow read, write: if isEditorOrAdmin();
     }
     match /social_auto_post_logs/{logId} {
-      allow read: if true;
-      allow write: if isEditorOrAdmin();
+      allow read, write: if isEditorOrAdmin();
     }
 
-    // System Settings - Public Read, Admin Write
+    // System Settings - Secret token docs restricted to Admin/Editor; safe config docs public read
     match /settings/{settingId} {
-      allow read: if true;
+      allow read: if (settingId != 'youtube' && settingId != 'social_auto_post' && settingId != 'youtube_oauth_state') || isEditorOrAdmin();
       allow write: if isEditorOrAdmin();
+      // Allow Android/Web devices to register a single weather grid key without requiring admin role
+      allow update: if settingId == 'active_weather_grids'
+                    && request.resource.data.diff(resource.data).affectedKeys().size() == 1
+                    && request.resource.data.keys().size() <= 3000;
     }
 
     // System Settings (Old name, kept for compatibility) - Public Read, Admin Write
@@ -234,7 +248,7 @@ service cloud.firestore {
     // Classifieds
     match /classifieds/{adId} {
       allow read: if true;
-      allow create: if isAuthed();
+      allow create: if isAuthed() && (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid || isAdmin());
       allow update, delete: if isAuthed() && (resource.data.userId == request.auth.uid || isAdmin());
     }
     
@@ -247,10 +261,11 @@ service cloud.firestore {
     // Ads Manager
     match /local_ads/{adId} {
       allow read: if true;
-      allow create: if isAuthed();
+      allow create: if isAuthed() && (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid || isAdmin());
       allow update: if isAuthed() && (resource.data.userId == request.auth.uid ||
                     isAdmin() ||
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'viewsCurrent', 'clicksCurrent', 'shares']));
+      allow delete: if isAdmin();
     }
 
     // Reporters WhatsApp

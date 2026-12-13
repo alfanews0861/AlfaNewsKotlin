@@ -5,7 +5,7 @@
     "web"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=web",
+    "dev": "vite web --config web/vite.config.ts --host 0.0.0.0 --port 3000",
     "dev:web": "npm run dev --workspace=web",
     "build:web": "npm run build --workspace=web",
     "build:functions": "npm --prefix functions run build",

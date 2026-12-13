@@ -183,6 +183,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         val payloadNewsId = remoteMessage.data["newsId"]
+        val payloadCollection = remoteMessage.data["collectionName"]
+        val payloadLanguage = remoteMessage.data["language"]
         val resolvedBadgeLabel = badgeLabel?.takeIf { it.isNotBlank() }
             ?: if (isDistrictNews && !notifDistrict.isNullOrBlank()) notifDistrict else null
 
@@ -197,7 +199,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             payloadNewsId = payloadNewsId,
             highlightText = highlightText,
             badgeLabel = resolvedBadgeLabel,
-            isBreaking = isBreakingFlag
+            isBreaking = isBreakingFlag,
+            payloadCollection = payloadCollection,
+            payloadLanguage = payloadLanguage
         )
     }
 
@@ -745,7 +749,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         payloadNewsId: String? = null,
         highlightText: String? = null,
         badgeLabel: String? = null,
-        isBreaking: Boolean = false
+        isBreaking: Boolean = false,
+        payloadCollection: String? = null,
+        payloadLanguage: String? = null
     ) {
         // ✅ Run synchronously inside onMessageReceived() on IO dispatcher (strict 3.5s image cap)
         // so Android OS / OEM Doze kills NEVER terminate the service before notificationManager.notify() fires.
@@ -754,9 +760,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 // 🌙 Client-side Quiet Hours Guard (11:00 PM - 6:00 AM IST):
                 val currentHour = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).get(java.util.Calendar.HOUR_OF_DAY)
                 val isQuietHours = currentHour >= 23 || currentHour < 6
+                val lowerText = "$title $messageBody".lowercase()
                 val isEmergency = (isBreaking || channelId == AppNotificationChannel.BREAKING.id) &&
-                    listOf("భూకంపం", "తుఫాను", "వరదలు", "సునామి", "భారీ విపత్తు", "ఎమర్జెన్సీ", "గ్యాస్ లీక్", "విష వాయువు").any {
-                        title.contains(it) || messageBody.contains(it)
+                    listOf(
+                        "భూకంపం", "తుఫాను", "వరదలు", "సునామి", "భారీ విపత్తు", "ఎమర్జెన్సీ", "గ్యాస్ లీక్", "విష వాయువు",
+                        "earthquake", "cyclone", "tsunami", "flash flood", "red alert", "gas leak", "terror attack",
+                        "भूकंप", "चक्रवात", "बाढ़", "सुनामी", "गैस लीक", "रेड अलर्ट"
+                    ).any {
+                        lowerText.contains(it)
                     }
 
                 if (isQuietHours && !isEmergency && channelId != AppNotificationChannel.ADMIN.id) {
@@ -765,6 +776,26 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 }
 
                 val prefs = PreferenceManager.getInstance(applicationContext)
+                val notifLang = payloadLanguage?.takeIf { it.isNotBlank() }?.lowercase() ?: prefs.language.code
+                val resolvedCollection = payloadCollection?.takeIf { it.isNotBlank() }
+                    ?: actionUrl?.let { runCatching { Uri.parse(it).getQueryParameter("col") }.getOrNull() }?.takeIf { it.isNotBlank() }
+
+                val (readActionLabel, shareActionLabel, shareChooserTitle, defaultHeadlineFallback) = when (notifLang) {
+                    "te" -> arrayOf("చదవండి", "షేర్ చేయండి", "వార్తను షేర్ చేయండి", "ఆల్ఫా న్యూస్ తాజా వార్త")
+                    "hi" -> arrayOf("पढ़ें", "शेयर करें", "खबर शेयर करें", "अल्फा न्यूज़ ताज़ा ख़बर")
+                    "pa" -> arrayOf("ਪੜ੍ਹੋ", "ਸ਼ੇਅਰ ਕਰੋ", "ਖ਼ਬਰ ਸ਼ੇਅਰ ਕਰੋ", "ਅਲਫ਼ਾ ਨਿਊਜ਼ ਤਾਜ਼ਾ ਖ਼ਬਰ")
+                    "gu" -> arrayOf("વાંચો", "શેર કરો", "સમાચાર શેર કરો", "આલ્ફા ન્યૂઝ તાજા સમાચાર")
+                    "ta" -> arrayOf("படிக்க", "பகிர்", "செய்தியைப் பகிரவும்", "ஆல்பா நியூஸ் புதிய செய்தி")
+                    "kn" -> arrayOf("ಓದಿ", "ಹಂಚಿಕೊಳ್ಳಿ", "ಸುದ್ದಿ ಹಂಚಿಕೊಳ್ಳಿ", "ಆಲ್ಫಾ ನ್ಯೂಸ್ ತಾಜಾ ಸುದ್ದಿ")
+                    "ml" -> arrayOf("വായിക്കുക", "പങ്കിടുക", "വാർത്ത പങ്കിടുക", "ആൽഫ ന്യൂസ് പുതിയ വാർത്ത")
+                    "mr" -> arrayOf("वाचा", "शेअर करा", "बातमी शेअर करा", "अल्फा न्यूज ताज्या बातम्या")
+                    "bn" -> arrayOf("পড়ুন", "শেয়ার করুন", "খবর শেয়ার করুন", "আলফা নিউজ তাজা খবর")
+                    "or" -> arrayOf("ପଢ଼ନ୍ତୁ", "ସେୟାର୍ କରନ୍ତୁ", "ଖବର ସେୟାର୍ କରନ୍ତୁ", "ଆଲଫା ନ୍ୟୁଜ୍ ତାଜା ଖବର")
+                    "as" -> arrayOf("পঢ়ক", "শ্বেয়াৰ কৰক", "বাতৰি শ্বেয়াৰ কৰক", "আলফা নিউজ তাজা বাতৰি")
+                    "ur" -> arrayOf("پڑھیں", "شیئر کریں", "خبر شیئر کریں", "الفا نیوز تازہ خبر")
+                    else -> arrayOf("Read", "Share", "Share News", "Alfa News Latest Update")
+                }
+
                 // 🛡️ 5 SEPARATE BIG CARDS WITHOUT AUTO-BUNDLING (Ring IDs 2001..2005)
                 val notificationId = if (channelId == AppNotificationChannel.ADMIN.id) {
                     (System.currentTimeMillis() and 0x7fffffffL).toInt()
@@ -777,7 +808,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     ?: ""
 
                 val cleanHeadline = cleanNotificationHeadline(title).ifBlank {
-                    cleanNotificationHeadline(messageBody).ifBlank { "ఆల్ఫా న్యూస్ తాజా వార్త" }
+                    cleanNotificationHeadline(messageBody).ifBlank { defaultHeadlineFallback }
                 }
                 val styledHeadline = buildWay2NewsSpannable(cleanHeadline, highlightText)
                 val cleanBody = cleanNotificationHeadline(messageBody)
@@ -795,6 +826,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     if (newsId.isNotBlank()) {
                         putExtra("newsId", newsId)
                     }
+                    if (!resolvedCollection.isNullOrBlank()) {
+                        putExtra("collectionName", resolvedCollection)
+                    }
                 }
 
                 val pendingIntent = PendingIntent.getActivity(
@@ -805,8 +839,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 )
 
                 // 2. షేర్ బటన్ యాక్షన్ (Android 12+ Notification Trampoline Safe)
+                val colSuffix = if (!resolvedCollection.isNullOrBlank() && resolvedCollection != "news") {
+                    "?col=${Uri.encode(resolvedCollection)}"
+                } else {
+                    ""
+                }
                 val shareUrl = if (newsId.isNotBlank()) {
-                    "https://alfanews.app/news/$newsId"
+                    "https://alfanews.app/news/$newsId$colSuffix"
                 } else {
                     actionUrl ?: "https://play.google.com/store/apps/details?id=com.alfanews.telugu"
                 }
@@ -817,7 +856,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                         putExtra("newsId", newsId)
                     }
                 }
-                val chooserIntent = Intent.createChooser(sendIntent, "వార్తను షేర్ చేయండి")
+                val chooserIntent = Intent.createChooser(sendIntent, shareChooserTitle)
                 val sharePendingIntent = PendingIntent.getActivity(
                     this@MyFirebaseMessagingService,
                     notificationId + 100,
@@ -915,8 +954,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     // Unique group key per ring slot prevents Samsung One UI & Android from collapsing 2 stories into 1 tiny bundle!
                     .setGroup(uniqueGroupKey)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
-                    .addAction(0, "చదవండి", pendingIntent)
-                    .addAction(0, "షేర్ చేయండి", sharePendingIntent)
+                    .addAction(0, readActionLabel, pendingIntent)
+                    .addAction(0, shareActionLabel, sharePendingIntent)
 
                 if (!isSilent) {
                     notificationBuilder.setDefaults(NotificationCompat.DEFAULT_ALL)

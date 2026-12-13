@@ -9,6 +9,8 @@ data class ClassifiedAd(
     val price: Double = 0.0,
     val category: String = "",
     val location: String = "",
+    val stateCode: String = "",
+    val district: String = "",
     val imageUrl: String = "",
     val contactPhone: String = "",
     val whatsappNumber: String? = null,

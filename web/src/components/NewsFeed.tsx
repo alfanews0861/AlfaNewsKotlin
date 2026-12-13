@@ -28,6 +28,7 @@ import * as _firestore from 'firebase/firestore';
 import { Settings2 } from 'lucide-react';
 import PreferencesModal from './PreferencesModal';
 import {
+  ALL_NEWS_COLLECTIONS,
   getBodyFontClass,
   getCollectionForEdition,
   getStateFirestoreAliases,
@@ -511,10 +512,10 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
         fetchingRef.current = false;
         setHasMore(true);
 
-        // ⚡ Fast-path for shared link: check target collection and fall back across all 5 language collections + localAds
+        // ⚡ Fast-path for shared link: check target collection and fall back across all 13 language collections + localAds
         if (initialPostId) {
             try {
-                const lookupCols = Array.from(new Set([targetCollection, 'news', 'news_hi', 'news_pa', 'news_gu', 'news_en', 'localAds']));
+                const lookupCols = Array.from(new Set([targetCollection, ...ALL_NEWS_COLLECTIONS, 'localAds']));
                 for (const colName of lookupCols) {
                     const docSnap = await getDoc(doc(db, colName, initialPostId));
                     if (docSnap.exists()) {

@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ஆல்ஃபா நியூஸ்</string>
+    <string name="home">முகப்பு</string>
+    <string name="local_news">உள்ளூர் செய்திகள்</string>
+    <string name="create">பதிவிடு</string>
+    <string name="classifieds">விளம்பரங்கள்</string>
+    <string name="profile">சுயவிவரம்</string>
+    <string name="login">உள்நுழை</string>
+    <string name="logout">வெளியேறு</string>
+    <string name="loading">ஏற்றுகிறது...</string>
+    <string name="error">பிழை</string>
+    <string name="retry">மீண்டும் முயற்சி</string>
+
+    <string name="news_language">செய்தி மொழி</string>
+    <string name="about_us">எங்களைப் பற்றி</string>
+    <string name="contact_us">தொடர்பு கொள்ள</string>
+    <string name="privacy_policy">தனியுரிமைக் கொள்கை</string>
+    <string name="terms_of_service">சேவை விதிமுறைகள்</string>
+    <string name="content_policy">உள்ளடக்கக் கொள்கை</string>
+    <string name="disclaimer">பொறுப்புத் துறப்பு</string>
+    <string name="ad_policy">விளம்பரக் கொள்கை</string>
+    <string name="data_policy">தரவு கொள்கை</string>
+    <string name="display_theme">திரை தீம்</string>
+    <string name="notifications">அறிவிப்புகள்</string>
+    <string name="push_notifications">புஷ் அறிவிப்புகள்</string>
+    <string name="edit_profile">சுயவிவரத்தைத் திருத்து</string>
+    <string name="id_card">அடையாள அட்டை</string>
+    <string name="login_signup">உள்நுழை / பதிவு செய்</string>
+    <string name="guest">விருந்தினர்</string>
+    <string name="subscriber">சந்தாதாரர்</string>
+    <string name="reporter">செய்தியாளர்</string>
+    <string name="editor">ஆசிரியர்</string>
+    <string name="admin">நிர்வாகி</string>
+    <string name="delete_account">கணக்கை நீக்கு</string>
+    <string name="language_telugu">தெலுங்கு</string>
+    <string name="language_english">ஆங்கிலம்</string>
+    <string name="theme_light">ஒளி</string>
+    <string name="theme_dark">இருள்</string>
+    <string name="theme_system">கணினி</string>
+    <string name="policies_info">கொள்கைகள் மற்றும் தகவல்கள்</string>
+    <string name="reporters">செய்தியாளர்கள்</string>
+    <string name="reporters_directory">செய்தியாளர்கள் பட்டியல்</string>
+    <string name="select_state">மாநிலத்தைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="all_district_reporters">மாவட்ட செய்தியாளர்கள்</string>
+    <string name="mandal_reporter_details">வட்ட செய்தியாளர் விவரங்கள்</string>
+    <string name="no_reporters_found">இந்தப் பகுதியில் செய்தியாளர்கள் இல்லை.</string>
+    <string name="storage_management">சேமிப்பக மேலாண்மை</string>
+    <string name="current_cache_usage">தற்போதைய சேமிப்பகப் பயன்பாடு: %1$s</string>
+    <string name="clear_cache_now">அனைத்து கேஷையும் நீக்கு</string>
+    <string name="cache_cleared_success">கேஷ் வெற்றிகரமாக நீக்கப்பட்டது!</string>
+    <string name="notification_setting_error">அறிவிப்பு அமைப்புகளைப் புதுப்பிக்க முடியவில்லை</string>
+    <string name="account_delete_error">கணக்கை நீக்குவதில் சிக்கல்: %1$s</string>
+
+    <!-- Main Screen Strings -->
+    <string name="update_required">புதிய பதிப்பிற்கு அனைவரும் புதுப்பிக்கவும்</string>
+    <string name="update_downloaded">புதிய புதுப்பிப்பு பதிவிறக்கப்பட்டது. இப்போது நிறுவவா?</string>
+    <string name="update_now">இப்போது புதுப்பி</string>
+    <string name="post_news">செய்தி பதிவிடு</string>
+    <string name="post_survey">கருத்துக்கணிப்பு பதிவிடு</string>
+    <string name="settings_onboarding">உங்கள் விருப்பத்திற்கேற்ப அமைப்புகளை இங்கே மாற்றலாம்</string>
+    <string name="rate_us_title">எங்கள் செயலியை மதிப்பிடுங்கள்</string>
+    <string name="rate_us_text">எங்கள் செயலி உங்களுக்குப் பிடித்திருந்தால் Play Store-இல் மதிப்பீடு வழங்கவும். உங்கள் கருத்து எங்களுக்கு மிக மதிப்புமிக்கது.</string>
+    <string name="rate_now">இப்போது மதிப்பிடு</string>
+    <string name="already_rated">ஏற்கனவே மதிப்பிட்டேன்</string>
+    <string name="later">பின்னர்</string>
+
+    <!-- Admin Panel Strings -->
+    <string name="admin_panel">நிர்வாகப் பலகம்</string>
+    <string name="admin_dashboard">நிர்வாக டாஷ்போர்டு</string>
+    <string name="manage_news">செய்திகள் மேலாண்மை</string>
+    <string name="manage_reporters">செய்தியாளர் மேலாண்மை</string>
+    <string name="messages">செய்திகள்</string>
+    <string name="manage_users">பயனர் மேலாண்மை</string>
+    <string name="ads_manager">விளம்பர மேலாளர்</string>
+    <string name="push_notifications_title">புஷ் அறிவிப்புகள்</string>
+    <string name="web_scraping">செய்தி சேகரிப்பு</string>
+    <string name="gnews_dashboard">ஜிநியூஸ் டாஷ்போர்டு</string>
+
+    <!-- Navigation Strings -->
+    <string name="nav_home">முகப்பு</string>
+    <string name="nav_local">உள்ளூர்</string>
+    <string name="nav_post">பதிவிடு</string>
+    <string name="nav_classifieds">விளம்பரங்கள்</string>
+    <string name="nav_profile">சுயவிவரம்</string>
+    <string name="nav_survey">சர்வே</string>
+
+    <!-- News Feed Strings -->
+    <string name="news_preparing">துணை ஆசிரியர்கள் புதிய செய்திகளைத் தயாரிக்கின்றனர்...</string>
+    <string name="no_news_available">தற்போது செய்திகள் கிடைக்கவில்லை. பின்னர் முயற்சிக்கவும்.</string>
+    <string name="no_internet">இணைய இணைப்பு இல்லை</string>
+    <string name="check_internet">உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="news_source">மூலம் : %1$s</string>
+    <string name="share_news">செய்தியைப் பகிர்</string>
+    <string name="share_failed">பகிர்வதில் தோல்வி</string>
+    <string name="screenshot_failed">திரைப்படம் எடுப்பதில் தோல்வி</string>
+
+    <!-- Policy - About Us -->
+    <string name="about_us_title">எங்களைப் பற்றி</string>
+    <string name="news_aggregator">செய்தி தளம்</string>
+    <string name="about_us_description">ஆல்ஃபா நியூஸ் என்பது இந்தியாவெங்கும் உள்ள உள்ளூர் மற்றும் தேசிய செய்திகளுக்கான தளம். நம்பகமான செய்தி ஆதாரங்கள் மற்றும் பிராந்திய செய்தியாளர்களிடமிருந்து தகவல்களைச் சேகரித்து சுருக்கமாகவும் தெளிவாகவும் வழங்குகிறோம்.</string>
+    <string name="time_valuable">உங்கள் நேரம் மதிப்புமிக்கது என்பதை நாங்கள் அறிவோம். அதனால் முக்கிய செய்திகளை 60 வார்த்தைகளில் சுருக்கமாக வழங்குகிறோம்.</string>
+    <string name="our_vision">எங்கள் நோக்கம்</string>
+    <string name="our_vision_description">செய்தி உலகில் நம்பகமான தளமாக நிற்பதே எங்கள் நோக்கம். செய்திகளை விரைவாகவும் துல்லியமாகவும் வாசகர்களுக்கு கொண்டு சேர்ப்பதே எங்கள் இலக்கு.</string>
+    <string name="our_values">எங்கள் மதிப்புகள்</string>
+    <string name="value_honesty">• நேர்மை: ஒவ்வொரு செய்தியிலும் உண்மைத்தன்மையும் வெளிப்படைத்தன்மையும்.</string>
+    <string name="value_speed">• வேகம்: நிகழ்வுகள் நடந்த உடனேயே உங்கள் முன் கொண்டு வருகிறோம்.</string>
+    <string name="value_brevity">• சுருக்கம்: தேவையற்ற விவரங்களின்றி முக்கிய சாராம்சத்தை மட்டும் வழங்குகிறோம்.</string>
+    <string name="value_public_interest">• மக்கள் நலன்: எப்போதும் மக்களின் பக்கம் நின்று அவர்களின் குரலாக ஒலிக்கிறோம்.</string>
+    <string name="dmca_policy">DMCA / உள்ளடக்க நீக்கக் கொள்கை</string>
+    <string name="dmca_description">மற்றவர்களின் பதிப்புரிமையை நாங்கள் மதிக்கிறோம். எங்கள் செயலியில் உள்ள எந்தவொரு உள்ளடக்கம் அல்லது படத்திற்கும் ஆட்சேபனை இருந்தால் எங்களுக்குத் தெரிவிக்கவும்.</string>
+    <string name="dmca_email">மின்னஞ்சல்: contact@alfanews.app</string>
+    <string name="dmca_response">உங்கள் கோரிக்கை கிடைத்த 24 மணி நேரத்திற்குள் பரிசீலித்து அந்த உள்ளடக்கத்தை நீக்குவோம்.</string>
+    <string name="thank_you">எங்கள் பயணத்தில் இணைந்ததற்கு நன்றி. உங்கள் ஆலோசனைகள் எங்களுக்கு மிக முக்கியம்.</string>
+
+    <!-- Categories -->
+    <string name="cat_local">உள்ளூர்</string>
+    <string name="cat_politics">அரசியல்</string>
+    <string name="cat_crime">குற்றம்</string>
+    <string name="cat_entertainment">சினிமா</string>
+    <string name="cat_sports">விளையாட்டு</string>
+    <string name="cat_business">வணிகம்</string>
+    <string name="cat_technology">தொழில்நுட்பம்</string>
+    <string name="cat_devotion">ஆன்மீகம்</string>
+    <string name="cat_agriculture">விவசாயம்</string>
+    <string name="cat_education_jobs">கல்வி/வேலை</string>
+    <string name="cat_health">சுகாதாரம்</string>
+    <string name="cat_others">மற்றவை</string>
+
+    <!-- Policy - Privacy Policy -->
+    <string name="privacy_policy_title">தனியுரிமைக் கொள்கை</string>
+    <string name="privacy_intro">ஆல்ஃபா நியூஸ் உங்கள் தனியுரிமையை மதிக்கிறது. எங்கள் செயலி மற்றும் இணையதளம் மூலம் சேகரிக்கப்படும் தகவல்கள் எவ்வாறு பயன்படுத்தப்பட்டு பாதுகாக்கப்படுகின்றன என்பதை இந்தக் கொள்கை விளக்குகிறது.</string>
+    <string name="info_we_collect">நாம் சேகரிக்கும் தகவல்கள்</string>
+    <string name="pii_desc">• தனிப்பட்ட தகவல்கள்: நீங்கள் கணக்கு உருவாக்கும்போது பெயர், மின்னஞ்சல், சுயவிவரப் படம் போன்றவை.</string>
+    <string name="usage_data_desc">• பயன்பாட்டுத் தரவு: நீங்கள் படிக்கும் செய்திகள், செலவிடும் நேரம் மற்றும் பயன்படுத்தும் அம்சங்கள்.</string>
+    <string name="device_info_desc">• சாதனத் தகவல்கள்: சாதன வகை, இயங்குதளம் மற்றும் நெட்வொர்க் தகவல்கள்.</string>
+    <string name="how_we_use_info">தகவல்களைப் பயன்படுத்தும் விதம்</string>
+    <string name="use_provide_service">• எங்கள் சேவையை வழங்கவும் பராமரிக்கவும்.</string>
+    <string name="use_personalize">• உங்கள் மாநிலம் மற்றும் மாவட்டத்திற்கு ஏற்ப செய்திகளை வழங்க.</string>
+    <string name="use_improve">• சேவையை மேம்படுத்தவும் புதிய அம்சங்களை உருவாக்கவும்.</string>
+    <string name="use_communicate">• முக்கிய அறிவிப்புகள் மற்றும் புதுப்பிப்புகளை அனுப்ப.</string>
+    <string name="use_fraud_prevention">• மோசடியைத் தடுக்கவும் சேவை விதிமுறைகளைப் பாதுகாக்கவும்.</string>
+    <string name="data_security">தரவு பாதுகாப்பு</string>
+    <string name="data_security_desc">உங்கள் தகவல்களைப் பாதுகாக்க தகுந்த தொழில்நுட்ப நடவடிக்கைகளை எடுக்கிறோம். இருப்பினும் இணையத்தில் 100%% பாதுகாப்புக்கு உத்தரவாதம் இல்லை.</string>
+
+    <!-- Policy - Ad Policy -->
+    <string name="ad_policy_title">விளம்பரக் கொள்கை</string>
+    <string name="ad_intro">ஆல்ஃபா நியூஸ் சேவையை வாசகர்களுக்கு இலவசமாக வழங்க எங்கள் செயலி மற்றும் இணையதளத்தில் விளம்பரங்களைக் காண்பிக்கிறோம்.</string>
+    <string name="ad_purpose">விளம்பரங்களின் நோக்கம்</string>
+    <string name="ad_pay_journalists">• செய்தியாளர்கள் மற்றும் ஆசிரியர் குழுவிற்கு ஊதியம் வழங்க.</string>
+    <string name="ad_cover_costs">• சர்வர், பராமரிப்பு மற்றும் தொழில்நுட்ப செலவுகளை ஈடுகட்ட.</string>
+    <string name="ad_improve_service">• சேவையைத் தொடர்ந்து மேம்படுத்தவும் புதிய வசதிகளை வழங்கவும்.</string>
+    <string name="ad_partners">விளம்பர கூட்டாளர்கள்</string>
+    <string name="ad_partners_desc">Google AdMob போன்ற விளம்பர நெட்வொர்க்குகளுடன் இணைந்து செயல்படுகிறோம். பொருத்தமான விளம்பரங்களைக் காட்ட குக்கீகள் பயன்படுத்தப்படலாம்.</string>
+    <string name="ad_types">விளம்பர வகைகள்</string>
+    <string name="ad_types_desc">பேனர் விளம்பரங்கள், முழுத் திரை விளம்பரங்கள் மற்றும் உள்ளூர் விளம்பரங்கள் காண்பிக்கப்படலாம்.</string>
+    <string name="user_choices">பயனர் விருப்பங்கள்</string>
+    <string name="user_choices_desc">உங்கள் மொபைல் சாதன அமைப்புகளில் தனிப்பயனாக்கப்பட்ட விளம்பரங்களைக் கட்டுப்படுத்தலாம்.</string>
+
+    <!-- Policy - Contact Us -->
+    <string name="contact_us_title">தொடர்பு கொள்ள</string>
+    <string name="contact_intro">எங்கள் செய்தி சேவை குறித்து கேள்விகள் அல்லது கருத்துகள் உள்ளதா? தயங்காமல் எங்களைத் தொடர்பு கொள்ளுங்கள்.</string>
+    <string name="send_message">உங்கள் செய்தியை அனுப்பவும்</string>
+    <string name="fill_details_error">தயவுசெய்து அனைத்து விவரங்களையும் நிரப்பவும்.</string>
+    <string name="message_success">உங்கள் செய்தி வெற்றிகரமாக அனுப்பப்பட்டது! விரைவில் எங்கள் குழு தொடர்பு கொள்ளும்.</string>
+    <string name="message_send_error">செய்தி அனுப்புவதில் பிழை: %1$s</string>
+    <string name="your_name">உங்கள் பெயர்</string>
+    <string name="phone_number">தொலைபேசி எண்</string>
+    <string name="message">செய்தி</string>
+    <string name="sending">அனுப்புகிறது...</string>
+    <string name="general_inquiries">பொதுவான விசாரணைகளுக்கு:</string>
+    <string name="contact_by_email">மின்னஞ்சல் மூலம் தொடர்பு கொள்ளலாம். விரைவில் பதிலளிப்போம்.</string>
+    <string name="our_office">எங்கள் அலுவலகம்:</string>
+
+    <!-- Policy - Content Policy -->
+    <string name="content_policy_title">உள்ளடக்கக் கொள்கை</string>
+    <string name="content_policy_intro">ஆல்ஃபா நியூஸ் தளத்தில் பாதுகாப்பான மற்றும் மரியாதையான சூழலை உருவாக்க நாங்கள் உறுதிபூண்டுள்ளோம்.</string>
+    <string name="copyright_complaints">பதிப்புரிமை புகார்கள்:</string>
+    <string name="copyright_objection">எங்கள் செயலியில் உள்ள எந்தவொரு உள்ளடக்கத்திற்கும் ஆட்சேபனை இருந்தால் மின்னஞ்சல் அனுப்பவும்.</string>
+    <string name="prohibited_content">தடைசெய்யப்பட்ட உள்ளடக்கம்</string>
+    <string name="hate_speech_desc">• வெறுப்புப் பேச்சு: இனம், மதம், சாதி, பாலினம் அடிப்படையில் வன்முறையைத் தூண்டும் உள்ளடக்கம்.</string>
+    <string name="harassment_desc">• துன்புறுத்தல் மற்றும் அச்சுறுத்தல்: மற்றவர்களை மிரட்டும் அல்லது அவதூறு பரப்பும் உள்ளடக்கம்.</string>
+    <string name="obscenity_desc">• ஆபாசம்: ஆபாசப் படங்கள், வீடியோக்கள் அல்லது தவறான உள்ளடக்கம்.</string>
+    <string name="violence_desc">• வன்முறை: தேவையற்ற வன்முறை அல்லது கொடூரமான காட்சிகள்.</string>
+
+    <!-- Policy - Data Collection Policy -->
+    <string name="data_collection_title">தரவு சேகரிப்பு கொள்கை</string>
+    <string name="data_collection_intro">உங்களுக்குச் சிறந்த சேவையை வழங்க குறிப்பிட்ட தகவல்களை மட்டுமே சேகரிக்கிறோம்.</string>
+    <string name="info_types">நாம் சேகரிக்கும் தகவல்களின் வகைகள்</string>
+    <string name="info_provided">1. நீங்கள் வழங்கும் தகவல்கள்:</string>
+    <string name="account_info_desc">• கணக்கு விவரங்கள்: Google மூலம் உள்நுழையும்போது பெயர், மின்னஞ்சல் மற்றும் சுயவிவரப் படம்.</string>
+    <string name="user_content_desc">• பயனர் உள்ளடக்கம்: நீங்கள் பதிவிடும் கருத்துகள் மற்றும் செய்திகள்.</string>
+    <string name="info_automatic">2. தானாக சேகரிக்கப்படும் தகவல்கள்:</string>
+    <string name="usage_details_desc">• பயன்பாட்டு விவரங்கள்: படிக்கும் செய்திகள், விருப்பங்கள் மற்றும் பகிர்வுகள்.</string>
+    <string name="technical_info_desc">• தொழில்நுட்ப தகவல்கள்: சாதன வகை, இயங்குதளம் மற்றும் உலாவி விவரங்கள்.</string>
+    <string name="location_info_desc">• இருப்பிட தகவல்: உங்கள் அனுமதியுடன் உள்ளூர் செய்திகளுக்கான மாவட்டம்/வட்டம்.</string>
+    <string name="why_collect_info">தகவல்களை ஏன் சேகரிக்கிறோம்</string>
+    <string name="why_personalize">• உங்கள் பகுதிக்கு ஏற்ப பொருத்தமான செய்திகளை வழங்க.</string>
+    <string name="why_analyze">• சேவையை இயக்கவும் மேம்படுத்தவும்.</string>
+    <string name="why_prevent_fraud">• மோசடியைத் தடுக்கவும் பாதுகாப்பை உறுதி செய்யவும்.</string>
+
+    <!-- Policy - Disclaimer -->
+    <string name="disclaimer_title">பொறுப்புத் துறப்பு</string>
+    <string name="aggregator_disclaimer">செய்தி தொகுப்பு பொறுப்புத் துறப்பு</string>
+    <string name="aggregator_disclaimer_desc">ஆல்ஃபா நியூஸ் என்பது ஒரு செய்தி சேகரிப்பு மற்றும் பிராந்திய செய்தி தளம். பல்வேறு நம்பகமான ஆதாரங்களிலிருந்து எங்கள் ஆசிரியர் குழு செய்திகளைத் தொகுக்கிறது.</string>
+    <string name="general_info_disclaimer">இங்கு வழங்கப்படும் தகவல்கள் பொதுத் தகவல் நோக்கத்திற்காக மட்டுமே. துல்லியத்தை உறுதிசெய்ய தொடர்ந்து முயற்சிக்கிறோம்.</string>
+    <string name="takedown_policy">உள்ளடக்க நீக்கக் கொள்கை</string>
+    <string name="takedown_desc">எந்தவொரு செய்திக்கும் ஆட்சேபனை இருந்தால் alfanews0861@gmail.com என்ற முகவரிக்கு மின்னஞ்சல் அனுப்பவும் அல்லது \'புகார்\' பொத்தானை அழுத்தவும்.</string>
+    <string name="reliance_disclaimer">தகவல் பயன்பாடு</string>
+    <string name="reliance_desc">இந்தத் தகவல்களின் அடிப்படையில் நீங்கள் எடுக்கும் முடிவுகளுக்கு நீங்களே பொறுப்பு.</string>
+
+    <!-- News Reporting & Mini Disclaimer -->
+    <string name="article_disclaimer_note">இந்தச் செய்தி நம்பகமான பொது ஆதாரங்கள், குடிமக்கள் செய்தியாளர்கள் மற்றும் எங்கள் ஆசிரியர் குழுவால் தொகுக்கப்பட்டது. ஆட்சேபனை இருந்தால் \'புகார்\' செய்யவும்.</string>
+    <string name="report">புகார்</string>
+    <string name="report_news">இந்தச் செய்தியைப் புகார் செய்</string>
+    <string name="report_reason_title">புகார் காரணத்தைத் தேர்ந்தெடுக்கவும்:</string>
+    <string name="report_reason_fake">தவறான அல்லது பொய்யான தகவல்</string>
+    <string name="report_reason_defamation">அவதூறு / தனிப்பட்ட தாக்குதல்</string>
+    <string name="report_reason_hate">வெறுப்புப் பேச்சு / சமூக மோதல்</string>
+    <string name="report_reason_inappropriate">தகாத / ஆபாச உள்ளடக்கம்</string>
+    <string name="report_reason_other">பிற சிக்கல்</string>
+    <string name="report_submit">புகார் சமர்ப்பி</string>
+    <string name="report_submitting">சமர்ப்பிக்கிறது...</string>
+    <string name="report_success">நன்றி! உங்கள் புகார் பரிசீலனைக்கு அனுப்பப்பட்டது.</string>
+    <string name="report_error">புகார் அனுப்புவதில் தோல்வி. மீண்டும் முயற்சிக்கவும்.</string>
+
+    <!-- Policy - Terms of Service -->
+    <string name="tos_title">சேவை விதிமுறைகள்</string>
+    <string name="tos_welcome">ஆல்ஃபா நியூஸ் சேவைக்கு வரவேற்கிறோம். இந்தச் செயலியைப் பயன்படுத்துவதன் மூலம் இந்த விதிமுறைகளுக்கு ஒப்புக்கொள்கிறீர்கள்.</string>
+    <string name="tos_use_service">1. சேவையின் பயன்பாடு</string>
+    <string name="tos_use_desc">சட்டபூர்வமான நோக்கங்களுக்காக மட்டுமே எங்கள் சேவையைப் பயன்படுத்த ஒப்புக்கொள்கிறீர்கள்.</string>
+    <string name="tos_user_accounts">2. பயனர் கணக்குகள்</string>
+    <string name="tos_accounts_desc">உங்கள் கணக்கு விவரங்களின் பாதுகாப்பிற்கு நீங்களே பொறுப்பு.</string>
+    <string name="tos_ip_rights">3. அறிவுசார் சொத்துரிமை</string>
+    <string name="tos_ip_desc">இந்தத் தளத்தின் அசல் உள்ளடக்கம் மற்றும் வடிவமைப்பு ஆல்ஃபா நியூஸிற்குச் சொந்தமானது.</string>
+    <string name="tos_user_content">4. பயனர் உள்ளடக்கம்</string>
+    <string name="tos_user_content_desc">நீங்கள் பதிவிடும் கருத்துகள் மற்றும் செய்திகளுக்கு நீங்களே முழுப் பொறுப்பு.</string>
+    <string name="tos_termination">5. சேவை நிறுத்தம்</string>
+    <string name="tos_termination_desc">விதிமுறைகளை மீறினால் முன்னறிவிப்பின்றி கணக்கை நிறுத்த எங்களுக்கு உரிமை உண்டு.</string>
+    <string name="tos_changes">6. விதிமுறை மாற்றங்கள்</string>
+    <string name="tos_changes_desc">இந்த விதிமுறைகளை எந்த நேரத்திலும் புதுப்பிக்கும் உரிமை எங்களுக்கு உள்ளது.</string>
+
+    <!-- File Picker -->
+    <string name="select_media">ஊடகத்தைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="camera">கேமரா</string>
+    <string name="gallery">கேலரி</string>
+    <string name="cancel">ரத்து செய்</string>
+
+    <!-- Classifieds -->
+    <string name="title_classifieds">விளம்பரங்கள்</string>
+    <string name="my_ads">எனது விளம்பரங்கள்</string>
+    <string name="ad_details">விவரங்கள்</string>
+    <string name="post_ad">விளம்பரம் பதிவிடு</string>
+    <string name="price_not_available">விலை குறிப்பிடப்படவில்லை</string>
+    <string name="seller">விற்பனையாளர்</string>
+    <string name="call_now">அழைக்கவும்</string>
+    <string name="chat_now">அரட்டை</string>
+    <string name="no_ads_found">விளம்பரங்கள் எதுவும் இல்லை.</string>
+    <string name="login_to_post_ad">விளம்பரம் பதிவிட உள்நுழையவும்.</string>
+    <string name="go_back">பின்செல்</string>
+    <string name="ad_deleted">விளம்பரம் நீக்கப்பட்டது</string>
+    <string name="loading_ads">விளம்பரங்கள் ஏற்றுகிறது...</string>
+    <string name="whatsapp_message">வணக்கம், உங்கள் \'%1$s\' விளம்பரம் குறித்து மேலும் விவரங்கள் அறிய விரும்புகிறேன்.</string>
+
+    <!-- Classified Categories -->
+    <string name="cls_real_estate">ரியல் எஸ்டேட்</string>
+    <string name="cls_vehicles">வாகனங்கள்</string>
+    <string name="cls_electronics">மின்னணு சாதனங்கள்</string>
+    <string name="cls_jobs">வேலைவாய்ப்புகள்</string>
+    <string name="cls_services">சேவைகள்</string>
+    <string name="cls_furniture">மரச்சாமான்கள்</string>
+    <string name="cls_personal">தனிப்பட்டவை</string>
+    <string name="cls_others">மற்றவை</string>
+
+    <!-- Post News -->
+    <string name="news_details">செய்தி விவரங்கள்</string>
+    <string name="headline">தலைப்பு</string>
+    <string name="news_content">செய்தி உள்ளடக்கம்</string>
+    <string name="region_category">பகுதி &amp; பிரிவு</string>
+    <string name="state">மாநிலம்</string>
+    <string name="district">மாவட்டம்</string>
+    <string name="mandal">வட்டம் / தாலுகா</string>
+    <string name="location_placeholder">இடம் (வட்டம்/கிராமம்)</string>
+    <string name="category">பிரிவு</string>
+    <string name="news_media">செய்தி ஊடகம்</string>
+    <string name="upload">பதிவேற்று</string>
+    <string name="youtube_link">யூடியூப் இணைப்பு (விருப்பம்)</string>
+    <string name="publish_news">செய்தியை வெளியிடு</string>
+    <string name="update_news">செய்தியைப் புதுப்பி</string>
+    <string name="uploading_media">ஊடகம் பதிவேற்றப்படுகிறது...</string>
+    <string name="uploading_video_progress">வீடியோ பதிவேற்றப்படுகிறது: %1$d%%</string>
+    <string name="uploading_photo">புகைப்படம் பதிவேற்றப்படுகிறது...</string>
+    <string name="sending_news_to_server">துணை ஆசிரியர்கள் உங்கள் செய்தியைப் பரிசீலிக்கின்றனர்...</string>
+    <string name="video_duration_limit">வீடியோ நீளம் 10 நிமிடங்களுக்குள் இருக்க வேண்டும்.</string>
+    <string name="news_published_successfully">செய்தி சமர்ப்பிக்கப்பட்டது! துணை ஆசிரியர்கள் பரிசீலித்தவுடன் வெளியிடப்படும்.</string>
+    <string name="news_updated_successfully">செய்தி புதுப்பிக்கப்பட்டது! ஆசிரியர் குழு பரிசீலித்து வருகிறது.</string>
+    <string name="error_publishing_news">செய்தி வெளியிடுவதில் பிழை: %1$s</string>
+    <string name="camera_permission_required">கேமரா அனுமதி தேவை</string>
+    <string name="telangana">தெலங்கானா</string>
+    <string name="andhra_pradesh">ஆந்திரப் பிரதேசம்</string>
+    <string name="global_news_label">மாநில அளவிலான செய்தி</string>
+    <string name="global_news_desc">இதை இயக்கினால் மாநிலம் முழுவதும் உள்ள வாசகர்களுக்குத் தெரியும்.</string>
+
+    <!-- Reporting -->
+    <string name="citizen_journalism">குடிமக்கள் செய்தி</string>
+    <string name="join_reporter">செய்தியாளராக இணையுங்கள்</string>
+    <string name="reporter_registration">செய்தியாளர் பதிவு</string>
+    <string name="apply_now">இப்போது விண்ணப்பி</string>
+
+    <!-- Create Menu -->
+    <string name="what_to_post">எதைப் பதிவிட விரும்புகிறீர்கள்?</string>
+    <string name="share_story">உங்கள் பகுதி செய்திகளை உலகிற்குப் பகிருங்கள்.</string>
+    <string name="public_submission">பொதுமக்கள் செய்தி</string>
+    <string name="reporter_staff_desk">செய்தியாளர் டெஸ்க்</string>
+    <string name="join_team">எங்கள் செய்தியாளர் குழுவில் இணையுங்கள்</string>
+    <string name="buy_sell_services">வாங்க, விற்க மற்றும் சேவைகள்</string>
+    <string name="go_back_home">முகப்புக்குத் திரும்பு</string>
+    <string name="post_new_classified">புதிய விளம்பரம் பதிவிடு</string>
+    <string name="post_new_news">புதிய செய்தி பதிவிடு</string>
+
+    <!-- Join Reporter -->
+    <string name="reporter_benefits_title">செய்தியாளராக ஏன் இணைய வேண்டும்?</string>
+    <string name="reporter_benefit_1">• உள்ளூர் செய்திகளை உடனுக்குடன் பகிரலாம்</string>
+    <string name="reporter_benefit_2">• உங்கள் வாசகர் வட்டத்தை வளர்க்கலாம்</string>
+    <string name="reporter_benefit_3">• தொழில்முறை அடையாள அட்டை</string>
+    <string name="reporter_benefit_4">• விளம்பரங்கள் மூலம் வருமானம்</string>
+    <string name="fill_reporter_details">விண்ணப்பிக்க உங்கள் விவரங்களை நிரப்பவும்</string>
+    <string name="application_submitted">விண்ணப்பம் வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!</string>
+    <string name="already_reporter">நீங்கள் ஏற்கனவே செய்தியாளராக உள்ளீர்கள்!</string>
+
+    <!-- Join Reporter Form -->
+    <string name="reporter_app_form">செய்தியாளர் விண்ணப்பப் படிவம்</string>
+    <string name="reporter_rules_title">செய்தியாளர் விதிகள்</string>
+    <string name="reporter_rules_subtitle">விண்ணப்பிக்கும் முன் கீழ்க்கண்ட விதிகளை கவனமாகப் படிக்கவும்:</string>
+    <string name="reporter_rule_1_title">தினசரி செய்தி பதிவிடல்</string>
+    <string name="reporter_rule_1_desc">உங்கள் பகுதியிலிருந்து தினமும் குறைந்தது ஒரு செய்தியாவது பதிவிட வேண்டும்.</string>
+    <string name="reporter_rule_2_title">விரைவான மற்றும் துல்லியமான செய்தி</string>
+    <string name="reporter_rule_2_desc">செய்திகள் உண்மைத்தன்மையுடனும் விரைவாகவும் வழங்கப்பட வேண்டும்.</string>
+    <string name="reporter_rule_3_title">தரம் மற்றும் நிர்வாக உரிமை</string>
+    <string name="reporter_rule_3_desc">தரமான செய்திகள் வழங்கத் தவறினால் மாற்று செய்தியாளரை நியமிக்க நிர்வாகத்திற்கு உரிமை உண்டு.</string>
+    <string name="reporter_rule_4_title">கௌரவ சேவை</string>
+    <string name="reporter_rule_4_desc">தற்போது செய்திப் பதிவுகளுக்கு நேரடி சம்பளம் இல்லை.</string>
+    <string name="reporter_rules_agree_checkbox">மேற்கண்ட அனைத்து விதிகளையும் படித்து ஒப்புக்கொள்கிறேன்.</string>
+    <string name="reporter_agree_and_continue">ஒப்புக்கொண்டு தொடரவும்</string>
+    <string name="reporter_login_required_title">பதிவு அவசியம்</string>
+    <string name="reporter_login_required_desc">செய்தியாளராக விண்ணப்பிக்க முதலில் உள்நுழையவும்.</string>
+    <string name="reporter_login_button">உள்நுழை / பதிவு செய்</string>
+    <string name="app_auto_approved_success">வாழ்த்துக்கள்! %1$s பகுதியின் செய்தியாளராக நியமிக்கப்பட்டுள்ளீர்கள்.</string>
+    <string name="full_name">முழுப் பெயர்</string>
+    <string name="father_name">தந்தை பெயர்</string>
+    <string name="phone_number_label">தொலைபேசி எண்</string>
+    <string name="region_details">பகுதி விவரங்கள்</string>
+    <string name="select_district">மாவட்டத்தைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="select_mandal">வட்டத்தைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="no_mandals_available">வட்டங்கள் இல்லை</string>
+    <string name="position">பதவி</string>
+    <string name="interested_category">ஆர்வமுள்ள பிரிவு (எ.கா: அரசியல், விளையாட்டு)</string>
+    <string name="education_qualification">கல்வித் தகுதி</string>
+    <string name="current_organization">தற்போதைய நிறுவனம்</string>
+    <string name="additional_message">கூடுதல் செய்தி (விருப்பம்)</string>
+    <string name="message_placeholder">உங்களைப் பற்றி இங்கே எழுதுங்கள்...</string>
+    <string name="submit">சமர்ப்பி</string>
+    <string name="congratulations">வாழ்த்துக்கள்!</string>
+    <string name="ok">சரி</string>
+    <string name="fill_all_details">அனைத்து விவரங்களையும் நிரப்பவும்</string>
+    <string name="app_success_logged_in">நன்றி, உங்கள் விண்ணப்பம் பரிசீலனையில் உள்ளது.</string>
+    <string name="app_reapplication_review_pending">நன்றி. உங்கள் விண்ணப்பம் நிர்வாக பரிசீலனையில் உள்ளது.</string>
+    <string name="app_success_guest">நன்றி, உங்கள் விண்ணப்பம் பரிசீலனையில் உள்ளது. இதற்கிடையில் உள்நுழையவும்.</string>
+    <string name="submission_failed">சமர்ப்பிப்பு தோல்வி: %1$s</string>
+    <string name="district_staff_reporter">மாவட்ட செய்தியாளர்</string>
+    <string name="mandal_reporter">வட்ட செய்தியாளர்</string>
+
+    <!-- Login -->
+    <string name="welcome_back">மீண்டும் வருக</string>
+    <string name="login_desc">செய்திகள் மற்றும் விளம்பரங்களைப் பதிவிட ஆல்ஃபா நியூஸில் உள்நுழையவும்.</string>
+    <string name="google_login">Google மூலம் உள்நுழை</string>
+    <string name="privacy_consent">உள்நுழைவதன் மூலம் தனியுரிமைக் கொள்கை மற்றும் சேவை விதிமுறைகளுக்கு ஒப்புக்கொள்கிறீர்கள்.</string>
+    <string name="login_error">உள்நுழைவு தோல்வி: %1$s</string>
+    <string name="explore_news_world">செய்தி உலகில் அடியெடுத்து வையுங்கள்</string>
+    <string name="or_separator">அல்லது</string>
+    <string name="send_otp">OTP அனுப்பு</string>
+    <string name="enter_otp">OTP உள்ளிடவும்</string>
+    <string name="invalid_otp">தவறான OTP</string>
+    <string name="otp_send_failed">OTP அனுப்புவது தோல்வி</string>
+    <string name="change_mobile_number">மொபைல் எண்ணை மாற்று</string>
+    <string name="enter_valid_phone">சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்</string>
+    <string name="technical_error">தொழில்நுட்பப் பிழை ஏற்பட்டது</string>
+    <string name="google_login_failed">Google உள்நுழைவு தோல்வி: %1$s</string>
+    <string name="google_id_token_missing">Google ID டோக்கன் கிடைக்கவில்லை</string>
+
+    <!-- Admin & Dashboard -->
+    <string name="active_page">தற்போதைய பக்கம்: %1$s</string>
+    <string name="profile_updated">சுயவிவரம் வெற்றிகரமாகப் புதுப்பிக்கப்பட்டது!</string>
+    <string name="profile_update_failed">சுயவிவரத்தைப் புதுப்பிக்க முடியவில்லை: %1$s</string>
+    <string name="authorized_signature">அங்கீகரிக்கப்பட்ட கையொப்பம்</string>
+    <string name="verify_reporter">செய்தியாளரை சரிபார்</string>
+    <string name="manage_ads">விளம்பர மேலாண்மை</string>
+    <string name="scraping_dashboard">செய்தி சேகரிப்பு பலகம்</string>
+    <string name="user_mgmt">பயனர் மேலாண்மை</string>
+    <string name="admin_notify">நிர்வாக அறிவிப்புகள்</string>
+    <string name="gnews">GNews</string>
+    <string name="post_update">பதிவை புதுப்பி</string>
+    <string name="post_publish">பதிவை வெளியிடு</string>
+    <string name="verified_by_reporter">செய்தியாளரால் சரிபார்க்கப்பட்டது</string>
+    <string name="unverified">சரிபார்க்கப்படாதது</string>
+    <string name="delete">நீக்கு</string>
+    <string name="edit">திருத்து</string>
+    <string name="confirm">உறுதி செய்</string>
+
+    <!-- UI - Miscellaneous -->
+    <string name="detecting_location">உங்கள் பகுதியைக் கண்டறிகிறது...</string>
+    <string name="select_district_prompt">தயவுசெய்து உங்கள் மாவட்டத்தைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="no_news_in_district">இந்த மாவட்டத்தில் செய்திகள் இல்லை</string>
+    <string name="go_to_home">முகப்புப் பக்கத்திற்குச் செல்</string>
+    <string name="news_not_available">செய்தி கிடைக்கவில்லை</string>
+    <string name="splash_tagline_1">ஒரு நிமிடத்தில் செய்தி.. உடனுக்குடன் உங்கள் முன்.</string>
+    <string name="splash_tagline_2">உண்மை மாறாமல்.. நேர்மையான செய்திகள்</string>
+    <string name="splash_tagline_3">செய்தி என்பது சத்தம் அல்ல.. அது உண்மையான தகவல்.</string>
+    <string name="splash_tagline_4">கோடிக்கணக்கான மக்களின் இதயத்துடிப்பு</string>
+    <string name="word_straight">நேரடியாக</string>
+    <string name="word_no_hammer">எளிமையாக</string>
+    <string name="word_concise">சுருக்கமாக</string>
+    <string name="error_occurred">பிழை ஏற்பட்டது: %1$s</string>
+
+    <!-- UI/Other -->
+    <string name="back">பின்</string>
+    <string name="close">மூடு</string>
+    <string name="menu">பட்டியல்</string>
+    <string name="news">செய்தி</string>
+    <string name="district_desc">மாவட்டம்</string>
+    <string name="sponsored_content">விளம்பர உள்ளடக்கம்</string>
+    <string name="weather_report_label">வானிலை அறிக்கை</string>
+    <string name="weather_temperature">வெப்பநிலை</string>
+    <string name="weather_feels_like">உணரப்படும் வெப்பம்</string>
+    <string name="weather_humidity">ஈரப்பதம்</string>
+    <string name="weather_wind">காற்று</string>
+    <string name="weather_upcoming">அடுத்த 3 நாட்கள்</string>
+    <string name="weather_today">இன்று</string>
+    <string name="weather_tomorrow">நாளை</string>
+    <string name="loading_dots">ஏற்றுகிறது...</string>
+
+    <!-- Edit Profile -->
+    <string name="display_name">பெயர்</string>
+    <string name="phone_whatsapp">தொலைபேசி எண் (WhatsApp)</string>
+    <string name="mobile_placeholder">10 இலக்க மொபைல் எண்</string>
+    <string name="address_full">முழு முகவரி (அடையாள அட்டைக்கு)</string>
+    <string name="address_placeholder">வீட்டு எண், தெரு, வட்டம்...</string>
+    <string name="profile_photo">சுயவிவரப் படம்</string>
+    <string name="choose_photo">புகைப்படம் தேர்ந்தெடு</string>
+    <string name="auth_signature_admin">அங்கீகரிக்கப்பட்ட கையொப்பம் (நிர்வாகி மட்டும்)</string>
+    <string name="auth_signature_desc">இந்தக் கையொப்பம் அனைத்து செய்தியாளர் அடையாள அட்டைகளிலும் இடம்பெறும்.</string>
+    <string name="choose_signature">கையொப்பம் தேர்ந்தெடு</string>
+    <string name="skip">தவிர்</string>
+    <string name="save">சேமி</string>
+
+    <!-- Login Screen -->
+    <string name="technical_error_with_message">தொழில்நுட்பப் பிழை: %1$s</string>
+    <string name="google_sign_in_failed">Google உள்நுழைவு தோல்வி. குறியீடு: %1$d</string>
+    <string name="invalid_otp_with_message">தவறான OTP: %1$s</string>
+    <string name="otp_send_failed_with_message">OTP அனுப்ப முடியவில்லை: %1$s</string>
+    <string name="firestore_error">தரவுத்தளப் பிழை</string>
+    <string name="firebase_user_null">பயனர் தகவல் இல்லை</string>
+    <string name="login_error_auto_verification_failed">உள்நுழைவு தோல்வி</string>
+    <string name="user_default_name">பயனர்</string>
+    <string name="google_login_status_code">நிலை குறியீடு: %1$s</string>
+    <string name="unknown_error">அறியப்படாத பிழை</string>
+    <string name="unknown_exception">அறியப்படாத விதிவிலக்கு</string>
+    <string name="firestore_profile_creation_failed">சுயவிவரம் உருவாக்குவது தோல்வி</string>
+    <string name="copyright_text">© 2024 Alfa News. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.</string>
+    <string name="google_logo_text">G</string>
+</resources>

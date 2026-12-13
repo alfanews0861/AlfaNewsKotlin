@@ -2,6 +2,15 @@
 import React, { useEffect, useState, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { User } from '../types';
+import {
+  EDITIONS,
+  ensureScriptFontLoaded,
+  getBodyFontClass,
+  getHeadlineFontClass,
+  getStoredStateCode,
+  resolveStateCode,
+} from '../data/editions';
+import { getActiveUiLanguage, getAdUiStrings } from '../data/adUiTranslations';
 
 interface IdCardModalProps {
   show: boolean;
@@ -46,9 +55,25 @@ const toDataUrlSafe = async (url: string, fallbackUrl?: string): Promise<string>
 const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayPhoto, displaySignature }) => {
   const [scale, setScale] = useState(1);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [resolvedPhoto, setResolvedPhoto] = useState(displayPhoto);
   const [resolvedSignature, setResolvedSignature] = useState(displaySignature || '/authorized_signature.png');
   const cardRef = useRef<HTMLDivElement>(null);
+
+  const userStateCode =
+    resolveStateCode(user.stateCode) ||
+    resolveStateCode(user.state) ||
+    resolveStateCode(user.district) ||
+    getStoredStateCode();
+  const activeLang = getActiveUiLanguage(userStateCode);
+  const strings = getAdUiStrings(activeLang);
+  const headlineFontClass = getHeadlineFontClass(activeLang);
+  const bodyFontClass = getBodyFontClass(activeLang);
+  const fallbackLocation = EDITIONS[userStateCode]?.nameEn || 'India';
+
+  useEffect(() => {
+    ensureScriptFontLoaded(activeLang);
+  }, [activeLang]);
 
   // Pre-resolve signature and photo to ensure 100% presence in downloaded file
   useEffect(() => {
@@ -70,6 +95,7 @@ const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayP
   const handleDownload = async () => {
     if (!cardRef.current) return;
     setIsDownloading(true);
+    setDownloadError(null);
     try {
       // Ensure images are fully decoded before capturing
       const images = cardRef.current.querySelectorAll('img');
@@ -100,7 +126,7 @@ const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayP
       link.click();
     } catch (err) {
       console.error('ID card download error:', err);
-      alert('ఐడీ కార్డు డౌన్‌లోడ్ చేయడంలో సమస్య వచ్చింది.');
+      setDownloadError(strings.idDownloadFailed);
     } finally {
       setIsDownloading(false);
     }
@@ -203,7 +229,7 @@ const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayP
                             crossOrigin="anonymous"
                         />
                     </div>
-                    <h2 className="text-xl font-bold text-black font-ramabhadra text-center leading-tight">
+                    <h2 className={`text-xl font-bold text-black ${headlineFontClass} text-center leading-tight`}>
                         {user.name}
                     </h2>
                     <p className="text-[#D32F2F] font-bold text-xs uppercase tracking-wider mt-0.5 mb-3 font-inter">
@@ -218,7 +244,7 @@ const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayP
                         <div className="flex items-center text-xs">
                             <span className="w-16 font-bold text-gray-400 uppercase tracking-wide shrink-0">Location</span>
                             <div className="flex-grow mx-2 border-b border-dotted border-gray-300 relative top-1"></div>
-                            <span className="font-bold text-gray-900 text-right truncate max-w-[130px]">{user.address || user.district || 'ఆంధ్రప్రదేశ్ / తెలంగాణ'}</span>
+                            <span className="font-bold text-gray-900 text-right truncate max-w-[130px]">{user.address || user.district || fallbackLocation}</span>
                         </div>
                         <div className="flex items-center text-xs">
                             <span className="w-16 font-bold text-gray-400 uppercase tracking-wide shrink-0">Contact</span>
@@ -267,17 +293,20 @@ const IdCardModal: React.FC<IdCardModalProps> = ({ show, onClose, user, displayP
             </div>
             
             {/* Download Button (High-Quality JPG) */}
-            <div className="flex justify-center mt-3">
+            <div className="flex flex-col items-center mt-3 gap-1.5">
                 <button
                     onClick={handleDownload}
                     disabled={isDownloading}
-                    className="w-full py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className={`w-full py-2.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs ${bodyFontClass} rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50`}
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
-                    <span>{isDownloading ? 'డౌన్‌లోడ్ అవుతోంది...' : 'ఐడీ కార్డు డౌన్‌లోడ్ చేయండి (JPG)'}</span>
+                    <span>{isDownloading ? strings.idDownloading : strings.idDownloadBtn}</span>
                 </button>
+                {downloadError && (
+                    <p className={`text-[11px] text-red-300 text-center ${bodyFontClass}`}>{downloadError}</p>
+                )}
             </div>
         </div>
     </div>

@@ -14,11 +14,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Html
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -515,6 +521,8 @@ fun AdminAdsView() {
 
     if (loading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else if (allAds.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("ప్రకటనలు ఏవీ లేవు.") }
     } else {
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(allAds, key = { it.id }) { ad -> 
@@ -528,8 +536,18 @@ fun AdminAdsView() {
 
 @Composable
 fun AdminAdListItem(ad: LocalAd, onUpdate: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDetails by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var isProcessing by remember { mutableStateOf(false) }
+
+    val canApprove = ad.status == AdStatus.PENDING_PAYMENT ||
+        ad.status == AdStatus.PENDING_APPROVAL ||
+        ad.status == AdStatus.REJECTED
+    val canResume = ad.status == AdStatus.PAUSED || ad.status == AdStatus.COMPLETED
+    val canPause = ad.status == AdStatus.ACTIVE
 
     if (showDetails) {
         AlertDialog(
@@ -544,8 +562,65 @@ fun AdminAdListItem(ad: LocalAd, onUpdate: () -> Unit) {
         )
     }
 
+    if (showEditDialog) {
+        EditAdDialog(
+            ad = ad,
+            onDismiss = { showEditDialog = false },
+            onSaved = {
+                showEditDialog = false
+                onUpdate()
+            }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!isProcessing) showDeleteConfirm = false },
+            title = { Text("ప్రకటనను తొలగించాలా?") },
+            text = {
+                Text("${ad.userName} (${ad.getTargetAudience()}) ప్రకటనను శాశ్వతంగా తొలగించాలా? ఈ చర్యను వెనక్కి తీసుకోలేరు.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isProcessing = true
+                            try {
+                                FirebaseService.db.collection("local_ads")
+                                    .document(ad.id)
+                                    .delete()
+                                    .await()
+                                Toast.makeText(context, "ప్రకటన తొలగించబడింది (Deleted)", Toast.LENGTH_SHORT).show()
+                                showDeleteConfirm = false
+                                onUpdate()
+                            } catch (e: Exception) {
+                                if (e !is kotlinx.coroutines.CancellationException) {
+                                    Toast.makeText(context, "తొలగింపు లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            } finally {
+                                isProcessing = false
+                            }
+                        }
+                    },
+                    enabled = !isProcessing,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("తొలగించు")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    enabled = !isProcessing
+                ) {
+                    Text("రద్దు")
+                }
+            }
+        )
+    }
+
     Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(2.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(100.dp, 60.dp).clip(MaterialTheme.shapes.small).background(Color.LightGray)) {
                     if (ad.adMediaType == AdMediaType.IMAGE) {
@@ -565,32 +640,449 @@ fun AdminAdListItem(ad: LocalAd, onUpdate: () -> Unit) {
                     Text(ad.status.name, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
             }
-            
+
+            // Row 1: Approve, Resume, Pause
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showDetails = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) {
-                    Text("Preview")
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isProcessing = true
+                            try {
+                                FirebaseService.db.collection("local_ads")
+                                    .document(ad.id)
+                                    .update("status", AdStatus.ACTIVE.name, "approvedAt", System.currentTimeMillis())
+                                    .await()
+                                Toast.makeText(context, "ప్రకటన ఆమోదించబడింది (Approved)", Toast.LENGTH_SHORT).show()
+                                onUpdate()
+                            } catch (e: Exception) {
+                                if (e !is kotlinx.coroutines.CancellationException) {
+                                    Toast.makeText(context, "లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            } finally {
+                                isProcessing = false
+                            }
+                        }
+                    },
+                    enabled = canApprove && !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Approve", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
 
-                if (ad.status != AdStatus.ACTIVE && ad.status != AdStatus.COMPLETED) {
-                    Button(onClick = { 
+                Button(
+                    onClick = {
                         scope.launch {
-                            FirebaseService.db.collection("local_ads").document(ad.id).update("status", AdStatus.ACTIVE.name, "approvedAt", System.currentTimeMillis()).await()
-                            onUpdate()
+                            isProcessing = true
+                            try {
+                                val updates = mutableMapOf<String, Any>(
+                                    "status" to AdStatus.ACTIVE.name
+                                )
+                                if (ad.approvedAt == null) {
+                                    updates["approvedAt"] = System.currentTimeMillis()
+                                }
+                                FirebaseService.db.collection("local_ads")
+                                    .document(ad.id)
+                                    .update(updates)
+                                    .await()
+                                Toast.makeText(context, "ప్రకటన పునఃప్రారంభించబడింది (Resumed)", Toast.LENGTH_SHORT).show()
+                                onUpdate()
+                            } catch (e: Exception) {
+                                if (e !is kotlinx.coroutines.CancellationException) {
+                                    Toast.makeText(context, "లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            } finally {
+                                isProcessing = false
+                            }
                         }
-                    }, modifier = Modifier.weight(1f)) { Text("Approve") }
+                    },
+                    enabled = canResume && !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Resume", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
 
-                if (ad.status != AdStatus.REJECTED && ad.status != AdStatus.COMPLETED) {
-                    Button(onClick = { 
+                Button(
+                    onClick = {
                         scope.launch {
-                            FirebaseService.db.collection("local_ads").document(ad.id).update("status", AdStatus.REJECTED.name).await()
-                            onUpdate()
+                            isProcessing = true
+                            try {
+                                FirebaseService.db.collection("local_ads")
+                                    .document(ad.id)
+                                    .update("status", AdStatus.PAUSED.name)
+                                    .await()
+                                Toast.makeText(context, "ప్రకటన తాత్కాలికంగా నిలిపివేయబడింది (Paused)", Toast.LENGTH_SHORT).show()
+                                onUpdate()
+                            } catch (e: Exception) {
+                                if (e !is kotlinx.coroutines.CancellationException) {
+                                    Toast.makeText(context, "లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            } finally {
+                                isProcessing = false
+                            }
                         }
-                    }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Reject") }
+                    },
+                    enabled = canPause && !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B))
+                ) {
+                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Pause", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+            }
+
+            // Row 2: Preview, Modify, Delete
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { showDetails = true },
+                    enabled = !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Preview", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+
+                Button(
+                    onClick = { showEditDialog = true },
+                    enabled = !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Modify", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+
+                Button(
+                    onClick = { showDeleteConfirm = true },
+                    enabled = !isProcessing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditAdDialog(
+    ad: LocalAd,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var newMediaUri by remember(ad.id) { mutableStateOf<Uri?>(null) }
+    var adMediaType by remember(ad.id) { mutableStateOf(ad.adMediaType) }
+    var htmlContent by remember(ad.id) { mutableStateOf(ad.htmlContent) }
+    var adType by remember(ad.id) { mutableStateOf(ad.adType) }
+    var viewsOrderedText by remember(ad.id) { mutableStateOf((if (ad.viewsOrdered > 0) ad.viewsOrdered else 10000).toString()) }
+    var startDate by remember(ad.id) { mutableStateOf(ad.startDate ?: System.currentTimeMillis()) }
+    var endDate by remember(ad.id) { mutableStateOf(ad.endDate ?: (System.currentTimeMillis() + (24 * 60 * 60 * 1000L))) }
+    var targetState by remember(ad.id) { mutableStateOf(ad.targetState) }
+    var targetDistrict by remember(ad.id) { mutableStateOf(ad.targetDistrict) }
+    var actionText by remember(ad.id) { mutableStateOf(ad.actionText) }
+    var phoneNumber by remember(ad.id) { mutableStateOf(ad.phoneNumber) }
+    var actionUrl by remember(ad.id) { mutableStateOf(ad.actionUrl) }
+    var totalAmountText by remember(ad.id) { mutableStateOf(ad.totalAmount.toInt().toString()) }
+
+    var showDateRangePicker by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    val mediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) newMediaUri = uri }
+
+    val stateOptions = remember {
+        linkedMapOf("ALL" to "అందరికీ (All)").apply {
+            EditionRegistry.ALL_EDITIONS_LIST.forEach { ed ->
+                put(ed.stateCode.code, "${ed.stateCode.code} (${ed.nameEn})")
+            }
+        }
+    }
+    val districtOptions = remember(targetState) {
+        if (targetState == "ALL") emptyMap()
+        else {
+            val st = StateCode.fromCode(targetState)
+            val dists = st?.let { EditionRegistry.EDITIONS[it]?.districts } ?: emptyList()
+            linkedMapOf("ALL" to "రాష్ట్రవ్యాప్తంగా (All Districts)").apply {
+                dists.forEach { d -> put(d, d) }
+            }
+        }
+    }
+
+    if (showDateRangePicker) {
+        val dateRangePickerState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = startDate,
+            initialSelectedEndDateMillis = endDate
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDateRangePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateRangePickerState.selectedStartDateMillis?.let { startDate = it }
+                    dateRangePickerState.selectedEndDateMillis?.let { endDate = it }
+                    showDateRangePicker = false
+                }) { Text("ఓకే") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateRangePicker = false }) { Text("రద్దు") }
+            }
+        ) {
+            DateRangePicker(
+                state = dateRangePickerState,
+                title = { Text("ప్రకటన కాలపరిమితి ఎంచుకోండి", modifier = Modifier.padding(16.dp)) },
+                modifier = Modifier.height(500.dp)
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.95f),
+        title = { Text("ప్రకటనను సవరించు (Modify Ad)", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("ప్రకటన రకం", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = adType == AdType.VIEWS_BASED, onClick = { adType = AdType.VIEWS_BASED }, label = { Text("వ్యూస్") })
+                    FilterChip(selected = adType == AdType.TIME_BASED_FIXED, onClick = { adType = AdType.TIME_BASED_FIXED }, label = { Text("రోజులు") })
+                }
+
+                Text("మీడియా రకం", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = adMediaType == AdMediaType.IMAGE,
+                        onClick = { if (adMediaType != AdMediaType.IMAGE) { adMediaType = AdMediaType.IMAGE; newMediaUri = null } },
+                        label = { Text("Image") }
+                    )
+                    FilterChip(
+                        selected = adMediaType == AdMediaType.VIDEO,
+                        onClick = { if (adMediaType != AdMediaType.VIDEO) { adMediaType = AdMediaType.VIDEO; newMediaUri = null } },
+                        label = { Text("Video") }
+                    )
+                    FilterChip(
+                        selected = adMediaType == AdMediaType.HTML,
+                        onClick = { if (adMediaType != AdMediaType.HTML) { adMediaType = AdMediaType.HTML; newMediaUri = null } },
+                        label = { Text("HTML") }
+                    )
+                }
+
+                if (adMediaType == AdMediaType.HTML) {
+                    OutlinedTextField(
+                        value = htmlContent,
+                        onValueChange = { htmlContent = it },
+                        label = { Text("HTML Code") },
+                        modifier = Modifier.fillMaxWidth().height(120.dp)
+                    )
+                } else {
+                    val existingUrlForType = if (adMediaType == ad.adMediaType) ad.bannerUrl else ""
+                    val previewModel: Any? = newMediaUri ?: if (existingUrlForType.isNotEmpty()) {
+                        if (adMediaType == AdMediaType.IMAGE) getOptimizedImageUrl(existingUrlForType) else existingUrlForType
+                    } else null
+
+                    if (previewModel != null) {
+                        Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(MaterialTheme.shapes.medium).background(Color.Black.copy(alpha = 0.08f))) {
+                            if (adMediaType == AdMediaType.VIDEO) {
+                                VideoPlayerView(
+                                    videoUrl = previewModel.toString(),
+                                    modifier = Modifier.fillMaxSize(),
+                                    autoPlay = false
+                                )
+                            } else {
+                                AsyncImage(
+                                    model = previewModel,
+                                    contentDescription = "Ad Preview",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val req = if (adMediaType == AdMediaType.VIDEO) {
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            } else {
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            }
+                            mediaLauncher.launch(req)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (newMediaUri != null) "కొత్త మీడియా ఎంచుకోబడింది (మార్చండి)" else "మీడియా మార్చండి (ఐచ్ఛికం)")
+                    }
+                }
+
+                Text("టార్గెట్ ఆడియెన్స్", style = MaterialTheme.typography.labelLarge)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TargetingDropdown(
+                        label = "రాష్ట్రం",
+                        options = stateOptions,
+                        selected = targetState,
+                        onSelected = { targetState = it; targetDistrict = "ALL" },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TargetingDropdown(
+                        label = "జిల్లా",
+                        options = districtOptions,
+                        selected = targetDistrict,
+                        onSelected = { targetDistrict = it },
+                        enabled = targetState != "ALL",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (adType == AdType.VIEWS_BASED) {
+                    OutlinedTextField(
+                        value = viewsOrderedText,
+                        onValueChange = { viewsOrderedText = it.filter { c -> c.isDigit() } },
+                        label = { Text("వ్యూస్ లక్ష్యం (Views Ordered)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                } else {
+                    OutlinedButton(onClick = { showDateRangePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.DateRange, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        val sdf = DateTimeUtils.getSimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                        Text("${sdf.format(Date(startDate))} - ${sdf.format(Date(endDate))}")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = actionText,
+                    onValueChange = { actionText = it },
+                    label = { Text("బటన్ టెక్స్ట్ (Action Text)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = phoneNumber,
+                    onValueChange = { phoneNumber = it },
+                    label = { Text("ఫోన్ నంబర్ (ఐచ్ఛికం)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = actionUrl,
+                    onValueChange = { actionUrl = it },
+                    label = { Text("వెబ్‌సైట్/వాట్సాప్ లింక్ (ఐచ్ఛికం)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = totalAmountText,
+                    onValueChange = { totalAmountText = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("మొత్తం ధర (₹)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val existingUrlForType = if (adMediaType == ad.adMediaType) ad.bannerUrl else ""
+                    if (adMediaType != AdMediaType.HTML && newMediaUri == null && existingUrlForType.isBlank()) {
+                        Toast.makeText(context, "దయచేసి మీడియాను ఎంచుకోండి.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    scope.launch {
+                        isSaving = true
+                        try {
+                            val finalBannerUrl = if (adMediaType == AdMediaType.HTML) {
+                                ""
+                            } else if (newMediaUri != null) {
+                                uploadMediaToStorage(
+                                    context,
+                                    newMediaUri!!,
+                                    "local-ads",
+                                    isVideo = adMediaType == AdMediaType.VIDEO
+                                )
+                            } else {
+                                existingUrlForType
+                            }
+
+                            val parsedViews = viewsOrderedText.toIntOrNull()?.coerceAtLeast(1) ?: 10000
+                            val parsedAmount = totalAmountText.toDoubleOrNull() ?: ad.totalAmount
+
+                            val updates = hashMapOf<String, Any>(
+                                "bannerUrl" to finalBannerUrl,
+                                "htmlContent" to htmlContent,
+                                "adMediaType" to adMediaType.name,
+                                "targetState" to targetState,
+                                "targetDistrict" to targetDistrict,
+                                "actionUrl" to actionUrl.trim(),
+                                "phoneNumber" to phoneNumber.trim(),
+                                "actionText" to actionText.trim().ifEmpty { "మరిన్ని వివరాలు" },
+                                "adType" to adType.name,
+                                "viewsOrdered" to (if (adType == AdType.VIEWS_BASED) parsedViews else -1),
+                                "startDate" to startDate,
+                                "endDate" to endDate,
+                                "totalAmount" to parsedAmount
+                            )
+
+                            FirebaseService.db.collection("local_ads")
+                                .document(ad.id)
+                                .update(updates)
+                                .await()
+
+                            Toast.makeText(context, "ప్రకటన అప్‌డేట్ చేయబడింది (Modified)", Toast.LENGTH_SHORT).show()
+                            onSaved()
+                        } catch (e: Exception) {
+                            if (e !is kotlinx.coroutines.CancellationException) {
+                                Toast.makeText(context, "సవరణ లోపం: ${e.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        } finally {
+                            isSaving = false
+                        }
+                    }
+                },
+                enabled = !isSaving
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                } else {
+                    Text("సేవ్ చేయి")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("రద్దు")
+            }
+        }
+    )
 }
 
 @Composable
@@ -661,6 +1153,7 @@ val LocalAd.progress: Float get() = if (viewsOrdered > 0) (viewsCurrent.toFloat(
 @Composable
 fun AdStatus.toColor(): Color = when (this) {
     AdStatus.ACTIVE -> Color(0xFF10B981) // Green
+    AdStatus.PAUSED -> Color(0xFFF97316) // Orange
     AdStatus.COMPLETED -> Color.Gray
     AdStatus.REJECTED -> MaterialTheme.colorScheme.error
     else -> Color(0xFFF59E0B) // Amber

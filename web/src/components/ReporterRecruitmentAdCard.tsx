@@ -3,11 +3,13 @@ import { ArrowRight, MapPin } from 'lucide-react';
 import type { User } from '../types';
 import {
   EDITIONS,
+  ensureScriptFontLoaded,
   getBodyFontClass,
   getDistrictDisplayName,
   getHeadlineFontClass,
   getStoredStateCode,
   getSubDistrictLabelForLang,
+  isRtlLanguage,
   resolveStateCode,
   type LanguageCode,
   type StateCode,
@@ -114,6 +116,11 @@ const ReporterRecruitmentAdCard: React.FC<ReporterRecruitmentAdCardProps> = ({
 
   const localLang: LanguageCode = EDITIONS[effectiveStateCode]?.primaryLanguage || 'te';
   const subDistrictLabel = getSubDistrictLabelForLang(effectiveStateCode, localLang);
+  const rtl = isRtlLanguage(localLang);
+
+  useEffect(() => {
+    ensureScriptFontLoaded(localLang);
+  }, [localLang]);
 
   // Use Ramabhadra + Anek Telugu for Telugu states, and native script rounded fonts for other states
   const displayFontClass = localLang === 'te' ? 'font-ramabhadra' : getHeadlineFontClass(localLang);
@@ -137,6 +144,7 @@ const ReporterRecruitmentAdCard: React.FC<ReporterRecruitmentAdCardProps> = ({
   return (
     <section
       lang={localLang}
+      dir={rtl ? 'rtl' : 'ltr'}
       aria-label={copy.ariaLabel}
       className="w-full h-full snap-start snap-always shrink-0 relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-[#08205C] via-[#0F3F9E] to-[#061844] text-white border-b border-blue-950/80 select-none"
     >

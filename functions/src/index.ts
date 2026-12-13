@@ -10,6 +10,7 @@ import { REGION } from "./utils";
 import { getCanonicalDistrict, formatWay2NewsStyleTitle } from "./notification_engine";
 import {
     ALL_NEWS_COLLECTIONS,
+    COLLECTION_TO_DEFAULT_LANG,
     NewsCollectionName,
     getLocalizedField,
     resolveStateCode,
@@ -85,7 +86,23 @@ export {
     onNewsGuPostCreated,
     onNewsGuPostUpdated,
     onNewsEnPostCreated,
-    onNewsEnPostUpdated
+    onNewsEnPostUpdated,
+    onNewsTaPostCreated,
+    onNewsTaPostUpdated,
+    onNewsKnPostCreated,
+    onNewsKnPostUpdated,
+    onNewsMlPostCreated,
+    onNewsMlPostUpdated,
+    onNewsMrPostCreated,
+    onNewsMrPostUpdated,
+    onNewsBnPostCreated,
+    onNewsBnPostUpdated,
+    onNewsOrPostCreated,
+    onNewsOrPostUpdated,
+    onNewsAsPostCreated,
+    onNewsAsPostUpdated,
+    onNewsUrPostCreated,
+    onNewsUrPostUpdated
 } from "./news_handler";
 
 // 4. Export Notification Engine
@@ -252,40 +269,78 @@ export const triggerPushBroadcast = onCall(async (request) => {
  * 4. Web FCM Topic Subscription
  * వెబ్ యూజర్లు నోటిఫికేషన్ టాపిక్స్ (all_users, etc.) కి సబ్‌స్క్రయిబ్ అవ్వడానికి ఉపయోగించే Cloud Function.
  */
+const VALID_FCM_TOPIC_REGEX = /^[a-zA-Z0-9-_.~%]{1,120}$/;
+const RESTRICTED_TOPIC_PREFIXES = ['admin_', 'staff_', 'reporters_', 'editors_', 'internal_'];
+
+async function isCallerAdminOrEditor(auth: any): Promise<boolean> {
+    if (!auth || !auth.uid) return false;
+    const email = String(auth.token?.email || '').toLowerCase();
+    if (email === 'alfanews0861@gmail.com') return true;
+    try {
+        const userSnap = await db.collection('users').doc(auth.uid).get();
+        const role = String(userSnap.data()?.role || '').toUpperCase();
+        return ['ADMIN', 'EDITOR', 'NEWS_DESK', 'SUPER_ADMIN', '4', '4.0', '5', '5.0', '6', '6.0', '7', '7.0'].includes(role);
+    } catch {
+        return false;
+    }
+}
+
 export const subscribeToNewsTopic = onCall(async (request) => {
     const { token, topic } = request.data || {};
-    if (!token || !topic) {
-        throw new HttpsError('invalid-argument', 'Token and Topic are required.');
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    const cleanTopic = typeof topic === 'string' ? topic.trim() : '';
+    if (!cleanToken || !cleanTopic || cleanToken.length > 512 || !VALID_FCM_TOPIC_REGEX.test(cleanTopic)) {
+        throw new HttpsError('invalid-argument', 'Valid Token and Topic are required.');
+    }
+    const lowerTopic = cleanTopic.toLowerCase();
+    if (RESTRICTED_TOPIC_PREFIXES.some(p => lowerTopic.startsWith(p)) || lowerTopic === 'admin_alerts') {
+        const allowed = await isCallerAdminOrEditor(request.auth);
+        if (!allowed) {
+            throw new HttpsError('permission-denied', 'Restricted topic subscription requires Admin or Editor privileges.');
+        }
     }
     try {
-        await admin.messaging().subscribeToTopic([token], topic);
-        console.log(`[FCM_TOPIC_SUB] Successfully subscribed token to ${topic}`);
+        await admin.messaging().subscribeToTopic([cleanToken], cleanTopic);
+        console.log(`[FCM_TOPIC_SUB] Successfully subscribed token to ${cleanTopic}`);
         return { success: true };
     } catch (error: any) {
-        console.error(`[FCM_TOPIC_SUB_ERROR] Failed to subscribe to ${topic}:`, error.message);
+        console.error(`[FCM_TOPIC_SUB_ERROR] Failed to subscribe to ${cleanTopic}:`, error.message);
         throw new HttpsError('internal', error.message || 'Failed to subscribe to topic');
     }
 });
 
 export const unsubscribeFromNewsTopic = onCall(async (request) => {
     const { token, topic } = request.data || {};
-    if (!token || !topic) {
-        throw new HttpsError('invalid-argument', 'Token and Topic are required.');
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    const cleanTopic = typeof topic === 'string' ? topic.trim() : '';
+    if (!cleanToken || !cleanTopic || cleanToken.length > 512 || !VALID_FCM_TOPIC_REGEX.test(cleanTopic)) {
+        throw new HttpsError('invalid-argument', 'Valid Token and Topic are required.');
     }
     try {
-        await admin.messaging().unsubscribeFromTopic([token], topic);
-        console.log(`[FCM_TOPIC_UNSUB] Successfully unsubscribed token from ${topic}`);
+        await admin.messaging().unsubscribeFromTopic([cleanToken], cleanTopic);
+        console.log(`[FCM_TOPIC_UNSUB] Successfully unsubscribed token from ${cleanTopic}`);
         return { success: true };
     } catch (error: any) {
-        console.error(`[FCM_TOPIC_UNSUB_ERROR] Failed to unsubscribe from ${topic}:`, error.message);
+        console.error(`[FCM_TOPIC_UNSUB_ERROR] Failed to unsubscribe from ${cleanTopic}:`, error.message);
         throw new HttpsError('internal', error.message || 'Failed to unsubscribe from topic');
     }
 });
 
 export const sendContactEmail = onCall({ secrets: ["EMAIL_USER", "EMAIL_PASS"] }, async (request) => {
-    const { name, phone, message } = request.data;
+    const raw = request.data || {};
+    const name = String(raw.name || '').replace(/[\r\n]+/g, ' ').trim();
+    const phone = String(raw.phone || '').replace(/[\r\n]+/g, ' ').trim();
+    const message = String(raw.message || '').trim();
+    if (!name || !message || name.length > 120 || phone.length > 30 || message.length > 3000) {
+        throw new HttpsError('invalid-argument', 'Please provide a valid name and message.');
+    }
     const transporter = nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS } });
-    await transporter.sendMail({ from: process.env.EMAIL_USER, to: 'alfanews0861@gmail.com', subject: `Contact: ${name}`, text: `Phone: ${phone}\n${message}` });
+    await transporter.sendMail({
+        from: process.env.EMAIL_USER,
+        to: 'alfanews0861@gmail.com',
+        subject: `Contact: ${name.substring(0, 80)}`,
+        text: `Name: ${name}\nPhone: ${phone || 'N/A'}\n\n${message}`
+    });
     return { success: true };
 });
 
@@ -346,8 +401,56 @@ try {
     if (fs.existsSync(ramabhadraPath)) {
         GlobalFonts.registerFromPath(ramabhadraPath, 'Ramabhadra');
     }
+    // Auto-register any additional Pan-India Noto / Indic / Urdu fonts dropped into functions/fonts/
+    const extraFontMap: Array<[string, string]> = [
+        ['NotoSansDevanagari-Regular.ttf', 'Noto Sans Devanagari'],
+        ['NotoSansGurmukhi-Regular.ttf', 'Noto Sans Gurmukhi'],
+        ['NotoSansGujarati-Regular.ttf', 'Noto Sans Gujarati'],
+        ['NotoSansTamil-Regular.ttf', 'Noto Sans Tamil'],
+        ['NotoSansKannada-Regular.ttf', 'Noto Sans Kannada'],
+        ['NotoSansMalayalam-Regular.ttf', 'Noto Sans Malayalam'],
+        ['NotoSansBengali-Regular.ttf', 'Noto Sans Bengali'],
+        ['NotoSansOriya-Regular.ttf', 'Noto Sans Oriya'],
+        ['NotoNastaliqUrdu-Regular.ttf', 'Noto Nastaliq Urdu'],
+        ['NotoNaskhArabic-Regular.ttf', 'Noto Naskh Arabic'],
+    ];
+    for (const [fileName, family] of extraFontMap) {
+        const fPath = path.join(fontsDir, fileName);
+        if (fs.existsSync(fPath)) {
+            GlobalFonts.registerFromPath(fPath, family);
+        }
+    }
 } catch (e) {
     console.warn("Could not register fonts with Skia Canvas:", e);
+}
+
+function getCanvasFontStacks(lang: string): { headline: string; body: string; isRtl: boolean } {
+    switch (String(lang || 'te').toLowerCase()) {
+        case 'te':
+            return { headline: 'Ramabhadra, Noto Sans Telugu, sans-serif', body: 'Mallanna, Noto Sans Telugu, sans-serif', isRtl: false };
+        case 'pa':
+            return { headline: 'Noto Sans Gurmukhi, Lohit Punjabi, sans-serif', body: 'Noto Sans Gurmukhi, Lohit Punjabi, sans-serif', isRtl: false };
+        case 'hi':
+        case 'mr':
+            return { headline: 'Noto Sans Devanagari, Lohit Devanagari, sans-serif', body: 'Noto Sans Devanagari, Lohit Devanagari, sans-serif', isRtl: false };
+        case 'gu':
+            return { headline: 'Noto Sans Gujarati, Lohit Gujarati, sans-serif', body: 'Noto Sans Gujarati, Lohit Gujarati, sans-serif', isRtl: false };
+        case 'ta':
+            return { headline: 'Noto Sans Tamil, Lohit Tamil, sans-serif', body: 'Noto Sans Tamil, Lohit Tamil, sans-serif', isRtl: false };
+        case 'kn':
+            return { headline: 'Noto Sans Kannada, Lohit Kannada, sans-serif', body: 'Noto Sans Kannada, Lohit Kannada, sans-serif', isRtl: false };
+        case 'ml':
+            return { headline: 'Noto Sans Malayalam, Lohit Malayalam, sans-serif', body: 'Noto Sans Malayalam, Lohit Malayalam, sans-serif', isRtl: false };
+        case 'bn':
+        case 'as':
+            return { headline: 'Noto Sans Bengali, Lohit Bengali, sans-serif', body: 'Noto Sans Bengali, Lohit Bengali, sans-serif', isRtl: false };
+        case 'or':
+            return { headline: 'Noto Sans Oriya, Lohit Odia, sans-serif', body: 'Noto Sans Oriya, Lohit Odia, sans-serif', isRtl: false };
+        case 'ur':
+            return { headline: 'Noto Nastaliq Urdu, Noto Naskh Arabic, DejaVu Sans, sans-serif', body: 'Noto Naskh Arabic, Noto Nastaliq Urdu, DejaVu Sans, sans-serif', isRtl: true };
+        default:
+            return { headline: '-apple-system, BlinkMacSystemFont, DejaVu Sans, sans-serif', body: '-apple-system, BlinkMacSystemFont, DejaVu Sans, sans-serif', isRtl: false };
+    }
 }
 
 function wrapTextCanvas(ctx: any, text: string, maxWidth: number, maxLines: number): string[] {
@@ -580,7 +683,8 @@ export const getNewsCardImage = onRequest({
         let doc: admin.firestore.DocumentSnapshot | null = null;
 
         if (isAd) {
-            doc = await db.collection('localAds').doc(id).get();
+            const primaryAd = await db.collection('local_ads').doc(id).get();
+            doc = primaryAd.exists ? primaryAd : await db.collection('localAds').doc(id).get();
         } else {
             const resolved = await findNewsDocAcrossCollections(id, requestedCol);
             doc = resolved.doc;
@@ -594,15 +698,16 @@ export const getNewsCardImage = onRequest({
         const data = doc.data() || {};
         const docLang = String(data.language || 'te').toLowerCase();
         const resolvedState = resolveStateCode(data.stateCode || data.state, data.district);
-        const defaultLocation = resolvedState ? EDITIONS[resolvedState].nameNative : "ఆంధ్రప్రదేశ్";
+        const defaultLocation = resolvedState ? EDITIONS[resolvedState].nameNative : (docLang === 'te' ? "ఆల్ఫా న్యూస్" : "Alfa News");
+        const fontStacks = getCanvasFontStacks(docLang);
         const title = getLocalizedField(data.headline, docLang) || data.title || data.businessName || "Alfa News";
         const content = getLocalizedField(data.content, docLang) || getLocalizedField(data.summary, docLang) || data.description || "";
         const location = data.location || data.district || defaultLocation;
         const mandal = data.mandal || location;
         const reporterName = data.reporter?.name || data.reporterName || "Alfa News";
-        const likes = data.likes || data.likeCount || (Math.floor(Math.random() * 150) + 75);
-        const shares = data.shares || data.shareCount || (Math.floor(Math.random() * 25) + 12);
-        const comments = data.commentCount || (Math.floor(Math.random() * 5));
+        const likes = Number(data.likes || data.likeCount || 0);
+        const shares = Number(data.shares || data.shareCount || 0);
+        const comments = Number(data.commentCount || 0);
 
         const candidateUrls: string[] = [];
         const addCandidate = (urlCandidate: any) => {
@@ -687,7 +792,7 @@ export const getNewsCardImage = onRequest({
         ctx.fillText('alfanews', 76, 52);
 
         // Location text
-        ctx.font = '700 32px Mallanna, sans-serif';
+        ctx.font = `700 32px ${fontStacks.body}`;
         ctx.textAlign = 'right';
         ctx.fillStyle = '#cbd5e1';
         ctx.fillText(location, width - 36, 52);
@@ -728,25 +833,33 @@ export const getNewsCardImage = onRequest({
         ctx.fillStyle = photoGrad;
         ctx.fillRect(0, photoY + photoH - 90, width, 90);
 
+        const sourceLabelByLang: Record<string, string> = {
+            te: 'మూలం', hi: 'स्रोत', pa: 'ਸਰੋਤ', gu: 'સ્રોત',
+            ta: 'மூலம்', kn: 'ಮೂಲ', ml: 'ഉറവിടം', mr: 'स्रोत',
+            bn: 'সূত্র', or: 'ସୂତ୍ର', as: 'সূত্ৰ', ur: 'ماخذ', en: 'Source',
+        };
+        const sourcePrefix = sourceLabelByLang[docLang] || 'Source';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-        ctx.font = '600 28px Mallanna, sans-serif';
-        ctx.fillText(`మూలం: ${reporterName}`, 36, photoY + photoH - 18);
+        ctx.font = `600 28px ${fontStacks.body}`;
+        ctx.fillText(`${sourcePrefix}: ${reporterName}`, 36, photoY + photoH - 18);
 
-        // 4. Headline (Native Ramabhadra rendering for smooth vector curves)
+        // 4. Headline (Multi-script native font stack + RTL support for Urdu)
+        const textAlignX = fontStacks.isRtl ? width - 160 : 40;
+        ctx.textAlign = fontStacks.isRtl ? 'right' : 'left';
         ctx.fillStyle = '#ffffff';
-        ctx.font = '54px Ramabhadra, sans-serif';
-        const titleLines = wrapTextCanvas(ctx, title, width - 180, 3);
+        ctx.font = `700 50px ${fontStacks.headline}`;
+        const titleLines = wrapTextCanvas(ctx, title, width - 200, 3);
         let curY = photoY + photoH + 74;
         for (const line of titleLines) {
-            ctx.fillText(line, 40, curY);
+            ctx.fillText(line, textAlignX, curY);
             curY += 72;
         }
 
         // 5. Meta Info Line
         curY += 12;
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '32px Mallanna, sans-serif';
-        ctx.fillText(`${reporterName}  |  ${mandal}  |  AlfaNews`, 40, curY);
+        ctx.font = `32px ${fontStacks.body}`;
+        ctx.fillText(`${reporterName}  |  ${mandal}  |  AlfaNews`, textAlignX, curY);
 
         // 6. Dotted Divider
         curY += 26;
@@ -759,22 +872,23 @@ export const getNewsCardImage = onRequest({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 7. Story Body (Mallanna with comfortable line height and bounds protection)
+        // 7. Story Body (Native script font with comfortable line height and bounds protection)
         curY += 66;
         ctx.fillStyle = '#f8fafc';
-        ctx.font = '46px Mallanna, sans-serif';
+        ctx.font = `44px ${fontStacks.body}`;
         
         const paragraphs = content.split(/\r?\n\s*\r?\n/);
         for (const para of paragraphs) {
             if (curY > height - 80) break;
-            const bodyLines = wrapTextCanvas(ctx, para.trim(), width - 180, 5);
+            const bodyLines = wrapTextCanvas(ctx, para.trim(), width - 200, 5);
             for (const line of bodyLines) {
                 if (curY > height - 60) break;
-                ctx.fillText(line, 40, curY);
+                ctx.fillText(line, textAlignX, curY);
                 curY += 70;
             }
             curY += 24;
         }
+        ctx.textAlign = 'left';
 
         // 8. Right Action Floating Buttons
         const actionX = width - 80;
@@ -899,7 +1013,9 @@ export const shareNews = onRequest({
         let resolvedCollection: string = isAd ? 'localAds' : 'news';
 
         if (isAd) {
-            doc = await db.collection('localAds').doc(id).get();
+            const primaryAd = await db.collection('local_ads').doc(id).get();
+            doc = primaryAd.exists ? primaryAd : await db.collection('localAds').doc(id).get();
+            resolvedCollection = primaryAd.exists ? 'local_ads' : 'localAds';
         } else {
             const resolved = await findNewsDocAcrossCollections(id, requestedCol);
             doc = resolved.doc;
@@ -912,9 +1028,9 @@ export const shareNews = onRequest({
         }
 
         const data = doc.data() || {};
-        const docLang = String(data.language || (resolvedCollection === 'news_hi' ? 'hi' : resolvedCollection === 'news_pa' ? 'pa' : resolvedCollection === 'news_gu' ? 'gu' : resolvedCollection === 'news_en' ? 'en' : 'te')).toLowerCase();
+        const docLang = String(data.language || COLLECTION_TO_DEFAULT_LANG[resolvedCollection as NewsCollectionName] || 'te').toLowerCase();
         const resolvedState = resolveStateCode(data.stateCode || data.state, data.district);
-        const defaultLoc = resolvedState ? EDITIONS[resolvedState].nameNative : "ఆంధ్రప్రదేశ్";
+        const defaultLoc = resolvedState ? EDITIONS[resolvedState].nameNative : (docLang === 'te' ? "ఆల్ఫా న్యూస్" : "Alfa News");
         const titleRaw = getLocalizedField(data.headline, docLang) || data.title || data.businessName || "Alfa News";
         const reporterName = data.reporter?.name || data.reporterName || (docLang === 'te' ? "ఆల్ఫా న్యూస్ డెస్క్" : "Alfa News Desk");
         const location = data.location || data.district || defaultLoc;
@@ -957,13 +1073,43 @@ export const shareNews = onRequest({
         }
         const category = data.category || (Array.isArray(data.categories) ? data.categories[0] : 'వార్తలు') || 'వార్తలు';
 
+        const isTeluguDoc = docLang === 'te';
+        const isUrduDoc = docLang === 'ur';
+        const ssrCopyByLang: Record<string, {
+            brand: string; home: string; reporter: string; location: string; desk: string;
+            ctaTitle: string; ctaSub: string; ctaBtn: string; readWeb: string; openApp: string; playStore: string; footer: string;
+        }> = {
+            te: {
+                brand: 'Alfa News Telugu', home: 'హోమ్', reporter: 'రిపోర్టర్', location: 'స్థలం', desk: 'ఆల్ఫా న్యూస్ డెస్క్',
+                ctaTitle: 'మరిన్ని మీ ప్రాంత స్థానిక వార్తల కోసం', ctaSub: 'మన Alfa News యాప్‌ను ఇప్పుడే డౌన్‌లోడ్ చేసుకోండి!',
+                ctaBtn: '📲 ప్లే స్టోర్ నుండి యాప్ డౌన్‌లోడ్ చేసుకోండి', readWeb: '🌐 వెబ్‌లో చదవండి (Read on Web)',
+                openApp: '📲 యాప్‌లో తెరవండి (Open in App)', playStore: '📲 Google Play Store డౌన్‌లోడ్', footer: 'Alfa News - వేగవంతమైన తెలుగు వార్తలు'
+            },
+            hi: {
+                brand: 'Alfa News Hindi', home: 'होम', reporter: 'रिपोर्टर', location: 'स्थान', desk: 'अल्फा न्यूज़ डेस्क',
+                ctaTitle: 'अपने क्षेत्र की ताज़ा स्थानीय खबरों के लिए', ctaSub: 'अभी Alfa News ऐप डाउनलोड करें!',
+                ctaBtn: '📲 Google Play से ऐप डाउनलोड करें', readWeb: '🌐 वेब पर पढ़ें (Read on Web)',
+                openApp: '📲 ऐप में खोलें (Open in App)', playStore: '📲 Google Play Store डाउनलोड', footer: 'Alfa News - तेज़ और सटीक स्थानीय समाचार'
+            },
+            en: {
+                brand: 'Alfa News', home: 'Home', reporter: 'Reporter', location: 'Location', desk: 'Alfa News Desk',
+                ctaTitle: 'Get instant hyper-local news from your district', ctaSub: 'Download the Alfa News app now!',
+                ctaBtn: '📲 Download from Google Play', readWeb: '🌐 Read on Web',
+                openApp: '📲 Open in App', playStore: '📲 Download on Google Play', footer: 'Alfa News - Pan-India Hyper-Local News'
+            }
+        };
+        const ssrCopy = ssrCopyByLang[docLang] || ssrCopyByLang.en;
+        const safeBrand = escapeHtml(ssrCopy.brand);
+        const dirAttr = isUrduDoc ? 'rtl' : 'ltr';
+
         // For Search Engines (Googlebot, Bing) and Desktop Users:
         // Serve the full web app with injected SEO meta tags, NewsArticle JSON-LD, and pre-rendered semantic HTML
         if (isSearchEngine || !isCrawler) {
             const baseHtml = await fetchBaseWebHtml();
             if (baseHtml) {
                 let hydratedHtml = baseHtml;
-                hydratedHtml = hydratedHtml.replace(/<title>.*?<\/title>/i, `<title>${safeTitle} | Alfa News Telugu</title>`);
+                hydratedHtml = hydratedHtml.replace(/<html[^>]*>/i, `<html lang="${escapeHtml(docLang)}" dir="${dirAttr}">`);
+                hydratedHtml = hydratedHtml.replace(/<title>.*?<\/title>/i, `<title>${safeTitle} | ${safeBrand}</title>`);
                 hydratedHtml = hydratedHtml.replace(/<meta name="description" content=".*?"\s*\/?>/i, `<meta name="description" content="${safeDesc}">`);
                 hydratedHtml = hydratedHtml.replace(/<meta property="og:title" content=".*?"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}">`);
                 hydratedHtml = hydratedHtml.replace(/<meta property="og:description" content=".*?"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}">`);
@@ -984,11 +1130,11 @@ export const shareNews = onRequest({
                     dateModified: publishedIso,
                     author: {
                         '@type': 'Person',
-                        name: reporterName || 'ఆల్ఫా న్యూస్ డెస్క్'
+                        name: reporterName || ssrCopy.desk
                     },
                     publisher: {
                         '@type': 'NewsMediaOrganization',
-                        name: 'Alfa News Telugu',
+                        name: ssrCopy.brand,
                         url: 'https://alfanews.app',
                         logo: {
                             '@type': 'ImageObject',
@@ -1010,24 +1156,24 @@ export const shareNews = onRequest({
                     ? bodyParagraphs.map((p: string) => `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${escapeHtml(p)}</p>`).join('\n')
                     : `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${safeDesc}</p>`;
 
-                const preRenderedArticle = `<div id="root"><article style="max-width: 800px; margin: 0 auto; padding: 24px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b;">
+                const preRenderedArticle = `<div id="root"><article dir="${dirAttr}" style="max-width: 800px; margin: 0 auto; padding: 24px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b;">
     <nav style="font-size: 14px; margin-bottom: 16px; color: #64748b;">
-      <a href="https://alfanews.app/" style="color: #dc2626; text-decoration: none; font-weight: 600;">హోమ్</a> &gt; 
+      <a href="https://alfanews.app/" style="color: #dc2626; text-decoration: none; font-weight: 600;">${escapeHtml(ssrCopy.home)}</a> &gt; 
       <a href="https://alfanews.app/category/${encodeURIComponent(category)}" style="color: #dc2626; text-decoration: none; font-weight: 600;">${escapeHtml(category)}</a>
     </nav>
     <h1 style="font-size: 28px; line-height: 1.35; margin-bottom: 14px; color: #0f172a; font-weight: 700;">${safeTitle}</h1>
     <div style="font-size: 14px; color: #64748b; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px;">
-      <span>రిపోర్టర్: <strong>${escapeHtml(reporterName)}</strong></span>
-      <span>స్థలం: <strong>${escapeHtml(location)}</strong></span>
+      <span>${escapeHtml(ssrCopy.reporter)}: <strong>${escapeHtml(reporterName)}</strong></span>
+      <span>${escapeHtml(ssrCopy.location)}: <strong>${escapeHtml(location)}</strong></span>
       <time datetime="${publishedIso}">${publishedIso.split('T')[0]}</time>
     </div>
     <div style="font-size: 18px; color: #334155;">
       ${bodyParagraphsHtml}
     </div>
     <div style="margin-top: 28px; padding: 20px; background: linear-gradient(135deg, #fff1f2, #ffe4e6); border: 1px solid #fecdd3; border-radius: 16px; text-align: center;">
-      <h3 style="font-size: 18px; color: #9f1239; margin-bottom: 8px; font-weight: 700;">మరిన్ని మీ ప్రాంత స్థానిక వార్తల కోసం</h3>
-      <p style="font-size: 14px; color: #64748b; margin-bottom: 16px;">మన Alfa News యాప్‌ను ఇప్పుడే డౌన్‌లోడ్ చేసుకోండి!</p>
-      <a href="${playStoreIntentUrl}" style="display: inline-block; background: #dc2626; color: white; padding: 12px 24px; border-radius: 12px; font-size: 15px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 10px rgba(220, 38, 38, 0.3);">📲 ప్లే స్టోర్ నుండి యాప్ డౌన్‌లోడ్ చేసుకోండి</a>
+      <h3 style="font-size: 18px; color: #9f1239; margin-bottom: 8px; font-weight: 700;">${escapeHtml(ssrCopy.ctaTitle)}</h3>
+      <p style="font-size: 14px; color: #64748b; margin-bottom: 16px;">${escapeHtml(ssrCopy.ctaSub)}</p>
+      <a href="${playStoreIntentUrl}" style="display: inline-block; background: #dc2626; color: white; padding: 12px 24px; border-radius: 12px; font-size: 15px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 10px rgba(220, 38, 38, 0.3);">${escapeHtml(ssrCopy.ctaBtn)}</a>
     </div>
 </article></div>`;
 
@@ -1048,13 +1194,13 @@ export const shareNews = onRequest({
 
         // For Social Media Crawlers (WhatsApp, Facebook, Telegram) or Fallback:
         const html = `<!DOCTYPE html>
-<html lang="te" prefix="og: http://ogp.me/ns#">
+<html lang="${escapeHtml(docLang)}" dir="${dirAttr}" prefix="og: http://ogp.me/ns#">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>${safeTitle} - Alfa News</title>
+    <title>${safeTitle} - ${safeBrand}</title>
 
-    <meta property="og:site_name" content="Alfa News">
+    <meta property="og:site_name" content="${isTeluguDoc ? 'Alfa News Telugu' : 'Alfa News'}">
     <meta property="og:title" content="${safeTitle}">
     <meta property="og:description" content="${safeDesc}">
     <meta property="og:type" content="article">
@@ -1104,10 +1250,10 @@ export const shareNews = onRequest({
         <div class="content">
             <h1>${safeTitle}</h1>
             <p>${safeDesc}</p>
-            <a href="${postUrl}" class="btn-primary">🌐 వెబ్‌లో చదవండి (Read on Web)</a>
-            <a id="openAppBtn" href="${intentScheme}" class="btn-secondary">📲 యాప్‌లో తెరవండి (Open in App)</a>
-            <a href="${playStoreIntentUrl}" class="btn-secondary">📲 Google Play Store డౌన్‌లోడ్</a>
-            <div class="footer-note">Alfa News - వేగవంతమైన తెలుగు వార్తలు</div>
+            <a href="${postUrl}" class="btn-primary">${escapeHtml(ssrCopy.readWeb)}</a>
+            <a id="openAppBtn" href="${intentScheme}" class="btn-secondary">${escapeHtml(ssrCopy.openApp)}</a>
+            <a href="${playStoreIntentUrl}" class="btn-secondary">${escapeHtml(ssrCopy.playStore)}</a>
+            <div class="footer-note">${escapeHtml(ssrCopy.footer)}</div>
         </div>
     </div>
 </body>
@@ -1154,13 +1300,12 @@ export const serveSitemap = onRequest({
         // -------------------------------------------------------------
         if (path.includes('news-sitemap')) {
             const twoDaysAgo = Date.now() - (48 * 60 * 60 * 1000);
-            const collectionLimits: Array<{ col: NewsCollectionName; limit: number; defaultLang: string }> = [
-                { col: 'news', limit: 120, defaultLang: 'te' },
-                { col: 'news_hi', limit: 20, defaultLang: 'hi' },
-                { col: 'news_pa', limit: 20, defaultLang: 'pa' },
-                { col: 'news_gu', limit: 20, defaultLang: 'gu' },
-                { col: 'news_en', limit: 20, defaultLang: 'en' }
-            ];
+            const collectionLimits: Array<{ col: NewsCollectionName; limit: number; defaultLang: string }> =
+                ALL_NEWS_COLLECTIONS.map((col) => ({
+                    col,
+                    limit: col === 'news' ? 100 : 10,
+                    defaultLang: COLLECTION_TO_DEFAULT_LANG[col] || 'en'
+                }));
 
             const snapshots = await Promise.all(
                 collectionLimits.map(async (cfg) => {
@@ -1283,12 +1428,41 @@ export const serveSitemap = onRequest({
     }
 });
 
-export const youtubeAuthStart = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] }, (req, res) => {
+export const youtubeAuthStart = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] }, async (req, res) => {
+    const authHeader = String(req.headers?.authorization || '');
+    const tokenFromHeader = authHeader.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
+    const tokenFromQuery = typeof req.query.idToken === 'string' ? req.query.idToken.trim() : '';
+    const idToken = tokenFromHeader || tokenFromQuery;
+    if (!idToken) {
+        res.status(401).send("Unauthorized: Admin authentication required to start YouTube OAuth.");
+        return;
+    }
+    try {
+        const decoded = await admin.auth().verifyIdToken(idToken);
+        const isAdmin = await isCallerAdminOrEditor({ uid: decoded.uid, token: decoded });
+        if (!isAdmin) {
+            res.status(403).send("Forbidden: Admin privileges required.");
+            return;
+        }
+    } catch {
+        res.status(401).send("Unauthorized: Invalid or expired Admin token.");
+        return;
+    }
+
+    const crypto = require('crypto');
+    const oauthState = crypto.randomBytes(24).toString('hex');
+    await db.collection('settings').doc('youtube_oauth_state').set({
+        state: oauthState,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
     const { google } = require('googleapis');
     const youtubeAuth = new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID, process.env.YOUTUBE_CLIENT_SECRET, `https://${REGION}-alfa-news-31bf7.cloudfunctions.net/youtubeAuthCallback`);
     res.redirect(youtubeAuth.generateAuthUrl({
         access_type: 'offline',
         prompt: 'consent',
+        state: oauthState,
         scope: [
             'https://www.googleapis.com/auth/youtube',
             'https://www.googleapis.com/auth/youtube.upload'
@@ -1299,15 +1473,24 @@ export const youtubeAuthStart = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUT
 export { backfillYouTubePlaylistsHttp } from './youtube_playlists';
 
 export const youtubeAuthCallback = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] }, async (req, res) => {
-    const { code } = req.query;
-    if (!code) {
-        res.status(400).send("Code missing.");
+    const { code, state } = req.query;
+    if (!code || typeof code !== 'string' || !state || typeof state !== 'string') {
+        res.status(400).send("Authorization code or state missing.");
         return;
     }
+    const stateRef = db.collection('settings').doc('youtube_oauth_state');
+    const stateDoc = await stateRef.get();
+    const stateData = stateDoc.data();
+    if (!stateDoc.exists || !stateData || stateData.state !== state || Date.now() > Number(stateData.expiresAt || 0)) {
+        res.status(403).send("Invalid or expired OAuth state.");
+        return;
+    }
+    await stateRef.delete().catch(() => {});
+
     const { google } = require('googleapis');
     const youtubeAuth = new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID, process.env.YOUTUBE_CLIENT_SECRET, `https://${REGION}-alfa-news-31bf7.cloudfunctions.net/youtubeAuthCallback`);
     try {
-        const { tokens } = await youtubeAuth.getToken(code as string);
+        const { tokens } = await youtubeAuth.getToken(code);
         if (tokens.refresh_token) {
             await db.collection('settings').doc('youtube').set({ refreshToken: tokens.refresh_token, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
             res.status(200).send("<h1>Success! ✅</h1><p>Refresh Token Saved.</p>");
@@ -1315,6 +1498,6 @@ export const youtubeAuthCallback = onRequest({ secrets: ["YOUTUBE_CLIENT_ID", "Y
             res.status(400).send("No refresh token received.");
         }
     } catch (e: any) {
-        res.status(500).send(`Error: ${e.message}`);
+        res.status(500).send(`Error: ${escapeHtml(e.message || 'OAuth exchange failed')}`);
     }
 });

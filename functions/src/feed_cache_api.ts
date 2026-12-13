@@ -24,6 +24,7 @@ import {
     EXPANSION_DISTRICT_ALIASES,
     NewsCollectionName,
     StateCode,
+    isPostAllowedForStateEdition,
     resolveStateCode,
 } from "./editions";
 import { TELUGU_DISTRICT_ALIASES } from "./location_data";
@@ -46,8 +47,8 @@ const SHARED_SLICE_TTL_MS = 180 * 1000; // 3 min shared sub-query shield across 
 const ACTIVE_REPORTERS_SNAPSHOT_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for single nationwide active reporters snapshot
 const VERIFIED_REPORTERS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for verified reporters list
 const OCCUPIED_MANDALS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for nationwide occupied mandals map
-const INSTANCE_CACHE_MAX_KEYS = 350;
-const SHARED_SLICE_MAX_KEYS = 150;
+const INSTANCE_CACHE_MAX_KEYS = 500;
+const SHARED_SLICE_MAX_KEYS = 240;
 
 const instanceCache = new Map<string, EncodedCacheEntry>();
 const sharedSliceCache = new Map<string, SliceCacheEntry<any>>();
@@ -75,7 +76,9 @@ const EXCLUDED_AUTHOR_TOKENS = [
     "అజ్ఞాత",
 ];
 
-export type SupportedFeedLang = "te" | "en" | "hi" | "pa" | "gu";
+export type SupportedFeedLang =
+    | "te" | "en" | "hi" | "pa" | "gu"
+    | "ta" | "kn" | "ml" | "mr" | "bn" | "or" | "as" | "ur";
 
 const LANG_FIELD_KEY_MAP: Record<SupportedFeedLang, string> = {
     te: "telugu",
@@ -83,6 +86,14 @@ const LANG_FIELD_KEY_MAP: Record<SupportedFeedLang, string> = {
     hi: "hi",
     pa: "pa",
     gu: "gu",
+    ta: "ta",
+    kn: "kn",
+    ml: "ml",
+    mr: "mr",
+    bn: "bn",
+    or: "or",
+    as: "as",
+    ur: "ur",
 };
 
 export function normalizePreferredLang(raw?: unknown): SupportedFeedLang | null {
@@ -94,6 +105,14 @@ export function normalizePreferredLang(raw?: unknown): SupportedFeedLang | null 
     if (clean === "hi" || clean === "hindi") return "hi";
     if (clean === "pa" || clean === "punjabi") return "pa";
     if (clean === "gu" || clean === "gujarati") return "gu";
+    if (clean === "ta" || clean === "tamil") return "ta";
+    if (clean === "kn" || clean === "kannada") return "kn";
+    if (clean === "ml" || clean === "malayalam") return "ml";
+    if (clean === "mr" || clean === "marathi") return "mr";
+    if (clean === "bn" || clean === "bengali") return "bn";
+    if (clean === "or" || clean === "odia" || clean === "oriya") return "or";
+    if (clean === "as" || clean === "assamese") return "as";
+    if (clean === "ur" || clean === "urdu") return "ur";
     return null;
 }
 
@@ -111,7 +130,7 @@ export function trimLocalizedField(raw: any, preferredLang: SupportedFeedLang | 
     if (typeof targetVal === "string" && targetVal.trim().length > 0) {
         return { [targetKey]: targetVal };
     }
-    if ((preferredLang === "hi" || preferredLang === "pa" || preferredLang === "gu") && typeof raw.local === "string" && raw.local.trim().length > 0) {
+    if (preferredLang !== "te" && preferredLang !== "en" && typeof raw.local === "string" && raw.local.trim().length > 0) {
         return { local: raw.local, [targetKey]: raw.local };
     }
     return raw;
@@ -357,6 +376,8 @@ export function serializeSlimNewsPost(
     if (data.isReporter === true) out.isReporter = true;
     if (data.isCitizen === true) out.isCitizen = true;
     if (data.isGlobal === true) out.isGlobal = true;
+    if (data.isNationalBroadcast === true) out.isNationalBroadcast = true;
+    if (data.broadcastGroupId) out.broadcastGroupId = data.broadcastGroupId;
     if (data.constituency) out.constituency = data.constituency;
     if (data.mandal) out.mandal = data.mandal;
     if (data.state) out.state = data.state;
@@ -827,7 +848,9 @@ export const getCachedFeed = onRequest(
                                 : Promise.resolve([] as RawDocRecord[]),
                         ]);
 
-                        const main = mainDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const main = mainDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         const mainIdSet = new Set(main.map((p) => p.id));
 
                         // Preserve exact stateLastTs cursor BEFORE deduplicating statePosts against main
@@ -841,15 +864,19 @@ export const getCachedFeed = onRequest(
 
                         // Eliminate 100% redundant duplicate posts already present in `main` (~70 KB savings!)
                         const statePosts = stateDocs
-                            .filter((d) => !mainIdSet.has(d.id))
+                            .filter((d) => !mainIdSet.has(d.id) && isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
 
-                        const local = localDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const local = localDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         const greeting = greetingDocs.length > 0
                             ? serializeSlimNewsPost(greetingDocs[0].id, greetingDocs[0].data, preferredLang)
                             : null;
                         const activeSurveys = !isPaginated
-                            ? surveyDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang))
+                            ? surveyDocs
+                                .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                                .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang))
                             : undefined;
 
                         const homePayload: Record<string, any> = {
@@ -932,7 +959,9 @@ export const getCachedFeed = onRequest(
                             return fetched;
                         });
 
-                        const posts = docs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const posts = docs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
                             type: "local",

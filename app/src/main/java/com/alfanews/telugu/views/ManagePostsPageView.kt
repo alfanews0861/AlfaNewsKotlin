@@ -363,10 +363,18 @@ fun ManagePostsPageView(
         if (isAdminOrDesk) {
             val collectionOptions = listOf(
                 "news" to "AP/TS (TE)",
-                "news_hi" to "UP/UK/HP (HI)",
+                "news_hi" to "Hindi (HI)",
+                "news_ta" to "TN/PY (TA)",
+                "news_kn" to "KA (KN)",
+                "news_ml" to "KL/LD (ML)",
+                "news_mr" to "MH (MR)",
+                "news_gu" to "GJ/DN (GU)",
                 "news_pa" to "PB (PA)",
-                "news_gu" to "GJ (GU)",
-                "news_en" to "GA/MN (EN)"
+                "news_bn" to "WB/TR (BN)",
+                "news_or" to "OD (OR)",
+                "news_as" to "AS (AS)",
+                "news_ur" to "JK (UR)",
+                "news_en" to "Pan-India (EN)"
             )
             androidx.compose.foundation.lazy.LazyRow(
                 modifier = Modifier

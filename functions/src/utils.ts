@@ -668,9 +668,9 @@ export function detectTopTeluguLeader(
     content: string = '',
     authorOrSource: string = ''
 ): TopLeaderDetectionResult {
-    const h = (headline || '').trim();
-    const c = (content || '').trim();
-    const a = (authorOrSource || '').trim();
+    const h = (typeof headline === 'string' ? headline : '').trim();
+    const c = (typeof content === 'string' ? content : '').trim();
+    const a = (typeof authorOrSource === 'string' ? authorOrSource : '').trim();
     const hLower = h.toLowerCase();
     const cLower = c.toLowerCase();
     const combined = `${h} ${c} ${a}`.toLowerCase();

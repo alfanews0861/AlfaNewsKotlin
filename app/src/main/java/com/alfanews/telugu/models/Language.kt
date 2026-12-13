@@ -5,9 +5,20 @@ enum class Language(val code: String, val nativeLabel: String) {
     HINDI("hi", "हिन्दी"),
     PUNJABI("pa", "ਪੰਜਾਬੀ"),
     GUJARATI("gu", "ગુજરાતી"),
-    ENGLISH("en", "English");
+    ENGLISH("en", "English"),
+    TAMIL("ta", "தமிழ்"),
+    KANNADA("kn", "ಕನ್ನಡ"),
+    MALAYALAM("ml", "മലയാളം"),
+    MARATHI("mr", "मराठी"),
+    BENGALI("bn", "বাংলা"),
+    ODIA("or", "ଓଡ଼ିଆ"),
+    ASSAMESE("as", "অসমীয়া"),
+    URDU("ur", "اردو");
 
     val displayName: String get() = nativeLabel
+
+    /** Urdu uses Right-to-Left (RTL) script direction */
+    val isRtl: Boolean get() = this == URDU
 
     companion object {
         fun fromCode(code: String?): Language {

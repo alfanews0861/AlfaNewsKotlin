@@ -135,9 +135,15 @@ object MandalVacancyService {
         }
         val aliases = EditionRegistry.getExpansionDistrictAliases(clean)
         val scriptPredicate: (Char) -> Boolean = when (lang) {
-            Language.HINDI -> { ch -> ch in '\u0900'..'\u097F' }
+            Language.HINDI, Language.MARATHI -> { ch -> ch in '\u0900'..'\u097F' }
             Language.PUNJABI -> { ch -> ch in '\u0A00'..'\u0A7F' }
             Language.GUJARATI -> { ch -> ch in '\u0A80'..'\u0AFF' }
+            Language.TAMIL -> { ch -> ch in '\u0B80'..'\u0BFF' }
+            Language.KANNADA -> { ch -> ch in '\u0C80'..'\u0CFF' }
+            Language.MALAYALAM -> { ch -> ch in '\u0D00'..'\u0D7F' }
+            Language.BENGALI, Language.ASSAMESE -> { ch -> ch in '\u0980'..'\u09FF' }
+            Language.ODIA -> { ch -> ch in '\u0B00'..'\u0B7F' }
+            Language.URDU -> { ch -> ch in '\u0600'..'\u06FF' }
             else -> { _ -> false }
         }
         return aliases.firstOrNull { alias -> alias.any(scriptPredicate) } ?: clean

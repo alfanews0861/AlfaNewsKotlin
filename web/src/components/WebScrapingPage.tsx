@@ -3,6 +3,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ScrapingSource } from '../types';
 import {
     ALL_STATE_CODES,
+    ALL_LANGUAGE_CODES,
+    LANGUAGE_LABELS as EDITION_LANG_LABELS,
     EDITIONS,
     StateCode,
     LanguageCode,
@@ -17,15 +19,11 @@ import * as _functions from 'firebase/functions';
 const { collection, getDocs, addDoc, doc, updateDoc, deleteDoc, query, orderBy, Timestamp } = _firestore as any;
 const { getFunctions, httpsCallable } = _functions as any;
 
-const LANGUAGE_LABELS: Record<LanguageCode, string> = {
-    te: 'తెలుగు (te)',
-    hi: 'हिन्दी (hi)',
-    pa: 'ਪੰਜਾਬੀ (pa)',
-    gu: 'ગુજરાતી (gu)',
-    en: 'English (en)',
-};
+const LANGUAGE_LABELS: Record<LanguageCode, string> = Object.fromEntries(
+    ALL_LANGUAGE_CODES.map((code) => [code, `${EDITION_LANG_LABELS[code].nativeName} (${code})`])
+) as Record<LanguageCode, string>;
 
-const ALL_LANGUAGES: LanguageCode[] = ['te', 'hi', 'pa', 'gu', 'en'];
+const ALL_LANGUAGES: LanguageCode[] = ALL_LANGUAGE_CODES;
 
 const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fillRule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" /></svg>;
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clipRule="evenodd" /></svg>;
@@ -90,11 +88,7 @@ const WebScrapingPage: React.FC = () => {
 
     const resolveCollectionForForm = (st: StateCode | 'NATIONAL', lang: LanguageCode): string => {
         if (st === 'NATIONAL') {
-            if (lang === 'hi') return 'news_hi';
-            if (lang === 'pa') return 'news_pa';
-            if (lang === 'gu') return 'news_gu';
-            if (lang === 'en') return 'news_en';
-            return 'news';
+            return lang === 'te' ? 'news' : `news_${lang}`;
         }
         return getCollectionForEdition(st, lang);
     };

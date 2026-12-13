@@ -38,12 +38,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alfanews.telugu.models.Language
@@ -159,6 +162,9 @@ fun ReporterRecruitmentAdCardView(
         )
     }
 
+    val cardLayoutDirection = if (localLang == Language.URDU) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+    CompositionLocalProvider(LocalLayoutDirection provides cardLayoutDirection) {
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -440,5 +446,6 @@ fun ReporterRecruitmentAdCardView(
                 )
             }
         }
+    }
     }
 }

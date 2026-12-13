@@ -5,6 +5,7 @@ import { db } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
 import {
   ALL_STATE_CODES,
+  COLLECTION_TO_DEFAULT_LANG,
   EDITIONS,
   NewsCollectionName,
   StateCode,
@@ -17,10 +18,18 @@ const { collection, getDocs, addDoc, doc, updateDoc, deleteDoc, query, where, or
 
 const SURVEY_COLLECTION_OPTIONS: Array<{ value: NewsCollectionName; label: string }> = [
   { value: 'news', label: 'AP / TS (తెలుగు)' },
-  { value: 'news_hi', label: 'UP / UK / HP (हिन्दी)' },
+  { value: 'news_hi', label: 'Hindi Belt (हिन्दी)' },
+  { value: 'news_ta', label: 'TN / PY (தமிழ்)' },
+  { value: 'news_kn', label: 'Karnataka (ಕನ್ನಡ)' },
+  { value: 'news_ml', label: 'Kerala / LD (മലയാളം)' },
+  { value: 'news_mr', label: 'Maharashtra (मराठी)' },
+  { value: 'news_gu', label: 'Gujarat / DN (ગુજરાતી)' },
   { value: 'news_pa', label: 'Punjab (ਪੰਜਾਬੀ)' },
-  { value: 'news_gu', label: 'Gujarat (ગુજરાતી)' },
-  { value: 'news_en', label: 'Goa / Manipur (English)' },
+  { value: 'news_bn', label: 'WB / Tripura (বাংলা)' },
+  { value: 'news_or', label: 'Odisha (ଓଡ଼ିଆ)' },
+  { value: 'news_as', label: 'Assam (অসমীয়া)' },
+  { value: 'news_ur', label: 'J&K / Urdu (اردو)' },
+  { value: 'news_en', label: 'Pan-India (English)' },
 ];
 
 interface ManageSurveysPageProps {
@@ -237,14 +246,7 @@ const ManageSurveysPage: React.FC<ManageSurveysPageProps> = ({ currentUser }) =>
       const targetCol = isGlobal
         ? selectedCollection
         : getCollectionForEdition(state, EDITIONS[state]?.primaryLanguage);
-      const langByCol: Record<NewsCollectionName, string> = {
-        news: 'te',
-        news_hi: 'hi',
-        news_pa: 'pa',
-        news_gu: 'gu',
-        news_en: 'en',
-      };
-      const targetLang = isGlobal ? langByCol[targetCol] : EDITIONS[state].primaryLanguage;
+      const targetLang = isGlobal ? (COLLECTION_TO_DEFAULT_LANG[targetCol] || 'en') : EDITIONS[state].primaryLanguage;
       const headlineMap: Record<string, string> = {
         telugu: targetLang === 'te' ? headline.trim() : '',
         english: targetLang === 'en' ? headline.trim() : headline.trim(),

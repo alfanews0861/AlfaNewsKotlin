@@ -13,7 +13,7 @@ enum class PostFormat(val ratio: String) {
 }
 
 /**
- * తెలుగు మరియు ఆంగ్ల భాషలలో వార్తల ముఖ్యాంశాలను (Headlines) కలిగి ఉంటుంది.
+ * 13 భారతీయ భాషలలో వార్తల ముఖ్యాంశాలను (Headlines) కలిగి ఉంటుంది.
  */
 data class Headline(
     val telugu: String = "",
@@ -21,22 +21,40 @@ data class Headline(
     val local: String = "",
     val hi: String = "",
     val pa: String = "",
-    val gu: String = ""
+    val gu: String = "",
+    val ta: String = "",
+    val kn: String = "",
+    val ml: String = "",
+    val mr: String = "",
+    val bn: String = "",
+    val or: String = "",
+    val `as`: String = "",
+    val ur: String = ""
 ) {
     fun getForLanguage(language: Language): String {
-        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }
+            .ifBlank { ta }.ifBlank { kn }.ifBlank { ml }.ifBlank { mr }
+            .ifBlank { bn }.ifBlank { or }.ifBlank { `as` }.ifBlank { ur }.ifBlank { english }
         return when (language) {
             Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.TAMIL -> ta.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.KANNADA -> kn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MALAYALAM -> ml.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MARATHI -> mr.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.BENGALI -> bn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ODIA -> or.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ASSAMESE -> `as`.ifBlank { local }.ifBlank { bn }.ifBlank { english }.ifBlank { anyFallback }
+            Language.URDU -> ur.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
 }
 
 /**
- * 5 భాషలలో వార్తల కంటెంట్‌ను కలిగి ఉంటుంది.
+ * 13 భాషలలో వార్తల కంటెంట్‌ను కలిగి ఉంటుంది.
  */
 data class Content(
     val telugu: String = "",
@@ -44,22 +62,40 @@ data class Content(
     val local: String = "",
     val hi: String = "",
     val pa: String = "",
-    val gu: String = ""
+    val gu: String = "",
+    val ta: String = "",
+    val kn: String = "",
+    val ml: String = "",
+    val mr: String = "",
+    val bn: String = "",
+    val or: String = "",
+    val `as`: String = "",
+    val ur: String = ""
 ) {
     fun getForLanguage(language: Language): String {
-        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }
+            .ifBlank { ta }.ifBlank { kn }.ifBlank { ml }.ifBlank { mr }
+            .ifBlank { bn }.ifBlank { or }.ifBlank { `as` }.ifBlank { ur }.ifBlank { english }
         return when (language) {
             Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.TAMIL -> ta.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.KANNADA -> kn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MALAYALAM -> ml.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MARATHI -> mr.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.BENGALI -> bn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ODIA -> or.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ASSAMESE -> `as`.ifBlank { local }.ifBlank { bn }.ifBlank { english }.ifBlank { anyFallback }
+            Language.URDU -> ur.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
 }
 
 /**
- * 5 భాషలలో పూర్తి వార్తను (250 పదాల సమగ్ర వార్త) కలిగి ఉంటుంది.
+ * 13 భాషలలో పూర్తి వార్తను (250 పదాల సమగ్ర వార్త) కలిగి ఉంటుంది.
  */
 data class FullStory(
     val telugu: String = "",
@@ -67,15 +103,33 @@ data class FullStory(
     val local: String = "",
     val hi: String = "",
     val pa: String = "",
-    val gu: String = ""
+    val gu: String = "",
+    val ta: String = "",
+    val kn: String = "",
+    val ml: String = "",
+    val mr: String = "",
+    val bn: String = "",
+    val or: String = "",
+    val `as`: String = "",
+    val ur: String = ""
 ) {
     fun getForLanguage(language: Language): String {
-        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }.ifBlank { english }
+        val anyFallback = local.ifBlank { telugu }.ifBlank { hi }.ifBlank { pa }.ifBlank { gu }
+            .ifBlank { ta }.ifBlank { kn }.ifBlank { ml }.ifBlank { mr }
+            .ifBlank { bn }.ifBlank { or }.ifBlank { `as` }.ifBlank { ur }.ifBlank { english }
         return when (language) {
             Language.TELUGU -> telugu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.HINDI -> hi.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
             Language.PUNJABI -> pa.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.GUJARATI -> gu.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.TAMIL -> ta.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.KANNADA -> kn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MALAYALAM -> ml.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.MARATHI -> mr.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
+            Language.BENGALI -> bn.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ODIA -> or.ifBlank { local }.ifBlank { english }.ifBlank { anyFallback }
+            Language.ASSAMESE -> `as`.ifBlank { local }.ifBlank { bn }.ifBlank { english }.ifBlank { anyFallback }
+            Language.URDU -> ur.ifBlank { local }.ifBlank { hi }.ifBlank { english }.ifBlank { anyFallback }
             Language.ENGLISH -> english.ifBlank { local }.ifBlank { anyFallback }
         }
     }
@@ -157,6 +211,8 @@ data class NewsPost(
     val isDuplicate: Boolean = false,
     val webOnly: Boolean = false,
     val isSpecialStory: Boolean = false,
+    val isNationalBroadcast: Boolean = false,
+    val broadcastGroupId: String? = null,
     val qualityScore: Double = 5.0,
     val originalReporterId: String? = null,
 
@@ -483,6 +539,8 @@ fun mapMapToNewsPost(id: String, data: Map<String, Any?>, language: Language = L
         isDuplicate = data["isDuplicate"] as? Boolean ?: false,
         webOnly = (data["webOnly"] as? Boolean) == true,
         isSpecialStory = (data["isSpecialStory"] as? Boolean) == true,
+        isNationalBroadcast = (data["isNationalBroadcast"] as? Boolean) == true,
+        broadcastGroupId = data["broadcastGroupId"]?.toString(),
         qualityScore = (data["qualityScore"] as? Number)?.toDouble() ?: 5.0,
         originalReporterId = originalReporterId ?: finalReporterId.takeIf { it.isNotBlank() }
     )

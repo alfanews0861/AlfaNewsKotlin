@@ -25,9 +25,107 @@ import {
     validateCartoonDraft
 } from "./cartoon_engine";
 import { UserRole } from "./types";
-import { ALL_NEWS_COLLECTIONS } from "./editions";
+import { ALL_NEWS_COLLECTIONS, LanguageCode, getCollectionForLanguage, loadMultiStateConfig } from "./editions";
 
 const db = admin.firestore();
+
+const AUTO_CONTENT_LANG_NAMES: Record<LanguageCode, string> = {
+    te: "Telugu", hi: "Hindi (Devanagari)", pa: "Punjabi (Gurmukhi)", gu: "Gujarati",
+    en: "English", ta: "Tamil", kn: "Kannada", ml: "Malayalam", mr: "Marathi (Devanagari)",
+    bn: "Bengali", or: "Odia", as: "Assamese", ur: "Urdu (Perso-Arabic)",
+};
+
+/**
+ * Config-gated single-call multi-language publisher for daily Greetings / Quotes / History.
+ * Zero extra AI calls or Firestore writes when only 'te' is enabled in settings/multi_state_config.
+ */
+async function fanOutAutoContentToEnabledLanguages(
+    ai: any,
+    modelName: string,
+    payload: {
+        type: 'greeting' | 'history';
+        postFormat?: string;
+        headlineEn: string;
+        contentEn: string;
+        mediaUrl: string;
+        categoryEn: string;
+    }
+): Promise<void> {
+    const cfg = await loadMultiStateConfig(db);
+    const targetLangs = cfg.autoContentLanguages.filter((l) => l !== 'te');
+    if (targetLangs.length === 0) return;
+
+    const nonEnLangs = targetLangs.filter((l) => l !== 'en');
+    let translations: Record<string, { headline?: string; content?: string; category?: string }> = {};
+
+    if (nonEnLangs.length > 0) {
+        const langDesc = nonEnLangs.map((l) => `"${l}": ${AUTO_CONTENT_LANG_NAMES[l]}`).join(", ");
+        const prompt = `Translate this short news/editorial card into the following Indian languages in natural journalistic native script ONLY.
+Source Headline (English): ${payload.headlineEn}
+Source Content (English): ${payload.contentEn}
+Source Category: ${payload.categoryEn}
+Target languages: ${langDesc}
+Return JSON object where each key is the language code (${nonEnLangs.join(", ")}) and value is {"headline":"...","content":"...","category":"..."}.`;
+        try {
+            const res = await ai.models.generateContent({
+                model: modelName,
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                config: { responseMimeType: "application/json", temperature: 0.2 }
+            } as any);
+            translations = parseAIJson(res.text || "{}") || {};
+        } catch (err: any) {
+            console.warn("[AUTO_CONTENT_FANOUT] Batch translation skipped:", err?.message);
+            return;
+        }
+    }
+
+    const batch = db.batch();
+    let count = 0;
+    for (const lang of targetLangs) {
+        const colName = getCollectionForLanguage(lang);
+        if (colName === 'news') continue;
+        const localized = lang === 'en'
+            ? { headline: payload.headlineEn, content: payload.contentEn, category: payload.categoryEn }
+            : translations[lang];
+        if (!localized?.headline || !localized?.content) continue;
+
+        const docRef = db.collection(colName).doc();
+        const headlineObj: Record<string, string> = { local: localized.headline, english: payload.headlineEn };
+        const contentObj: Record<string, string> = { local: localized.content, english: payload.contentEn };
+        if (lang !== 'en') {
+            headlineObj[lang] = localized.headline;
+            contentObj[lang] = localized.content;
+        }
+        batch.set(docRef, {
+            type: payload.type,
+            ...(payload.postFormat ? { postFormat: payload.postFormat } : {}),
+            likes: 1,
+            comments: 0,
+            shares: 0,
+            headline: headlineObj,
+            content: contentObj,
+            ...(payload.type === 'history' ? { fullStory: { ...contentObj } } : {}),
+            mediaUrl: payload.mediaUrl,
+            category: localized.category || payload.categoryEn,
+            stateCode: 'NATIONAL',
+            state: 'National',
+            language: lang,
+            isGlobal: true,
+            isNationalBroadcast: true,
+            pipelineHandled: true,
+            reporter: { id: 'system', name: 'AlfaNews Team' },
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+            status: 'published',
+            approved: true,
+            aiProcessed: true,
+        });
+        count++;
+    }
+    if (count > 0) {
+        await batch.commit();
+        console.log(`[AUTO_CONTENT_FANOUT] Published ${payload.type} to ${count} enabled language editions.`);
+    }
+}
 
 /**
  * 2. Festival Greeting Function
@@ -85,11 +183,22 @@ export const scheduleFestivalGreeting = onSchedule({ schedule: "0 5 * * *", time
                 content: { telugu: data.greetingTe, english: data.greetingEn },
                 mediaUrl,
                 category: 'పండుగలు',
+                stateCode: 'NATIONAL',
+                isGlobal: true,
+                pipelineHandled: true,
                 reporter: { id: 'system', name: 'AlfaNews Team' },
                 timestamp: admin.firestore.FieldValue.serverTimestamp(),
                 status: "published",
                 approved: true,
                 aiProcessed: true
+            });
+            await fanOutAutoContentToEnabledLanguages(ai, modelName, {
+                type: 'greeting',
+                postFormat: 'VERTICAL',
+                headlineEn: `Happy ${data.festivalTe}!`,
+                contentEn: data.greetingEn,
+                mediaUrl,
+                categoryEn: 'Festivals',
             });
             console.log(`[FESTIVAL] Successfully created greeting post for ${data.festivalTe}.`);
         });
@@ -143,11 +252,22 @@ export const scheduleQuoteOfTheDay = onSchedule({ schedule: "0 4 * * *", timeZon
                 content: { telugu: `${data.quoteTe}\n\n- ${data.author}`, english: `${data.quoteEn}\n\n- ${data.author}` },
                 mediaUrl,
                 category: 'ప్రేరణ',
+                stateCode: 'NATIONAL',
+                isGlobal: true,
+                pipelineHandled: true,
                 reporter: { id: 'system', name: 'AlfaNews Team' },
                 timestamp: admin.firestore.FieldValue.serverTimestamp(),
                 status: "published",
                 approved: true,
                 aiProcessed: true
+            });
+            await fanOutAutoContentToEnabledLanguages(ai, modelName, {
+                type: 'greeting',
+                postFormat: 'VERTICAL',
+                headlineEn: 'Quote of the Day',
+                contentEn: `${data.quoteEn}\n\n- ${data.author}`,
+                mediaUrl,
+                categoryEn: 'Inspiration',
             });
         });
     } catch (e: any) { console.error("[QUOTE] Error:", e.message); }
@@ -197,11 +317,21 @@ export const scheduleHistoryOfTheDay = onSchedule({ schedule: "30 4 * * *", time
                 fullStory: { telugu: formatIntoParagraphs(data.contentTe), english: formatIntoParagraphs(data.contentEn) },
                 mediaUrl,
                 category: 'చరిత్ర',
+                stateCode: 'NATIONAL',
+                isGlobal: true,
+                pipelineHandled: true,
                 reporter: { id: 'system', name: 'AlfaNews Team' },
                 timestamp: admin.firestore.FieldValue.serverTimestamp(),
                 status: "published",
                 approved: true,
                 aiProcessed: true
+            });
+            await fanOutAutoContentToEnabledLanguages(ai, modelName, {
+                type: 'history',
+                headlineEn: data.headlineEn,
+                contentEn: data.contentEn,
+                mediaUrl,
+                categoryEn: 'History',
             });
         });
     } catch (e: any) { console.error("[HISTORY] Error:", e.message); }
@@ -561,36 +691,56 @@ function getWeatherGridTopic(lat: number, lon: number): string {
  * - తేలికపాటి చినుకులు (Drizzle 51-57) లేదా 0.1mm అంచనాలకు పుష్ నోటిఫికేషన్లు పంపకూడదు.
  * - కేవలం నిజమైన అత్యవసర/తీవ్ర వాతావరణం (పిడుగులు, భారీ వర్షం, తీవ్ర గాలులు, తీవ్ర ఎండ) మాత్రమే అలర్ట్ పంపుతుంది.
  */
+function isTeluguRegionGrid(lat: number, lon: number): boolean {
+    // Approximate geographic bounds covering Andhra Pradesh & Telangana
+    return lat >= 12.6 && lat <= 19.9 && lon >= 76.7 && lon <= 84.8;
+}
+
 function buildWeatherAlert(
     weatherCode: number,
     temp: number,
     windSpeed: number,
     hoursFromNow: number,
-    precipitation: number
+    precipitation: number,
+    isTeluguRegion: boolean = true
 ): { title: string; body: string; severity: string; type: string } | null {
 
-    const timeStr = hoursFromNow === 0
+    const timeStrTe = hoursFromNow === 0
         ? "ఇప్పుడే"
         : hoursFromNow === 1
             ? "1 గంటలో"
             : `${hoursFromNow} గంటల్లో`;
+    const timeStrEn = hoursFromNow === 0
+        ? "Now"
+        : hoursFromNow === 1
+            ? "in 1 hr"
+            : `in ${hoursFromNow} hrs`;
 
     // 1. ⚡ పిడుగులు / ఉరుములు (Thunderstorms)
     if (weatherCode === 95 || weatherCode === 96 || weatherCode === 99) {
-        return {
-            title: `⚡ పిడుగుల హెచ్చరిక — ${timeStr}`,
-            body: `మీ ప్రాంతంలో ${timeStr} ఉరుములు మెరుపులతో కూడిన భారీ వర్షం పడే ప్రమాదం ఉంది. చెట్ల కింద, తెరిచిన ప్రదేశాల్లో నిలబడవద్దు — సురక్షితమైన భవనంలో ఉండండి.`,
+        return isTeluguRegion ? {
+            title: `⚡ పిడుగుల హెచ్చరిక — ${timeStrTe}`,
+            body: `మీ ప్రాంతంలో ${timeStrTe} ఉరుములు మెరుపులతో కూడిన భారీ వర్షం పడే ప్రమాదం ఉంది. చెట్ల కింద, తెరిచిన ప్రదేశాల్లో నిలబడవద్దు — సురక్షితమైన భవనంలో ఉండండి.`,
+            severity: "SEVERE",
+            type: "THUNDERSTORM"
+        } : {
+            title: `⚡ Thunderstorm Alert — ${timeStrEn}`,
+            body: `Severe thunderstorm & lightning expected in your area ${timeStrEn.toLowerCase()}. Stay indoors and avoid open grounds or trees.`,
             severity: "SEVERE",
             type: "THUNDERSTORM"
         };
     }
 
-    // 2. ⛈️ కుండపోత / అతి భారీ వర్షం (Heavy / Torrential rain: codes 65, 82 with precip >= 10 mm/hr or precipitation >= 15 mm/hr)
-    // 🛡️ సాధారణ లేదా మోస్తరు వర్షాలకు పుష్ నోటిఫికేషన్లు పూర్తిగా రద్దు చేయబడ్డాయి. కేవలం తీవ్ర భారీ వర్షానికి మాత్రమే అలర్ట్!
+    // 2. ⛈️ కుండపోత / అతి భారీ వర్షం
     if (((weatherCode === 65 || weatherCode === 82) && precipitation >= 10.0) || precipitation >= 15.0) {
-        return {
-            title: `⛈️ భారీ వర్ష హెచ్చరిక — ${timeStr}`,
-            body: `మీ ప్రాంతంలో ${timeStr} కుండపోత భారీ వర్షం పడే అవకాశం ఉంది. లోతట్టు ప్రాంతాల ప్రజలు, వాహనచోదకులు అప్రమత్తంగా ఉండాలి.`,
+        return isTeluguRegion ? {
+            title: `⛈️ భారీ వర్ష హెచ్చరిక — ${timeStrTe}`,
+            body: `మీ ప్రాంతంలో ${timeStrTe} కుండపోత భారీ వర్షం పడే అవకాశం ఉంది. లోతట్టు ప్రాంతాల ప్రజలు, వాహనచోదకులు అప్రమత్తంగా ఉండాలి.`,
+            severity: "SEVERE",
+            type: "HEAVY_RAIN"
+        } : {
+            title: `⛈️ Heavy Rain Alert — ${timeStrEn}`,
+            body: `Torrential rainfall expected in your area ${timeStrEn.toLowerCase()}. Commuters and low-lying residents please stay alert.`,
             severity: "SEVERE",
             type: "HEAVY_RAIN"
         };
@@ -598,9 +748,14 @@ function buildWeatherAlert(
 
     // 3. 🌪️ తీవ్ర ఈదురుగాలులు (High winds: >= 60 km/h)
     if (windSpeed >= 60) {
-        return {
-            title: `🌪️ తీవ్ర గాలుల హెచ్చరిక — ${timeStr}`,
-            body: `మీ ప్రాంతంలో ${timeStr} ${Math.round(windSpeed)} km/h వేగంతో తీవ్రమైన ఈదురుగాలులు వీచే అవకాశం ఉంది. చెట్లు, విద్యుత్ స్తంభాలు, ఫ్లెక్సీల వద్ద జాగ్రత్తగా ఉండండి.`,
+        return isTeluguRegion ? {
+            title: `🌪️ తీవ్ర గాలుల హెచ్చరిక — ${timeStrTe}`,
+            body: `మీ ప్రాంతంలో ${timeStrTe} ${Math.round(windSpeed)} km/h వేగంతో తీవ్రమైన ఈదురుగాలులు వీచే అవకాశం ఉంది. చెట్లు, విద్యుత్ స్తంభాలు, ఫ్లెక్సీల వద్ద జాగ్రత్తగా ఉండండి.`,
+            severity: "WARNING",
+            type: "HIGH_WIND"
+        } : {
+            title: `🌪️ High Wind Warning — ${timeStrEn}`,
+            body: `Strong winds up to ${Math.round(windSpeed)} km/h expected in your area ${timeStrEn.toLowerCase()}. Stay clear of trees, poles, and hoardings.`,
             severity: "WARNING",
             type: "HIGH_WIND"
         };
@@ -608,9 +763,14 @@ function buildWeatherAlert(
 
     // 4. 🌫️ దట్టమైన పొగమంచు (Dense fog: codes 45, 48)
     if (weatherCode === 45 || weatherCode === 48) {
-        return {
-            title: `🌫️ దట్టమైన పొగమంచు హెచ్చరిక — ${timeStr}`,
-            body: `మీ ప్రాంతంలో ${timeStr} దట్టమైన పొగమంచు ఉంటుంది. వాహనదారులు ఫాగ్ లైట్లు వాడుతూ నెమ్మదిగా ప్రయాణించండి.`,
+        return isTeluguRegion ? {
+            title: `🌫️ దట్టమైన పొగమంచు హెచ్చరిక — ${timeStrTe}`,
+            body: `మీ ప్రాంతంలో ${timeStrTe} దట్టమైన పొగమంచు ఉంటుంది. వాహనదారులు ఫాగ్ లైట్లు వాడుతూ నెమ్మదిగా ప్రయాణించండి.`,
+            severity: "WARNING",
+            type: "DENSE_FOG"
+        } : {
+            title: `🌫️ Dense Fog Warning — ${timeStrEn}`,
+            body: `Dense fog expected in your area ${timeStrEn.toLowerCase()}. Drive slowly with fog lights on.`,
             severity: "WARNING",
             type: "DENSE_FOG"
         };
@@ -618,15 +778,19 @@ function buildWeatherAlert(
 
     // 5. 🔥 తీవ్ర ఎండ / వడగాల్పులు (Extreme heatwave: >= 43°C)
     if (temp >= 43) {
-        return {
+        return isTeluguRegion ? {
             title: `🔥 తీవ్ర ఎండ హెచ్చరిక`,
             body: `మీ ప్రాంతంలో ఉష్ణోగ్రత ${Math.round(temp)}°C కి చేరింది. మధ్యాహ్నం బయటకు రాకండి, తగినంత నీరు తాగండి — వడదెబ్బ తగిలే ప్రమాదం ఉంది.`,
+            severity: "SEVERE",
+            type: "HEATWAVE"
+        } : {
+            title: `🔥 Severe Heatwave Alert`,
+            body: `Temperature has reached ${Math.round(temp)}°C in your area. Stay hydrated and avoid direct sun during peak afternoon hours.`,
             severity: "SEVERE",
             type: "HEATWAVE"
         };
     }
 
-    // Ordinary rain (< 15 mm) & Drizzle REMOVED completely to eliminate weather notification spam!
     return null;
 }
 
@@ -745,7 +909,7 @@ export const checkSevereWeatherAlerts = onSchedule({
                 const wind   = hourlyWind[idx]   ?? 0;
                 const temp   = hourlyTemp[idx]   ?? currentTemp;
 
-                const alert = buildWeatherAlert(code, temp, wind, offset, precip);
+                const alert = buildWeatherAlert(code, temp, wind, offset, precip, isTeluguRegionGrid(lat, lon));
                 if (!alert) continue;
 
                 // Cooldown: check interval and type
@@ -809,7 +973,7 @@ export const checkSevereWeatherAlerts = onSchedule({
 
             // Current temp heat check (forecast-independent, >= 43°C)
             if (!alertSent && currentTemp >= 43) {
-                const alert = buildWeatherAlert(0, currentTemp, 0, 0, 0);
+                const alert = buildWeatherAlert(0, currentTemp, 0, 0, 0, isTeluguRegionGrid(lat, lon));
                 if (alert) {
                     const cellState = alertState[gridKey] || {};
                     const lastSentAt: number = cellState.lastSentAt ?? 0;
@@ -1142,8 +1306,8 @@ export const runOneTimeReporterReactivation = onSchedule({
         }
 
         console.log("[REPORTER_RESTORE_TASK] 🚀 Scanning Firestore for all demoted/affected reporters...");
-        const usersSnap = await db.collection('users').get();
-        const appsSnap = await db.collection('reporter_applications').get();
+        const usersSnap = await db.collection('users').limit(500).get();
+        const appsSnap = await db.collection('reporter_applications').limit(500).get();
 
         const appsByUser: { [userId: string]: any[] } = {};
         const appsByPhone: { [phone: string]: any[] } = {};
@@ -1164,7 +1328,7 @@ export const runOneTimeReporterReactivation = onSchedule({
         }
 
         const restoredReporters: any[] = [];
-        const batch = db.batch();
+        let batch = db.batch();
         let batchCount = 0;
 
         for (const doc of usersSnap.docs) {
@@ -1216,6 +1380,7 @@ export const runOneTimeReporterReactivation = onSchedule({
                 for (const app of userApps) {
                     const appRef = db.collection('reporter_applications').doc(app.id);
                     batch.update(appRef, { status: "JOINED", userId: userId });
+                    batchCount++;
                 }
 
                 restoredReporters.push({
@@ -1230,6 +1395,8 @@ export const runOneTimeReporterReactivation = onSchedule({
                 batchCount++;
                 if (batchCount >= 400) {
                     await batch.commit();
+                    batch = db.batch();
+                    batchCount = 0;
                 }
             }
         }

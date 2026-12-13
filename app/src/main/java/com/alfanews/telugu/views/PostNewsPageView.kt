@@ -151,8 +151,9 @@ fun PostNewsPageView(
         return
     }
 
-    var headline by remember { mutableStateOf(postToEdit?.headline?.telugu ?: "") }
-    var content by remember { mutableStateOf(postToEdit?.content?.telugu ?: "") }
+    val prefs = remember { com.alfanews.telugu.utils.PreferenceManager.getInstance(context) }
+    var headline by remember { mutableStateOf(postToEdit?.headline?.getForLanguage(prefs.language) ?: "") }
+    var content by remember { mutableStateOf(postToEdit?.content?.getForLanguage(prefs.language) ?: "") }
     var existingMediaUrls by remember(postToEdit) {
         mutableStateOf(
             postToEdit?.let { p ->
@@ -171,10 +172,7 @@ fun PostNewsPageView(
     var mediaUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var location by remember { mutableStateOf(postToEdit?.location ?: user.assignedMandal ?: "") }
     var category by remember { mutableStateOf(postToEdit?.categories?.firstOrNull { !Constants.ALL_DISTRICTS.contains(it) } ?: "జిల్లా వార్త") }
-    // context already resolved above for FTL check
     val scope = rememberCoroutineScope()
-
-    val prefs = remember { com.alfanews.telugu.utils.PreferenceManager.getInstance(context) }
     val effectiveRole = remember(user, activeAuthUser) {
         if (user.role != UserRole.SUBSCRIBER && user.role != UserRole.GUEST) {
             user.role
@@ -283,7 +281,7 @@ fun PostNewsPageView(
                     getVideoDuration(context, uri)
                 }
                 if (duration > 10 * 60 * 1000) {
-                    Toast.makeText(context, "వీడియో నిడివి 10 నిమిషాల కంటే తక్కువ ఉండాలి", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.video_duration_limit), Toast.LENGTH_LONG).show()
                 } else {
                     val images = mediaUris.filter { context.contentResolver.getType(it)?.startsWith("image/") == true }
                     mediaUris = (listOf(uri) + images).take(3)
@@ -379,13 +377,13 @@ fun PostNewsPageView(
                     for (uri in sortedUris) {
                         val isVideo = context.contentResolver.getType(uri)?.startsWith("video/") == true
                         if (isVideo) {
-                            statusMessage = "వీడియో సర్వర్‌కు చేరుతోంది: 0%"
+                            statusMessage = context.getString(R.string.uploading_video_progress, 0)
                         } else {
-                            statusMessage = "ఫోటో అప్‌లోడ్ అవుతోంది..."
+                            statusMessage = context.getString(R.string.uploading_photo)
                         }
                         val url = uploadMediaToStorage(context, uri, "news-media", isVideo) { progress ->
                             if (isVideo) {
-                                statusMessage = "వీడియో సర్వర్‌కు చేరుతోంది: ${progress.toInt()}%"
+                                statusMessage = context.getString(R.string.uploading_video_progress, progress.toInt())
                             }
                         }
                         finalMediaUrls.add(url)
@@ -393,7 +391,7 @@ fun PostNewsPageView(
                     }
                 }
 
-                statusMessage = "వార్త సర్వర్‌కు చేరుతోంది..."
+                statusMessage = context.getString(R.string.sending_news_to_server)
                 
                 val finalCategories = listOf(category, if (isGlobalNews) "State" else district).filter { it.isNotBlank() }
 
@@ -428,10 +426,8 @@ fun PostNewsPageView(
                 ).apply {
                     when (resolvedLang) {
                         com.alfanews.telugu.models.Language.TELUGU -> put("telugu", headline)
-                        com.alfanews.telugu.models.Language.HINDI -> put("hi", headline)
-                        com.alfanews.telugu.models.Language.PUNJABI -> put("pa", headline)
-                        com.alfanews.telugu.models.Language.GUJARATI -> put("gu", headline)
                         com.alfanews.telugu.models.Language.ENGLISH -> put("english", headline)
+                        else -> put(resolvedLang.code, headline)
                     }
                     if (!containsKey("telugu") && (resolvedStateCode == com.alfanews.telugu.utils.StateCode.AP || resolvedStateCode == com.alfanews.telugu.utils.StateCode.TS)) {
                         put("telugu", headline)
@@ -442,10 +438,8 @@ fun PostNewsPageView(
                 ).apply {
                     when (resolvedLang) {
                         com.alfanews.telugu.models.Language.TELUGU -> put("telugu", content)
-                        com.alfanews.telugu.models.Language.HINDI -> put("hi", content)
-                        com.alfanews.telugu.models.Language.PUNJABI -> put("pa", content)
-                        com.alfanews.telugu.models.Language.GUJARATI -> put("gu", content)
                         com.alfanews.telugu.models.Language.ENGLISH -> put("english", content)
+                        else -> put(resolvedLang.code, content)
                     }
                     if (!containsKey("telugu") && (resolvedStateCode == com.alfanews.telugu.utils.StateCode.AP || resolvedStateCode == com.alfanews.telugu.utils.StateCode.TS)) {
                         put("telugu", content)

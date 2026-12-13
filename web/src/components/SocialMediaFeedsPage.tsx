@@ -3,6 +3,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { SocialFeed } from '../types';
 import {
     ALL_STATE_CODES,
+    ALL_LANGUAGE_CODES,
+    LANGUAGE_LABELS as EDITION_LANG_LABELS,
     EDITIONS,
     StateCode,
     LanguageCode,
@@ -17,14 +19,10 @@ import * as _functions from 'firebase/functions';
 const { collection, getDocs, addDoc, doc, updateDoc, deleteDoc, query, orderBy, Timestamp, where, limit, writeBatch } = _firestore as any;
 const { getFunctions, httpsCallable } = _functions as any;
 
-const SOCIAL_LANG_LABELS: Record<LanguageCode, string> = {
-    te: 'తెలుగు (te)',
-    hi: 'हिन्दी (hi)',
-    pa: 'ਪੰਜਾਬੀ (pa)',
-    gu: 'ગુજરાતી (gu)',
-    en: 'English (en)',
-};
-const ALL_SOCIAL_LANGUAGES: LanguageCode[] = ['te', 'hi', 'pa', 'gu', 'en'];
+const SOCIAL_LANG_LABELS: Record<LanguageCode, string> = Object.fromEntries(
+    ALL_LANGUAGE_CODES.map((code) => [code, `${EDITION_LANG_LABELS[code].nativeName} (${code})`])
+) as Record<LanguageCode, string>;
+const ALL_SOCIAL_LANGUAGES: LanguageCode[] = ALL_LANGUAGE_CODES;
 
 // Icons
 const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fillRule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clipRule="evenodd" /></svg>;
@@ -102,7 +100,7 @@ const SocialMediaFeedsPage: React.FC = () => {
             const effectiveLang: LanguageCode = resolvedSt ? validateLanguageForState(resolvedSt, language) : language;
             const targetCol = resolvedSt
                 ? getCollectionForEdition(resolvedSt, effectiveLang)
-                : (effectiveLang === 'hi' ? 'news_hi' : effectiveLang === 'pa' ? 'news_pa' : effectiveLang === 'gu' ? 'news_gu' : effectiveLang === 'en' ? 'news_en' : 'news');
+                : (effectiveLang === 'te' ? 'news' : `news_${effectiveLang}`);
             const stateLabel = resolvedSt ? EDITIONS[resolvedSt].name : (state || null);
             const payload: any = { 
                 url: url.trim(), 

@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الفا نیوز</string>
+    <string name="home">ہوم</string>
+    <string name="local_news">مقامی خبریں</string>
+    <string name="create">پوسٹ کریں</string>
+    <string name="classifieds">اشتہارات</string>
+    <string name="profile">پروفائل</string>
+    <string name="login">لاگ ان</string>
+    <string name="logout">لاگ آؤٹ</string>
+    <string name="loading">لوڈ ہو رہا ہے...</string>
+    <string name="error">خرابی</string>
+    <string name="retry">دوبارہ کوشش کریں</string>
+
+    <string name="news_language">خبروں کی زبان</string>
+    <string name="about_us">ہمارے بارے میں</string>
+    <string name="contact_us">رابطہ کریں</string>
+    <string name="privacy_policy">رازداری کی پالیسی</string>
+    <string name="terms_of_service">سروس کی شرائط</string>
+    <string name="content_policy">مواد کی پالیسی</string>
+    <string name="disclaimer">اعلانِ دستبرداری</string>
+    <string name="ad_policy">اشتہاری پالیسی</string>
+    <string name="data_policy">ڈیٹا پالیسی</string>
+    <string name="display_theme">ڈسپلے تھیم</string>
+    <string name="notifications">نوٹیفکیشنز</string>
+    <string name="push_notifications">پش نوٹیفکیشنز</string>
+    <string name="edit_profile">پروفائل میں ترمیم کریں</string>
+    <string name="id_card">شناختی کارڈ</string>
+    <string name="login_signup">لاگ ان / سائن اپ</string>
+    <string name="guest">مہمان</string>
+    <string name="subscriber">صارف</string>
+    <string name="reporter">رپورٹر</string>
+    <string name="editor">ایڈیٹر</string>
+    <string name="admin">ایڈمن</string>
+    <string name="delete_account">اکاؤنٹ حذف کریں</string>
+    <string name="language_telugu">تیلگو</string>
+    <string name="language_english">انگریزی</string>
+    <string name="theme_light">لائٹ</string>
+    <string name="theme_dark">ڈارک</string>
+    <string name="theme_system">سسٹم</string>
+    <string name="policies_info">پالیسیاں اور معلومات</string>
+    <string name="reporters">رپورٹرز</string>
+    <string name="reporters_directory">رپورٹرز ڈائریکٹری</string>
+    <string name="select_state">ریاست منتخب کریں</string>
+    <string name="all_district_reporters">ضلعی رپورٹرز</string>
+    <string name="mandal_reporter_details">تحصیل رپورٹر کی تفصیلات</string>
+    <string name="no_reporters_found">اس علاقے کے لیے کوئی رپورٹر موجود نہیں۔</string>
+    <string name="storage_management">اسٹوریج مینجمنٹ</string>
+    <string name="current_cache_usage">موجودہ اسٹوریج استعمال: %1$s</string>
+    <string name="clear_cache_now">کیش صاف کریں</string>
+    <string name="cache_cleared_success">کیش کامیابی سے صاف ہو گیا!</string>
+    <string name="notification_setting_error">نوٹیفکیشن سیٹنگ اپ ڈیٹ نہیں ہو سکی</string>
+    <string name="account_delete_error">اکاؤنٹ حذف کرنے میں مسئلہ: %1$s</string>
+
+    <!-- Main Screen Strings -->
+    <string name="update_required">براہ کرم نئے ورژن پر اپ ڈیٹ کریں</string>
+    <string name="update_downloaded">نیا اپ ڈیٹ ڈاؤن لوڈ ہو گیا ہے۔ ابھی انسٹال کریں؟</string>
+    <string name="update_now">ابھی اپ ڈیٹ کریں</string>
+    <string name="post_news">خبر پوسٹ کریں</string>
+    <string name="post_survey">سروے پوسٹ کریں</string>
+    <string name="settings_onboarding">یہاں آپ اپنی پسند کے مطابق سیٹنگز بدل سکتے ہیں</string>
+    <string name="rate_us_title">ہماری ایپ کو ریٹ کریں</string>
+    <string name="rate_us_text">اگر آپ کو ہماری ایپ پسند آئی تو Play Store پر ریٹنگ دیں۔ آپ کی رائے ہمارے لیے قیمتی ہے۔</string>
+    <string name="rate_now">ابھی ریٹ کریں</string>
+    <string name="already_rated">پہلے ہی ریٹ کر دیا</string>
+    <string name="later">بعد میں</string>
+
+    <!-- Admin Panel Strings -->
+    <string name="admin_panel">مینجمنٹ پینل</string>
+    <string name="admin_dashboard">ایڈمن ڈیش بورڈ</string>
+    <string name="manage_news">خبروں کا انتظام</string>
+    <string name="manage_reporters">رپورٹرز کا انتظام</string>
+    <string name="messages">پیغامات</string>
+    <string name="manage_users">صارفین کا انتظام</string>
+    <string name="ads_manager">اشتہارات مینجر</string>
+    <string name="push_notifications_title">پش نوٹیفکیشنز</string>
+    <string name="web_scraping">خبروں کا حصول</string>
+    <string name="gnews_dashboard">جی نیوز ڈیش بورڈ</string>
+
+    <!-- Navigation Strings -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_local">مقامی</string>
+    <string name="nav_post">پوسٹ</string>
+    <string name="nav_classifieds">اشتہارات</string>
+    <string name="nav_profile">پروفائل</string>
+    <string name="nav_survey">سروے</string>
+
+    <!-- News Feed Strings -->
+    <string name="news_preparing">سب ایڈیٹرز تازہ خبریں تیار کر رہے ہیں...</string>
+    <string name="no_news_available">اس وقت کوئی خبر دستیاب نہیں ہے۔ براہ کرم بعد میں کوشش کریں۔</string>
+    <string name="no_internet">انٹرنیٹ کنکشن نہیں ہے</string>
+    <string name="check_internet">اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
+    <string name="news_source">ذریعہ : %1$s</string>
+    <string name="share_news">خبر شیئر کریں</string>
+    <string name="share_failed">شیئر ناکام ہو گیا</string>
+    <string name="screenshot_failed">اسکرین شاٹ ناکام ہو گیا</string>
+
+    <!-- Policy - About Us -->
+    <string name="about_us_title">ہمارے بارے میں</string>
+    <string name="news_aggregator">نیوز پلیٹ فارم</string>
+    <string name="about_us_description">الفا نیوز پورے بھارت کی مقامی اور قومی خبروں کا ایک معتبر پلیٹ فارم ہے۔ ہم مستند ذرائع اور علاقائی رپورٹرز سے معلومات اکٹھی کرکے قارئین تک مختصر اور واضح انداز میں پہنچاتے ہیں۔</string>
+    <string name="time_valuable">ہم سمجھتے ہیں کہ آپ کا وقت قیمتی ہے، اسی لیے اہم خبریں 60 الفاظ میں پیش کرتے ہیں۔</string>
+    <string name="our_vision">ہمارا وژن</string>
+    <string name="our_vision_description">خبروں کی دنیا میں ایک قابلِ اعتماد اور غیر جانبدار پلیٹ فارم بننا ہمارا مقصد ہے۔</string>
+    <string name="our_values">ہماری اقدار</string>
+    <string name="value_honesty">• دیانت داری: ہر خبر میں سچائی اور شفافیت۔</string>
+    <string name="value_speed">• رفتار: واقعہ پیش آتے ہی فوراً آپ کے سامنے۔</string>
+    <string name="value_brevity">• اختصار: غیر ضروری تفصیلات کے بغیر صرف اصل خلاصہ۔</string>
+    <string name="value_public_interest">• عوامی مفاد: ہمیشہ عوام کے ساتھ کھڑے ہو کر ان کی آواز بننا۔</string>
+    <string name="dmca_policy">DMCA / مواد ہٹانے کی پالیسی</string>
+    <string name="dmca_description">ہم دوسروں کے کاپی رائٹ کا احترام کرتے ہیں۔ اگر کسی خبر یا تصویر پر اعتراض ہو تو ہمیں اطلاع دیں۔</string>
+    <string name="dmca_email">ای میل: contact@alfanews.app</string>
+    <string name="dmca_response">آپ کی درخواست موصول ہونے کے 24 گھنٹوں کے اندر جائزہ لے کر کارروائی کی جائے گی۔</string>
+    <string name="thank_you">ہمارے سفر میں شامل ہونے کا شکریہ۔</string>
+
+    <!-- Categories -->
+    <string name="cat_local">مقامی</string>
+    <string name="cat_politics">سیاست</string>
+    <string name="cat_crime">جرائم</string>
+    <string name="cat_entertainment">تفریح</string>
+    <string name="cat_sports">کھیل</string>
+    <string name="cat_business">کاروبار</string>
+    <string name="cat_technology">ٹیکنالوجی</string>
+    <string name="cat_devotion">عقیدت</string>
+    <string name="cat_agriculture">زراعت</string>
+    <string name="cat_education_jobs">تعلیم و ملازمت</string>
+    <string name="cat_health">صحت</string>
+    <string name="cat_others">دیگر</string>
+
+    <!-- Policy - Privacy Policy -->
+    <string name="privacy_policy_title">رازداری کی پالیسی</string>
+    <string name="privacy_intro">الفا نیوز آپ کی رازداری کا احترام کرتا ہے۔ یہ پالیسی بتاتی ہے کہ ہم اپنی ایپ اور ویب سائٹ کے ذریعے کون سی معلومات جمع کرتے ہیں اور ان کی حفاظت کیسے کرتے ہیں۔</string>
+    <string name="info_we_collect">ہم جو معلومات جمع کرتے ہیں</string>
+    <string name="pii_desc">• ذاتی معلومات: رجسٹریشن کے وقت نام، ای میل اور پروفائل تصویر۔</string>
+    <string name="usage_data_desc">• استعمال کا ڈیٹا: آپ کون سی خبریں پڑھتے ہیں اور کون سے فیچرز استعمال کرتے ہیں۔</string>
+    <string name="device_info_desc">• ڈیوائس معلومات: ڈیوائس کی قسم، آپریٹنگ سسٹم اور نیٹ ورک کی تفصیلات۔</string>
+    <string name="how_we_use_info">معلومات کا استعمال</string>
+    <string name="use_provide_service">• ہماری سروس فراہم کرنے اور برقرار رکھنے کے لیے۔</string>
+    <string name="use_personalize">• آپ کی ریاست اور ضلع کے مطابق خبریں دکھانے کے لیے۔</string>
+    <string name="use_improve">• سروس کو بہتر بنانے اور نئے فیچرز شامل کرنے کے لیے۔</string>
+    <string name="use_communicate">• اہم اپ ڈیٹس اور نوٹیفکیشنز بھیجنے کے لیے۔</string>
+    <string name="use_fraud_prevention">• دھوکہ دہی روکنے اور تحفظ یقینی بنانے کے لیے۔</string>
+    <string name="data_security">ڈیٹا سکیورٹی</string>
+    <string name="data_security_desc">ہم آپ کی معلومات کی حفاظت کے لیے مناسب تکنیکی اقدامات کرتے ہیں۔ تاہم انٹرنیٹ پر 100%% تحفظ کی ضمانت ممکن نہیں۔</string>
+
+    <!-- Policy - Ad Policy -->
+    <string name="ad_policy_title">اشتہاری پالیسی</string>
+    <string name="ad_intro">قارئین کو الفا نیوز کی سروس مفت فراہم کرنے کے لیے ہم ایپ اور ویب سائٹ پر اشتہارات دکھاتے ہیں۔</string>
+    <string name="ad_purpose">اشتہارات کا مقصد</string>
+    <string name="ad_pay_journalists">• صحافیوں اور عملے کے اخراجات کے لیے۔</string>
+    <string name="ad_cover_costs">• سرور اور تکنیکی اخراجات پورا کرنے کے لیے۔</string>
+    <string name="ad_improve_service">• سروس کو مسلسل بہتر بنانے کے لیے۔</string>
+    <string name="ad_partners">اشتہاری شراکت دار</string>
+    <string name="ad_partners_desc">ہم Google AdMob جیسے اشتہاری نیٹ ورکس کے ساتھ کام کرتے ہیں۔</string>
+    <string name="ad_types">اشتہارات کی اقسام</string>
+    <string name="ad_types_desc">بینر، فل اسکرین اور مقامی اشتہارات دکھائے جا سکتے ہیں۔</string>
+    <string name="user_choices">صارف کے اختیارات</string>
+    <string name="user_choices_desc">آپ اپنے موبائل کی سیٹنگز سے ذاتی نوعیت کے اشتہارات کو کنٹرول کر سکتے ہیں۔</string>
+
+    <!-- Policy - Contact Us -->
+    <string name="contact_us_title">رابطہ کریں</string>
+    <string name="contact_intro">ہماری نیوز سروس کے بارے میں کوئی سوال یا تجویز ہے؟ بلا جھجھک ہم سے رابطہ کریں۔</string>
+    <string name="send_message">اپنا پیغام بھیجیں</string>
+    <string name="fill_details_error">براہ کرم تمام تفصیلات پُر کریں۔</string>
+    <string name="message_success">آپ کا پیغام کامیابی سے پہنچ گیا! ہماری ٹیم جلد رابطہ کرے گی۔</string>
+    <string name="message_send_error">پیغام بھیجنے میں خرابی: %1$s</string>
+    <string name="your_name">آپ کا نام</string>
+    <string name="phone_number">فون نمبر</string>
+    <string name="message">پیغام</string>
+    <string name="sending">بھیجا جا رہا ہے...</string>
+    <string name="general_inquiries">عام معلومات کے لیے:</string>
+    <string name="contact_by_email">آپ ای میل کے ذریعے رابطہ کر سکتے ہیں۔ ہم جلد جواب دیں گے۔</string>
+    <string name="our_office">ہمارا دفتر:</string>
+
+    <!-- Policy - Content Policy -->
+    <string name="content_policy_title">مواد کی پالیسی</string>
+    <string name="content_policy_intro">ہم الفا نیوز پلیٹ فارم پر محفوظ اور باوقار ماحول برقرار رکھنے کے لیے پرعزم ہیں۔</string>
+    <string name="copyright_complaints">کاپی رائٹ شکایات:</string>
+    <string name="copyright_objection">اگر کسی خبر یا تصویر پر اعتراض ہو تو براہ کرم ہمیں ای میل کریں۔</string>
+    <string name="prohibited_content">ممنوعہ مواد</string>
+    <string name="hate_speech_desc">• نفرت انگیز مواد: مذہب، ذات یا جنس کی بنیاد پر تشدد بھڑکانے والا مواد۔</string>
+    <string name="harassment_desc">• ہراسانی اور دھمکیاں: دوسروں کو دھمکانے یا بدنام کرنے والا مواد۔</string>
+    <string name="obscenity_desc">• فحاشی: فحش تصاویر یا ویڈیوز۔</string>
+    <string name="violence_desc">• تشدد: غیر ضروری تشدد یا خوفناک مناظر۔</string>
+
+    <!-- Policy - Data Collection Policy -->
+    <string name="data_collection_title">ڈیٹا جمع کرنے کی پالیسی</string>
+    <string name="data_collection_intro">بہتر سروس فراہم کرنے کے لیے ہم صرف ضروری معلومات جمع کرتے ہیں۔</string>
+    <string name="info_types">جمع کی جانے والی معلومات کی اقسام</string>
+    <string name="info_provided">1. وہ معلومات جو آپ فراہم کرتے ہیں:</string>
+    <string name="account_info_desc">• اکاؤنٹ کی معلومات: Google لاگ ان کے ذریعے نام، ای میل اور تصویر۔</string>
+    <string name="user_content_desc">• صارف کا مواد: آپ کے تبصرے اور پوسٹس۔</string>
+    <string name="info_automatic">2. خودکار طور پر جمع ہونے والی معلومات:</string>
+    <string name="usage_details_desc">• استعمال کی تفصیلات: پڑھی گئی خبریں، لائکس اور شیئرز۔</string>
+    <string name="technical_info_desc">• تکنیکی معلومات: ڈیوائس کی قسم، آپریٹنگ سسٹم اور براؤزر۔</string>
+    <string name="location_info_desc">• مقام کی معلومات: آپ کی اجازت سے مقامی خبروں کے لیے ضلع/تحصیل۔</string>
+    <string name="why_collect_info">معلومات کیوں جمع کی جاتی ہیں</string>
+    <string name="why_personalize">• آپ کے علاقے کی متعلقہ خبریں دکھانے کے لیے۔</string>
+    <string name="why_analyze">• سروس کو بہتر بنانے اور چلانے کے لیے۔</string>
+    <string name="why_prevent_fraud">• دھوکہ دہی روکنے اور تحفظ کے لیے۔</string>
+
+    <!-- Policy - Disclaimer -->
+    <string name="disclaimer_title">اعلانِ دستبرداری</string>
+    <string name="aggregator_disclaimer">خبروں کے انتخاب کا اعلان</string>
+    <string name="aggregator_disclaimer_desc">الفا نیوز خبروں اور علاقائی رپورٹنگ کا پلیٹ فارم ہے۔ ہمارا ادارتی ڈیسک معتبر ذرائع سے خبریں مرتب کرتا ہے۔</string>
+    <string name="general_info_disclaimer">یہاں فراہم کردہ معلومات صرف عمومی آگاہی کے لیے ہیں۔</string>
+    <string name="takedown_policy">مواد ہٹانے کی پالیسی</string>
+    <string name="takedown_desc">کسی خبر پر اعتراض ہو تو alfanews0861@gmail.com پر ای میل کریں یا \'رپورٹ\' پر ٹیپ کریں۔</string>
+    <string name="reliance_disclaimer">معلومات پر انحصار</string>
+    <string name="reliance_desc">ان معلومات کی بنیاد پر لیے گئے کسی بھی فیصلے کی ذمہ داری آپ پر ہوگی۔</string>
+
+    <!-- News Reporting & Mini Disclaimer -->
+    <string name="article_disclaimer_note">یہ خبر معتبر عوامی ذرائع، شہری رپورٹرز اور ہمارے ادارتی ڈیسک کی جانب سے مرتب کی گئی ہے۔ اعتراض کی صورت میں \'رپورٹ\' کریں۔</string>
+    <string name="report">رپورٹ</string>
+    <string name="report_news">اس خبر کی رپورٹ کریں</string>
+    <string name="report_reason_title">رپورٹ کی وجہ منتخب کریں:</string>
+    <string name="report_reason_fake">غلط یا گمراہ کن معلومات</string>
+    <string name="report_reason_defamation">ہتک عزت / ذاتی حملہ</string>
+    <string name="report_reason_hate">نفرت انگیز مواد / فرقہ وارانہ کشیدگی</string>
+    <string name="report_reason_inappropriate">نامناسب / فحش مواد</string>
+    <string name="report_reason_other">دیگر مسئلہ</string>
+    <string name="report_submit">رپورٹ جمع کروائیں</string>
+    <string name="report_submitting">جمع ہو رہا ہے...</string>
+    <string name="report_success">شکریہ! آپ کی رپورٹ جائزے کے لیے بھیج دی گئی ہے۔</string>
+    <string name="report_error">رپورٹ جمع نہ ہو سکی۔ دوبارہ کوشش کریں۔</string>
+
+    <!-- Policy - Terms of Service -->
+    <string name="tos_title">سروس کی شرائط</string>
+    <string name="tos_welcome">الفا نیوز میں خوش آمدید۔ اس سروس کے استعمال سے آپ ان شرائط سے اتفاق کرتے ہیں۔</string>
+    <string name="tos_use_service">1. سروس کا استعمال</string>
+    <string name="tos_use_desc">آپ صرف قانونی مقاصد کے لیے ہماری سروس استعمال کرنے سے اتفاق کرتے ہیں۔</string>
+    <string name="tos_user_accounts">2. صارف اکاؤنٹس</string>
+    <string name="tos_accounts_desc">اپنے اکاؤنٹ کی حفاظت کی ذمہ داری آپ پر ہے۔</string>
+    <string name="tos_ip_rights">3. املاکِ دانش کے حقوق</string>
+    <string name="tos_ip_desc">اس پلیٹ فارم کا اصل مواد اور ڈیزائن الفا نیوز کی ملکیت ہے۔</string>
+    <string name="tos_user_content">4. صارف کا مواد</string>
+    <string name="tos_user_content_desc">آپ جو مواد پوسٹ کرتے ہیں اس کی مکمل ذمہ داری آپ پر ہے۔</string>
+    <string name="tos_termination">5. سروس کی معطلی</string>
+    <string name="tos_termination_desc">شرائط کی خلاف ورزی پر ہمیں اکاؤنٹ معطل کرنے کا حق حاصل ہے۔</string>
+    <string name="tos_changes">6. شرائط میں تبدیلیاں</string>
+    <string name="tos_changes_desc">ہم کسی بھی وقت ان شرائط کو اپ ڈیٹ کر سکتے ہیں۔</string>
+
+    <!-- File Picker -->
+    <string name="select_media">میڈیا منتخب کریں</string>
+    <string name="camera">کیمرہ</string>
+    <string name="gallery">گیلری</string>
+    <string name="cancel">منسوخ کریں</string>
+
+    <!-- Classifieds -->
+    <string name="title_classifieds">اشتہارات</string>
+    <string name="my_ads">میرے اشتہارات</string>
+    <string name="ad_details">تفصیلات</string>
+    <string name="post_ad">اشتہار پوسٹ کریں</string>
+    <string name="price_not_available">قیمت دستیاب نہیں</string>
+    <string name="seller">فروخت کنندہ</string>
+    <string name="call_now">کال کریں</string>
+    <string name="chat_now">چیٹ کریں</string>
+    <string name="no_ads_found">کوئی اشتہار نہیں ملا۔</string>
+    <string name="login_to_post_ad">اشتہار پوسٹ کرنے کے لیے لاگ ان کریں۔</string>
+    <string name="go_back">واپس جائیں</string>
+    <string name="ad_deleted">اشتہار حذف ہو گیا</string>
+    <string name="loading_ads">اشتہارات لوڈ ہو رہے ہیں...</string>
+    <string name="whatsapp_message">السلام علیکم، میں آپ کے \'%1$s\' اشتہار کے بارے میں مزید جاننا چاہتا ہوں۔</string>
+
+    <!-- Classified Categories -->
+    <string name="cls_real_estate">رئیل اسٹیٹ</string>
+    <string name="cls_vehicles">گاڑیاں</string>
+    <string name="cls_electronics">الیکٹرانکس</string>
+    <string name="cls_jobs">ملازمتیں</string>
+    <string name="cls_services">خدمات</string>
+    <string name="cls_furniture">فرنیچر</string>
+    <string name="cls_personal">ذاتی</string>
+    <string name="cls_others">دیگر</string>
+
+    <!-- Post News -->
+    <string name="news_details">خبر کی تفصیلات</string>
+    <string name="headline">سرخی</string>
+    <string name="news_content">خبر کی تفصیل</string>
+    <string name="region_category">علاقہ اور زمرہ</string>
+    <string name="state">ریاست</string>
+    <string name="district">ضلع</string>
+    <string name="mandal">تحصیل / تعلقہ</string>
+    <string name="location_placeholder">مقام (تحصیل/گاؤں)</string>
+    <string name="category">زمرہ</string>
+    <string name="news_media">خبر کا میڈیا</string>
+    <string name="upload">اپ لوڈ</string>
+    <string name="youtube_link">یوٹیوب لنک (اختیاری)</string>
+    <string name="publish_news">خبر شائع کریں</string>
+    <string name="update_news">خبر اپ ڈیٹ کریں</string>
+    <string name="uploading_media">میڈیا اپ لوڈ ہو رہا ہے...</string>
+    <string name="uploading_video_progress">ویڈیو اپ لوڈ ہو رہی ہے: %1$d%%</string>
+    <string name="uploading_photo">تصویر اپ لوڈ ہو رہی ہے...</string>
+    <string name="sending_news_to_server">سب ایڈیٹرز آپ کی خبر کا جائزہ لے رہے ہیں...</string>
+    <string name="video_duration_limit">ویڈیو کی مدت 10 منٹ سے کم ہونی چاہیے۔</string>
+    <string name="news_published_successfully">خبر جمع ہو گئی! سب ایڈیٹرز کے جائزے کے بعد شائع ہوگی۔</string>
+    <string name="news_updated_successfully">خبر اپ ڈیٹ ہو گئی! ادارتی جائزہ جاری ہے۔</string>
+    <string name="error_publishing_news">خبر شائع کرنے میں خرابی: %1$s</string>
+    <string name="camera_permission_required">کیمرہ کی اجازت درکار ہے</string>
+    <string name="telangana">تلنگانہ</string>
+    <string name="andhra_pradesh">آندھرا پردیش</string>
+    <string name="global_news_label">ریاستی سطح کی خبر</string>
+    <string name="global_news_desc">اسے فعال کرنے پر ریاست کے تمام قارئین کو خبر نظر آئے گی۔</string>
+
+    <!-- Reporting -->
+    <string name="citizen_journalism">شہری صحافت</string>
+    <string name="join_reporter">رپورٹر بنیں</string>
+    <string name="reporter_registration">رپورٹر رجسٹریشن</string>
+    <string name="apply_now">ابھی درخواست دیں</string>
+
+    <!-- Create Menu -->
+    <string name="what_to_post">آپ کیا پوسٹ کرنا چاہتے ہیں؟</string>
+    <string name="share_story">اپنے علاقے کی خبریں سب کے ساتھ شیئر کریں۔</string>
+    <string name="public_submission">عوامی رپورٹ</string>
+    <string name="reporter_staff_desk">رپورٹر ڈیسک</string>
+    <string name="join_team">ہماری رپورٹنگ ٹیم میں شامل ہوں</string>
+    <string name="buy_sell_services">خرید و فروخت اور خدمات</string>
+    <string name="go_back_home">ہوم پر واپس جائیں</string>
+    <string name="post_new_classified">نیا اشتہار پوسٹ کریں</string>
+    <string name="post_new_news">نئی خبر پوسٹ کریں</string>
+
+    <!-- Join Reporter -->
+    <string name="reporter_benefits_title">رپورٹر کے طور پر کیوں شامل ہوں؟</string>
+    <string name="reporter_benefit_1">• مقامی خبریں فوری شیئر کریں</string>
+    <string name="reporter_benefit_2">• اپنے قارئین بڑھائیں</string>
+    <string name="reporter_benefit_3">• پیشہ ورانہ شناختی کارڈ</string>
+    <string name="reporter_benefit_4">• اشتہارات کے ذریعے آمدنی</string>
+    <string name="fill_reporter_details">درخواست کے لیے اپنی تفصیلات درج کریں</string>
+    <string name="application_submitted">درخواست کامیابی سے جمع ہو گئی!</string>
+    <string name="already_reporter">آپ پہلے ہی رپورٹر ہیں!</string>
+
+    <!-- Join Reporter Form -->
+    <string name="reporter_app_form">رپورٹر درخواست فارم</string>
+    <string name="reporter_rules_title">رپورٹر کے اصول و ضوابط</string>
+    <string name="reporter_rules_subtitle">درخواست دینے سے پہلے درج ذیل اصول پڑھیں:</string>
+    <string name="reporter_rule_1_title">روزانہ خبر کی پوسٹ</string>
+    <string name="reporter_rule_1_desc">اپنے علاقے سے روزانہ کم از کم ایک خبر پوسٹ کرنا ضروری ہے۔</string>
+    <string name="reporter_rule_2_title">تیز اور درست رپورٹنگ</string>
+    <string name="reporter_rule_2_desc">مصدقہ معلومات کے ساتھ بروقت خبر بھیجنا لازمی ہے۔</string>
+    <string name="reporter_rule_3_title">معیار اور انتظامیہ کا حق</string>
+    <string name="reporter_rule_3_desc">معیاری خبریں نہ دینے پر انتظامیہ نیا رپورٹر مقرر کر سکتی ہے۔</string>
+    <string name="reporter_rule_4_title">اعزازی خدمت</string>
+    <string name="reporter_rule_4_desc">فی الحال خبروں پر براہ راست تنخواہ مقرر نہیں ہے۔</string>
+    <string name="reporter_rules_agree_checkbox">میں نے تمام اصول پڑھ لیے ہیں اور ان سے متفق ہوں۔</string>
+    <string name="reporter_agree_and_continue">متفق ہو کر آگے بڑھیں</string>
+    <string name="reporter_login_required_title">رجسٹریشن ضروری ہے</string>
+    <string name="reporter_login_required_desc">رپورٹر بننے کے لیے پہلے لاگ ان کریں۔</string>
+    <string name="reporter_login_button">لاگ ان / رجسٹر</string>
+    <string name="app_auto_approved_success">مبارک ہو! آپ کو %1$s کا رپورٹر مقرر کیا گیا ہے۔</string>
+    <string name="full_name">پورا نام</string>
+    <string name="father_name">والد کا نام</string>
+    <string name="phone_number_label">فون نمبر</string>
+    <string name="region_details">علاقے کی تفصیل</string>
+    <string name="select_district">ضلع منتخب کریں</string>
+    <string name="select_mandal">تحصیل منتخب کریں</string>
+    <string name="no_mandals_available">کوئی تحصیل دستیاب نہیں</string>
+    <string name="position">عہدہ</string>
+    <string name="interested_category">پسندیدہ زمرہ (مثلاً: سیاست، کھیل)</string>
+    <string name="education_qualification">تعلیمی قابلیت</string>
+    <string name="current_organization">موجودہ ادارہ</string>
+    <string name="additional_message">اضافی پیغام (اختیاری)</string>
+    <string name="message_placeholder">اپنے بارے میں یہاں لکھیں...</string>
+    <string name="submit">جمع کریں</string>
+    <string name="congratulations">مبارک ہو!</string>
+    <string name="ok">ٹھیک ہے</string>
+    <string name="fill_all_details">براہ کرم تمام تفصیلات پُر کریں</string>
+    <string name="app_success_logged_in">شکریہ، آپ کی درخواست کا جائزہ لیا جا رہا ہے۔</string>
+    <string name="app_reapplication_review_pending">شکریہ۔ ایڈمن آپ کی درخواست کا جائزہ لیں گے۔</string>
+    <string name="app_success_guest">شکریہ، آپ کی درخواست زیر غور ہے۔ براہ کرم لاگ ان کریں۔</string>
+    <string name="submission_failed">درخواست ناکام: %1$s</string>
+    <string name="district_staff_reporter">ضلعی اسٹاف رپورٹر</string>
+    <string name="mandal_reporter">تحصیل رپورٹر</string>
+
+    <!-- Login -->
+    <string name="welcome_back">خوش آمدید</string>
+    <string name="login_desc">خبریں اور اشتہارات پوسٹ کرنے کے لیے الفا نیوز میں لاگ ان کریں۔</string>
+    <string name="google_login">Google سے لاگ ان کریں</string>
+    <string name="privacy_consent">لاگ ان کرکے آپ ہماری رازداری کی پالیسی اور سروس کی شرائط سے اتفاق کرتے ہیں۔</string>
+    <string name="login_error">لاگ ان ناکام: %1$s</string>
+    <string name="explore_news_world">خبروں کی دنیا میں قدم رکھیں</string>
+    <string name="or_separator">یا</string>
+    <string name="send_otp">OTP بھیجیں</string>
+    <string name="enter_otp">OTP درج کریں</string>
+    <string name="invalid_otp">غلط OTP</string>
+    <string name="otp_send_failed">OTP بھیجنے میں ناکامی</string>
+    <string name="change_mobile_number">موبائل نمبر تبدیل کریں</string>
+    <string name="enter_valid_phone">درست 10 ہندسوں کا موبائل نمبر درج کریں</string>
+    <string name="technical_error">تکنیکی خرابی پیش آگئی</string>
+    <string name="google_login_failed">Google لاگ ان ناکام: %1$s</string>
+    <string name="google_id_token_missing">Google ID ٹوکن نہیں ملا</string>
+
+    <!-- Admin & Dashboard -->
+    <string name="active_page">فعال صفحہ: %1$s</string>
+    <string name="profile_updated">پروفائل کامیابی سے اپ ڈیٹ ہو گیا!</string>
+    <string name="profile_update_failed">پروفائل اپ ڈیٹ ناکام: %1$s</string>
+    <string name="authorized_signature">مجاز دستخط</string>
+    <string name="verify_reporter">رپورٹر کی تصدیق کریں</string>
+    <string name="manage_ads">اشتہارات کا انتظام</string>
+    <string name="scraping_dashboard">خبروں کا پینل</string>
+    <string name="user_mgmt">صارفین کا انتظام</string>
+    <string name="admin_notify">ایڈمن نوٹیفکیشنز</string>
+    <string name="gnews">GNews</string>
+    <string name="post_update">پوسٹ اپ ڈیٹ کریں</string>
+    <string name="post_publish">پوسٹ شائع کریں</string>
+    <string name="verified_by_reporter">رپورٹر سے تصدیق شدہ</string>
+    <string name="unverified">غیر تصدیق شدہ</string>
+    <string name="delete">حذف کریں</string>
+    <string name="edit">ترمیم</string>
+    <string name="confirm">تصدیق کریں</string>
+
+    <!-- UI - Miscellaneous -->
+    <string name="detecting_location">آپ کا علاقہ شناخت کیا جا رہا ہے...</string>
+    <string name="select_district_prompt">براہ کرم اپنا ضلع منتخب کریں</string>
+    <string name="no_news_in_district">اس ضلع میں خبریں نہیں ہیں</string>
+    <string name="go_to_home">ہوم پیج پر جائیں</string>
+    <string name="news_not_available">خبر دستیاب نہیں</string>
+    <string name="splash_tagline_1">ایک منٹ میں خبر.. لمحوں میں آپ کے سامنے۔</string>
+    <string name="splash_tagline_2">سچائی کے ساتھ.. اصل خبریں</string>
+    <string name="splash_tagline_3">خبر شور نہیں.. یہ درست معلومات ہے۔</string>
+    <string name="splash_tagline_4">کروڑوں لوگوں کی آواز</string>
+    <string name="word_straight">براہِ راست</string>
+    <string name="word_no_hammer">سادہ</string>
+    <string name="word_concise">مختصر</string>
+    <string name="error_occurred">خرابی پیش آگئی: %1$s</string>
+
+    <!-- UI/Other -->
+    <string name="back">واپس</string>
+    <string name="close">بند کریں</string>
+    <string name="menu">مینو</string>
+    <string name="news">خبر</string>
+    <string name="district_desc">ضلع</string>
+    <string name="sponsored_content">سپانسرڈ مواد</string>
+    <string name="weather_report_label">موسم کا حال</string>
+    <string name="weather_temperature">درجہ حرارت</string>
+    <string name="weather_feels_like">محسوس ہونے والا درجہ</string>
+    <string name="weather_humidity">نمی</string>
+    <string name="weather_wind">ہوا</string>
+    <string name="weather_upcoming">آئندہ 3 دن</string>
+    <string name="weather_today">آج</string>
+    <string name="weather_tomorrow">کل</string>
+    <string name="loading_dots">لوڈ ہو رہا ہے...</string>
+
+    <!-- Edit Profile -->
+    <string name="display_name">نام</string>
+    <string name="phone_whatsapp">فون نمبر (WhatsApp)</string>
+    <string name="mobile_placeholder">10 ہندسوں کا موبائل نمبر</string>
+    <string name="address_full">مکمل پتہ (شناختی کارڈ کے لیے)</string>
+    <string name="address_placeholder">مکان نمبر، گلی، تحصیل...</string>
+    <string name="profile_photo">پروفائل تصویر</string>
+    <string name="choose_photo">تصویر منتخب کریں</string>
+    <string name="auth_signature_admin">مجاز دستخط (صرف ایڈمن)</string>
+    <string name="auth_signature_desc">یہ دستخط تمام رپورٹرز کے شناختی کارڈز پر نظر آئیں گے۔</string>
+    <string name="choose_signature">دستخط منتخب کریں</string>
+    <string name="skip">چھوڑیں</string>
+    <string name="save">محفوظ کریں</string>
+
+    <!-- Login Screen -->
+    <string name="technical_error_with_message">تکنیکی خرابی: %1$s</string>
+    <string name="google_sign_in_failed">Google لاگ ان ناکام۔ کوڈ: %1$d</string>
+    <string name="invalid_otp_with_message">غلط OTP: %1$s</string>
+    <string name="otp_send_failed_with_message">OTP بھیجا نہ جا سکا: %1$s</string>
+    <string name="firestore_error">ڈیٹا بیس خرابی</string>
+    <string name="firebase_user_null">صارف کی معلومات دستیاب نہیں</string>
+    <string name="login_error_auto_verification_failed">لاگ ان ناکام ہو گیا</string>
+    <string name="user_default_name">صارف</string>
+    <string name="google_login_status_code">اسٹیٹس کوڈ: %1$s</string>
+    <string name="unknown_error">نامعلوم خرابی</string>
+    <string name="unknown_exception">نامعلوم مسئلہ</string>
+    <string name="firestore_profile_creation_failed">پروفائل بنانا ناکام</string>
+    <string name="copyright_text">© 2024 Alfa News. جملہ حقوق محفوظ ہیں۔</string>
+    <string name="google_logo_text">G</string>
+</resources>

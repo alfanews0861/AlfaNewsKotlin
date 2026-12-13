@@ -90,20 +90,34 @@ class LeaderboardViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
 
+                val activeStateCode = com.alfanews.telugu.utils.PreferenceManager
+                    .getInstance(getApplication())
+                    .getEffectiveStateCode()
+
+                fun matchesActiveState(stateRaw: String?, districtRaw: String?): Boolean {
+                    val resolved = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(stateRaw, districtRaw)
+                    if (resolved != null) return resolved == activeStateCode
+                    return activeStateCode == com.alfanews.telugu.utils.StateCode.AP ||
+                        activeStateCode == com.alfanews.telugu.utils.StateCode.TS
+                }
+
                 var entries = snapshot?.documents?.mapNotNull { doc ->
                     val data = doc.data ?: return@mapNotNull null
+                    val st = data["stateCode"] as? String ?: data["state"] as? String
+                    val dist = data["district"] as? String
+                    if (!matchesActiveState(st, dist)) return@mapNotNull null
                     User(
                         id = doc.id,
                         name = data["name"] as? String ?: "Reporter",
                         photoUrl = data["photoUrl"] as? String,
-                        district = data["district"] as? String,
+                        district = dist,
                         assignedMandal = data["assignedMandal"] as? String,
                         points = (data["points"] as? Number)?.toInt() ?: 0
                     )
                 } ?: emptyList()
 
-                // 🚀 FALLBACK: If monthly leaderboard is still empty, load top reporters directly from users collection
-                if (entries.isEmpty() && _leaderboard.value.isEmpty()) {
+                // 🚀 FALLBACK: If monthly leaderboard is still empty for this state, load top reporters for this state from users collection
+                if (entries.isEmpty()) {
                     try {
                         val usersSnap = kotlinx.coroutines.withTimeoutOrNull(3000L) {
                             FirebaseService.db.collection("users")
@@ -117,11 +131,14 @@ class LeaderboardViewModel(application: Application) : AndroidViewModel(applicat
                                 val data = doc.data ?: return@mapNotNull null
                                 val pts = (data["points"] as? Number)?.toInt() ?: 0
                                 if (pts <= 0) return@mapNotNull null
+                                val st = data["stateCode"] as? String ?: data["state"] as? String
+                                val dist = data["district"] as? String
+                                if (!matchesActiveState(st, dist)) return@mapNotNull null
                                 User(
                                     id = doc.id,
                                     name = data["name"] as? String ?: "Reporter",
                                     photoUrl = data["photoUrl"] as? String,
-                                    district = data["district"] as? String,
+                                    district = dist,
                                     assignedMandal = data["assignedMandal"] as? String,
                                     points = pts
                                 )
@@ -132,9 +149,7 @@ class LeaderboardViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
 
-                if (entries.isNotEmpty()) {
-                    _leaderboard.value = entries
-                }
+                _leaderboard.value = entries
             } catch (e: Exception) {
                 e.printStackTrace()
                 if (_leaderboard.value.isEmpty()) {

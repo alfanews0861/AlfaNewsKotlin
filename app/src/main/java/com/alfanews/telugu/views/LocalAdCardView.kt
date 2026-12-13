@@ -51,12 +51,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import androidx.compose.ui.res.stringResource
 import com.alfanews.telugu.R
 import com.alfanews.telugu.models.AdMediaType
 import com.alfanews.telugu.models.LocalAd
 import com.alfanews.telugu.services.AnalyticsService
 import com.alfanews.telugu.services.FirebaseService
-import com.alfanews.telugu.ui.theme.Ramabhadra
+import com.alfanews.telugu.ui.theme.getHeadlineFontFamily
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -76,6 +77,10 @@ fun LocalAdCardView(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val isPreview = ad.id.isEmpty() || ad.id.startsWith("preview_")
+    val activeLang = remember(context) {
+        com.alfanews.telugu.utils.PreferenceManager.getInstance(context).selectedLanguage
+    }
+    val ctaFontFamily = remember(activeLang) { getHeadlineFontFamily(activeLang) }
 
     var isLiked by remember(ad.id) { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
@@ -185,7 +190,7 @@ fun LocalAdCardView(
                 shape = RoundedCornerShape(4.dp)
             ) {
                 Text(
-                    text = "ప్రకటన (Sponsored)",
+                    text = stringResource(R.string.sponsored_content),
                     color = Color.White,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -279,10 +284,10 @@ fun LocalAdCardView(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = ad.actionText, 
-                        fontSize = 18.sp, 
+                        text = ad.actionText.ifBlank { stringResource(R.string.ad_details) },
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = Ramabhadra
+                        fontFamily = ctaFontFamily
                     )
                 }
             }
@@ -305,7 +310,8 @@ private fun performAdShare(
         setSharing(true)
         try {
             delay(100)
-            val shareText = "చూడండి! ఒక ఆసక్తికరమైన ప్రకటన\nhttps://alfanews.app/ad/${ad.id}"
+            val sponsoredLabel = context.getString(R.string.sponsored_content)
+            val shareText = "$sponsoredLabel\nhttps://alfanews.app/ad/${ad.id}"
             val bitmap = takeScreenshot(view, cardBounds)
             if (bitmap != null) {
                 val uri = saveImageToCache(context, bitmap)
@@ -317,15 +323,15 @@ private fun performAdShare(
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     intent.clipData = ClipData.newRawUri(null, uri)
-                    val chooser = Intent.createChooser(intent, "ప్రకటనను షేర్ చేయండి")
+                    val chooser = Intent.createChooser(intent, context.getString(R.string.share_news))
                     chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     context.startActivity(chooser)
                     onShareSuccess()
-                } else Toast.makeText(context, "షేర్ చేయడం విఫలమైంది", Toast.LENGTH_SHORT).show()
-            } else Toast.makeText(context, "స్క్రీన్ షాట్ తీయడం విఫలమైంది", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(context, context.getString(R.string.screenshot_failed), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             if (e !is kotlinx.coroutines.CancellationException) {
-                Toast.makeText(context, "Share error", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_SHORT).show()
             }
         } finally {
             setSharing(false)

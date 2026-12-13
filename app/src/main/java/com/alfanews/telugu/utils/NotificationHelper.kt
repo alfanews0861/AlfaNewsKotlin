@@ -171,6 +171,7 @@ object NotificationHelper {
         val targetLang = EditionRegistry.validateLanguageForState(resolvedState, language ?: prefs.language)
         val primaryTopic = EditionRegistry.getEditionTopic(resolvedState, targetLang)
         val prevEditionTopic = prefs.subscribedEditionTopic
+        val prevLangTopic = prefs.subscribedLanguageTopic
 
         try {
             if (!prevEditionTopic.isNullOrBlank() && prevEditionTopic != primaryTopic) {
@@ -184,10 +185,23 @@ object NotificationHelper {
             if (isLegacyTeluguState) {
                 try { messaging.subscribeToTopic("all_users").await() } catch (_: Exception) {}
                 try { messaging.subscribeToTopic("breaking_news").await() } catch (_: Exception) {}
+                if (!prevLangTopic.isNullOrBlank()) {
+                    try { messaging.unsubscribeFromTopic(prevLangTopic).await() } catch (_: Exception) {}
+                    prefs.subscribedLanguageTopic = null
+                }
             } else {
-                // Prevent Telugu AP/TS scheduled pushes from reaching UP/PB/UK/GA/MN/HP/GJ readers
+                // Prevent Telugu AP/TS scheduled & breaking pushes from reaching non-AP/TS readers,
+                // and subscribe to the language-scoped national breaking topic (news_lang_<lang>).
                 try { messaging.unsubscribeFromTopic("all_users").await() } catch (_: Exception) {}
                 try { messaging.unsubscribeFromTopic("breaking_news").await() } catch (_: Exception) {}
+                val targetLangTopic = "news_lang_${targetLang.code}"
+                if (!prevLangTopic.isNullOrBlank() && prevLangTopic != targetLangTopic) {
+                    try { messaging.unsubscribeFromTopic(prevLangTopic).await() } catch (_: Exception) {}
+                }
+                try {
+                    messaging.subscribeToTopic(targetLangTopic).await()
+                    prefs.subscribedLanguageTopic = targetLangTopic
+                } catch (_: Exception) {}
             }
             android.util.Log.d("NotificationHelper", "Synced edition topic: $primaryTopic (state=${resolvedState.code}, lang=${targetLang.code})")
         } catch (e: Exception) {

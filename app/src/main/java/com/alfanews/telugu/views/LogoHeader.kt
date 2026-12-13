@@ -118,6 +118,14 @@ fun LogoHeader(
                         Language.HINDI -> "जिला चुनें"
                         Language.PUNJABI -> "ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ"
                         Language.GUJARATI -> "જિલ્લો પસંદ કરો"
+                        Language.TAMIL -> "மாவட்டம் தேர்வு"
+                        Language.KANNADA -> "ಜಿಲ್ಲೆ ಆಯ್ಕೆ"
+                        Language.MALAYALAM -> "ജില്ല തിരഞ്ഞെടുക്കുക"
+                        Language.MARATHI -> "जिल्हा निवडा"
+                        Language.BENGALI -> "জেলা নির্বাচন করুন"
+                        Language.ODIA -> "ଜିଲ୍ଲା ବାଛନ୍ତୁ"
+                        Language.ASSAMESE -> "জিলা বাছনি কৰক"
+                        Language.URDU -> "ضلع منتخب کریں"
                         Language.ENGLISH -> "Select District"
                     }
                     Text(

@@ -479,6 +479,14 @@ fun NewsCardView(
                                 Language.HINDI -> "नागरिक पोस्ट"
                                 Language.PUNJABI -> "ਸਿਟੀਜ਼ਨ ਪੋਸਟ"
                                 Language.GUJARATI -> "સિટિઝન પોસ્ટ"
+                                Language.TAMIL -> "குடிமகன் செய்தி"
+                                Language.KANNADA -> "ನಾಗರಿಕ ಸುದ್ದಿ"
+                                Language.MALAYALAM -> "പൗരൻ പോസ്റ്റ്"
+                                Language.MARATHI -> "नागरिक पोस्ट"
+                                Language.BENGALI -> "নাগরিক পোস্ট"
+                                Language.ODIA -> "ନାଗରିକ ପୋଷ୍ଟ"
+                                Language.ASSAMESE -> "নাগৰিক পোষ্ট"
+                                Language.URDU -> "شہری پوسٹ"
                                 Language.ENGLISH -> "Citizen Post"
                             }
                             val cardFont = com.alfanews.telugu.ui.theme.getBodyFontFamily(language)
@@ -493,9 +501,16 @@ fun NewsCardView(
                             } else if (post.reporter.name.isNotEmpty()) {
                                 val sourceText = when (language) {
                                     Language.TELUGU -> "మూలం: "
-                                    Language.HINDI -> "स्रोत: "
+                                    Language.HINDI, Language.MARATHI -> "स्रोत: "
                                     Language.PUNJABI -> "ਸਰੋਤ: "
                                     Language.GUJARATI -> "સ્રોત: "
+                                    Language.TAMIL -> "ஆதாரம்: "
+                                    Language.KANNADA -> "ಮೂಲ: "
+                                    Language.MALAYALAM -> "ഉറവിടം: "
+                                    Language.BENGALI -> "সূত্র: "
+                                    Language.ODIA -> "ସୂତ୍ର: "
+                                    Language.ASSAMESE -> "উৎস: "
+                                    Language.URDU -> "ذریعہ: "
                                     Language.ENGLISH -> "Source: "
                                 }
                                 Text(
@@ -543,6 +558,14 @@ fun NewsCardView(
                                         Language.HINDI -> "नागरिक पोस्ट"
                                         Language.PUNJABI -> "ਸਿਟੀਜ਼ਨ ਪੋਸਟ"
                                         Language.GUJARATI -> "સિટિઝન પોસ્ટ"
+                                        Language.TAMIL -> "குடிமகன் செய்தி"
+                                        Language.KANNADA -> "ನಾಗರಿಕ ಸುದ್ದಿ"
+                                        Language.MALAYALAM -> "പൗരൻ പോസ്റ്റ്"
+                                        Language.MARATHI -> "नागरिक पोस्ट"
+                                        Language.BENGALI -> "নাগরিক পোস্ট"
+                                        Language.ODIA -> "ନାଗରିକ ପୋଷ୍ଟ"
+                                        Language.ASSAMESE -> "নাগৰিক পোষ্ট"
+                                        Language.URDU -> "شہری پوسٹ"
                                         Language.ENGLISH -> "Citizen Post"
                                     }
                                     Text(
@@ -657,6 +680,14 @@ fun NewsCardView(
                                             Language.HINDI -> "पूरी खबर पढ़ें"
                                             Language.PUNJABI -> "ਪੂਰੀ ਖ਼ਬਰ ਪੜ੍ਹੋ"
                                             Language.GUJARATI -> "પૂરો અહેવાલ વાંચો"
+                                            Language.TAMIL -> "முழு செய்தி படிக்க"
+                                            Language.KANNADA -> "ಪೂರ್ತಿ ಸುದ್ದಿ ಓದಿ"
+                                            Language.MALAYALAM -> "മുഴുവൻ വാർത്ത വായിക്കുക"
+                                            Language.MARATHI -> "पूर्ण बातमी वाचा"
+                                            Language.BENGALI -> "সম্পূর্ণ খবর পড়ুন"
+                                            Language.ODIA -> "ସମ୍ପୂର୍ଣ୍ଣ ଖବର ପଢ଼ନ୍ତୁ"
+                                            Language.ASSAMESE -> "সম্পূৰ্ণ বাতৰি পঢ়ক"
+                                            Language.URDU -> "پوری خبر پڑھیں"
                                             Language.ENGLISH -> "Read Full Story"
                                         }
                                         Text(

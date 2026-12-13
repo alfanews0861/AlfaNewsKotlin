@@ -4,6 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { getTopicName, slugify, createAndSaveThumbnail, REGION, isTopTeluguLeaderStatement } from './utils';
 import {
     ALL_STATE_CODES,
+    COLLECTION_TO_DEFAULT_LANG,
     EDITIONS,
     EXPANSION_NEWS_COLLECTIONS,
     NewsCollectionName,
@@ -12,7 +13,8 @@ import {
     resolveStateCode,
     getCollectionForEdition,
     getEditionTopic,
-    getLocalizedField
+    getLocalizedField,
+    loadMultiStateConfig
 } from './editions';
 
 // ==========================================
@@ -177,7 +179,7 @@ function getCleanNotificationHeadline(headline: string, curiosityTitle?: string)
 // Highlights the meaningful punchline AFTER ":" / ".." or second half (NEVER emojis or half-words).
 // Emits cleanHeadline + highlightText (for new RemoteViews cards) AND htmlTitle (backward-compatible).
 // ==========================================
-export function formatWay2NewsStyleTitle(rawTitle: string): {
+export function formatWay2NewsStyleTitle(rawTitle: string, lang: string = 'te'): {
     plainTitle: string;
     cleanHeadline: string;
     highlightText: string;
@@ -248,10 +250,11 @@ export function formatWay2NewsStyleTitle(rawTitle: string): {
 
     const escape = (str: string) =>
         str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const fontAttr = String(lang || 'te').toLowerCase() === 'te' ? ' face="ramabhadra"' : '';
     const htmlTitle =
-        `${prefix ? `<font face="ramabhadra">${escape(prefix)}</font>` : ''}` +
-        `<font color="#E53935" face="ramabhadra">${escape(highlightText)}</font>` +
-        `${suffix ? `<font face="ramabhadra">${escape(suffix)}</font>` : ''}`;
+        `${prefix ? (fontAttr ? `<font${fontAttr}>${escape(prefix)}</font>` : escape(prefix)) : ''}` +
+        `<font color="#E53935"${fontAttr}>${escape(highlightText)}</font>` +
+        `${suffix ? (fontAttr ? `<font${fontAttr}>${escape(suffix)}</font>` : escape(suffix)) : ''}`;
 
     return {
         plainTitle: cleanHeadline,
@@ -326,9 +329,17 @@ export function buildNewsMessage(
 ): admin.messaging.Message {
     const isSilent = !!options.silent;
     const isBreaking = options.isBreaking === true || channelId === 'breaking_news';
-    const headline = news.headline?.telugu || news.headline?.english || news.headline || "";
-    const body = String(headline).trim().substring(0, 150) || "ఆల్ఫా న్యూస్ తాజా వార్త";
-    const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(title);
+    const rawCol = String(news._collection || news.collectionName || '').trim();
+    const docLang = String(
+        news.language ||
+        (rawCol && (COLLECTION_TO_DEFAULT_LANG as Record<string, string>)[rawCol]) ||
+        'te'
+    ).trim().toLowerCase();
+    const colName = rawCol || (docLang !== 'te' && docLang !== '' ? `news_${docLang}` : 'news');
+    const headline = getLocalizedField(news.headline, docLang) || news.headline?.telugu || news.headline?.english || (typeof news.headline === 'string' ? news.headline : '');
+    const defaultFallbackBody = docLang === 'te' ? 'ఆల్ఫా న్యూస్ తాజా వార్త' : 'Alfa News Latest Update';
+    const body = String(headline).trim().substring(0, 150) || defaultFallbackBody;
+    const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(title, docLang);
 
     // 🛡️ 100% Zero-Cost Rich Notification Architecture via Cloudflare Edge Proxy
     const safeDrawerImageUrl = getEdgeProxiedImageUrl(imageUrl);
@@ -337,7 +348,9 @@ export function buildNewsMessage(
     const canonicalDistrict = getCanonicalDistrict(news.district) || "";
     const slotTag = getSlotNotificationTag(channelId, topicOrToken, options.slotTag);
     const badgeLabel = (options.badgeLabel || (isDistrictTopic ? canonicalDistrict : '')).trim();
-    const webLink = `https://alfanews.app/news/${news.id}`;
+    const colQuery = colName && colName !== 'news' ? `?col=${encodeURIComponent(colName)}` : '';
+    const webLink = `https://alfanews.app/news/${news.id}${colQuery}`;
+    const actionUrl = `alfanews://news/${news.id}${colQuery}`;
     const ttlSeconds = Math.max(60, Math.floor(ttlMs / 1000));
 
     // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News RemoteViews Architecture) + WebPush:
@@ -372,9 +385,11 @@ export function buildNewsMessage(
             }
         },
         data: {
-            actionUrl: `alfanews://news/${news.id}`,
+            actionUrl,
             webUrl: webLink,
             newsId: String(news.id || ""),
+            collectionName: colName,
+            language: docLang,
             channelId,
             imageUrl: safeDrawerImageUrl || "",
             title: plainTitle,
@@ -478,10 +493,18 @@ export function isMainNews(n: any): boolean {
 // Purely local mandal/district breaking news is routed to that specific district topic.
 // ==========================================
 export function isStatewideOrBroadBreaking(n: any): boolean {
-    const fullText = `${n.headline?.telugu || ""} ${n.headline?.english || ""} ${n.headline || ""} ${n.content?.telugu || ""} ${n.content || ""} ${n.body?.telugu || ""}`;
-    const headline = n.headline?.telugu || n.headline?.english || n.headline || "";
-    const authorOrSource = n.sourceName || n.socialAuthorName || n.reporter?.name || "";
-    const isLeader = isTopTeluguLeaderStatement(fullText, headline, authorOrSource);
+    const rawCol = String(n?.collectionName || n?._collection || '').trim();
+    const docLang = String(
+        n?.language ||
+        (rawCol && (COLLECTION_TO_DEFAULT_LANG as Record<string, string>)[rawCol]) ||
+        'te'
+    ).trim().toLowerCase();
+    const localizedHeadline = getLocalizedField(n?.headline, docLang);
+    const localizedContent = getLocalizedField(n?.content, docLang);
+    const headline = localizedHeadline || n?.headline?.telugu || n?.headline?.english || (typeof n?.headline === 'string' ? n.headline : "");
+    const fullText = `${localizedHeadline} ${localizedContent} ${n?.headline?.telugu || ""} ${n?.headline?.english || ""} ${typeof n?.headline === 'string' ? n.headline : ""} ${n?.content?.telugu || ""} ${typeof n?.content === 'string' ? n.content : ""} ${n?.body?.telugu || ""}`;
+    const authorOrSource = String(n?.sourceName || n?.socialAuthorName || n?.reporter?.name || "");
+    const isLeader = rawCol === '' || rawCol === 'news' ? isTopTeluguLeaderStatement(fullText, headline, authorOrSource) : false;
 
     // Pure local district/mandal news must NEVER leak to all_users unless genuinely a top Telugu leader statement
     if ((n.category === "జిల్లా వార్త" || n.category === "స్థానిక వార్తలు") && !isLeader) {
@@ -489,6 +512,7 @@ export function isStatewideOrBroadBreaking(n: any): boolean {
     }
 
     if (n.isGlobal === true && n.category !== "జిల్లా వార్త" && n.category !== "స్థానిక వార్తలు") return true;
+    if (String(n.stateCode || '').toUpperCase() === 'NATIONAL') return true;
 
     // 🏛️ Top Telugu Leaders direct statements/announcements are statewide breaking news
     if (isLeader) {
@@ -499,7 +523,10 @@ export function isStatewideOrBroadBreaking(n: any): boolean {
     if (n.district && broadDistricts.some(d => d.toLowerCase() === (n.district + "").toLowerCase())) {
         return true;
     }
-    const mainCategories = ["రాజకీయం", "జాతీయం", "ప్రపంచం", "క్రీడలు", "వ్యాపారం", "టెక్నాలజీ", "వినోదం", "విద్య", "ఆరోగ్యం"];
+    const mainCategories = [
+        "రాజకీయం", "జాతీయం", "ప్రపంచం", "క్రీడలు", "వ్యాపారం", "టెక్నాలజీ", "వినోదం", "విద్య", "ఆరోగ్యం",
+        "National", "International", "Politics", "Sports", "Business", "Technology", "Entertainment", "Education", "Health", "State"
+    ];
     if (mainCategories.includes(n.category) && n.category !== "జిల్లా వార్త" && getNormalizedQualityScore(n) >= 70) {
         return true;
     }
@@ -715,16 +742,27 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
     }
 
     // 2. Eligibility, quality floor & age
-    const fullText = `${after?.headline?.telugu || ""} ${after?.headline?.english || ""} ${after?.headline || ""} ${after?.content?.telugu || ""} ${after?.content || ""} ${after?.body?.telugu || ""}`;
-    const headline = after?.headline?.telugu || after?.headline?.english || after?.headline || "";
+    const rawCol = String(after?.collectionName || after?._collection || '').trim();
+    const docLang = String(
+        after?.language ||
+        (rawCol && (COLLECTION_TO_DEFAULT_LANG as Record<string, string>)[rawCol]) ||
+        'te'
+    ).trim().toLowerCase();
+    const docCol = rawCol || (docLang !== 'te' && docLang !== '' ? `news_${docLang}` : 'news');
+    const localizedHeadline = getLocalizedField(after?.headline, docLang);
+    const localizedContent = getLocalizedField(after?.content, docLang);
+    const fullText = `${localizedHeadline} ${localizedContent} ${after?.headline?.telugu || ""} ${after?.headline?.english || ""} ${typeof after?.headline === 'string' ? after.headline : ""} ${after?.content?.telugu || ""} ${typeof after?.content === 'string' ? after.content : ""} ${after?.body?.telugu || ""}`;
+    const headline = localizedHeadline || after?.headline?.telugu || after?.headline?.english || (typeof after?.headline === 'string' ? after.headline : "");
     const authorOrSource = after?.sourceName || after?.socialAuthorName || after?.reporter?.name || "";
-    const isLeaderBreaking = isTopTeluguLeaderStatement(fullText, headline, authorOrSource);
+    const isLeaderBreaking = docCol === 'news' ? isTopTeluguLeaderStatement(fullText, headline, authorOrSource) : false;
 
     const lowerFullText = fullText.toLowerCase();
     const isLifeThreatening = [
         "భూకంపం", "తుఫాను", "వరదలు", "సునామి", "భారీ విపత్తు",
         "సైరన్", "ఎమర్జెన్సీ", "తీవ్ర ప్రమాదం", "కుప్పకూలిన",
-        "విష వాయువు", "గ్యాస్ లీక్", "ఉగ్రవాద"
+        "విష వాయువు", "గ్యాస్ లీక్", "ఉగ్రవాద",
+        "earthquake", "cyclone", "tsunami", "flash flood", "red alert", "gas leak", "terror attack",
+        "भूकंप", "चक्रवात", "बाढ़", "सुनामी", "गैस लीक", "रेड अलर्ट", "आतंकी हमला"
     ].some(k => lowerFullText.includes(k));
 
     const quality100 = getNormalizedQualityScore(after);
@@ -751,20 +789,39 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
         return baseFail('too_old', { ageHours, isLeaderBreaking, tone });
     }
 
-    // Scope resolution
+    // Scope resolution (strictly isolates Pan-India expansion editions from legacy AP/TS all_users)
     const isStatewide = isStatewideOrBroadBreaking(after);
     const canonicalDistrict = getCanonicalDistrict(after?.district);
+    const resolvedState = resolveStateCode(after?.stateCode || after?.state, canonicalDistrict || after?.district);
+    const isExpansionEdition = Boolean(resolvedState && resolvedState !== 'AP' && resolvedState !== 'TS');
+    const isNonTeluguCollection = docCol !== 'news';
     const isLocalDistrictBreaking = !isStatewide && !!canonicalDistrict;
     const districtSlug = canonicalDistrict ? slugify(canonicalDistrict) : 'district';
 
-    const targetTopic = isStatewide
-        ? 'all_users'
-        : (isLocalDistrictBreaking ? getTopicName("district", canonicalDistrict!) : 'all_users');
-    const limitDocName = isStatewide ? 'notif_daily_breaking' : `notif_daily_breaking_${districtSlug}`;
-    const maxLimit = isStatewide ? 6 : 3;
+    let targetTopic: string;
+    let limitDocName: string;
+    if (isStatewide || isExpansionEdition || isNonTeluguCollection) {
+        if (isExpansionEdition && resolvedState) {
+            targetTopic = getEditionTopic(resolvedState, docLang);
+            limitDocName = `notif_daily_breaking_${targetTopic}`;
+        } else if (isNonTeluguCollection) {
+            targetTopic = `news_lang_${docLang}`;
+            limitDocName = `notif_daily_breaking_${targetTopic}`;
+        } else if (isStatewide) {
+            targetTopic = 'all_users';
+            limitDocName = 'notif_daily_breaking';
+        } else {
+            targetTopic = isLocalDistrictBreaking ? getTopicName("district", canonicalDistrict!) : 'all_users';
+            limitDocName = isLocalDistrictBreaking ? `notif_daily_breaking_${districtSlug}` : 'notif_daily_breaking';
+        }
+    } else {
+        targetTopic = isLocalDistrictBreaking ? getTopicName("district", canonicalDistrict!) : 'all_users';
+        limitDocName = isLocalDistrictBreaking ? `notif_daily_breaking_${districtSlug}` : 'notif_daily_breaking';
+    }
+    const maxLimit = (targetTopic === 'all_users' || isExpansionEdition || isNonTeluguCollection) ? 6 : 3;
 
     const scopeInfo = {
-        isStatewide,
+        isStatewide: isStatewide || isExpansionEdition || isNonTeluguCollection,
         canonicalDistrict,
         targetTopic,
         limitDocName,
@@ -790,24 +847,32 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
         ? after.storyFingerprint.trim()
         : '';
 
+    const isLegacyGeneralDup = targetTopic === 'all_users' && (lastSentMap['general'] === postId || recentGeneralIds.includes(postId));
     if (
-        lastSentMap['general'] === postId ||
+        isLegacyGeneralDup ||
         lastSentMap[targetTopic] === postId ||
-        recentGeneralIds.includes(postId) ||
         (fp && recentFingerprints.includes(fp))
     ) {
         return baseFail('duplicate_or_fingerprint', scopeInfo);
     }
 
     // 5. Independent Per-Scope Cooldown — checked BEFORE quota increment!
-    // Statewide breaking: 45 min cooldown (`lastStateBreakingAt`, fallback `lastBreakingAt`)
+    // Legacy AP/TS statewide breaking: 45 min cooldown (`lastStateBreakingAt`, fallback `lastBreakingAt`)
+    // Expansion state/language breaking: 45 min per-edition cooldown (`lastEditionBreakingAt[targetTopic]`)
     // District breaking: 30 min cooldown per district (`lastDistrictBreakingAt[districtSlug]`)
     if (!isLifeThreatening) {
-        if (isStatewide) {
+        if (targetTopic === 'all_users') {
             const lastStateMs = toEpochMillis(settingsData?.lastStateBreakingAt) || toEpochMillis(settingsData?.lastBreakingAt);
             const elapsedMin = (nowMs - lastStateMs) / (60 * 1000);
             if (lastStateMs > 0 && elapsedMin < 45) {
                 return baseFail('state_cooldown_active', scopeInfo);
+            }
+        } else if (isExpansionEdition || isNonTeluguCollection) {
+            const edMap = settingsData?.lastEditionBreakingAt || {};
+            const lastEdMs = toEpochMillis(edMap[targetTopic]);
+            const elapsedMin = (nowMs - lastEdMs) / (60 * 1000);
+            if (lastEdMs > 0 && elapsedMin < 45) {
+                return baseFail('edition_cooldown_active', scopeInfo);
             }
         } else {
             const distMap = settingsData?.lastDistrictBreakingAt || {};
@@ -1127,19 +1192,26 @@ export const sendPersonalizedNotification = onSchedule({
         }
     }
 
-    // --- 4. Multi-State Expansion Edition Topic Notifications (UP, PB, UK, GA, MN, HP, GJ) ---
-    // Bounded to limit(50) per collection (4 collections max = <= 200 reads), native script titles,
-    // Cloudflare Edge Cache Proxy for images (Zero Egress), respects night shield & 12h dedup.
+    // --- 4. Pan-India Expansion Edition Topic Notifications (Config-gated across 34 non-AP/TS States & UTs) ---
+    // Reads ONLY collections whose language is enabled in settings/multi_state_config.notificationLanguages
+    // (bounded to limit(35) per enabled collection), strictly isolates each state, and supports NATIONAL broadcasts.
+    const multiStateCfg = await loadMultiStateConfig(db);
+    const activeNotifLangSet = new Set<string>(multiStateCfg.notificationLanguages);
+    const activeExpansionCollections = EXPANSION_NEWS_COLLECTIONS.filter((colName) => {
+        const lang = COLLECTION_TO_DEFAULT_LANG[colName];
+        return activeNotifLangSet.has(lang);
+    });
+
     const expansionStates: StateCode[] = ALL_STATE_CODES.filter((c) => c !== 'AP' && c !== 'TS');
     const editionDocsByCollection = new Map<NewsCollectionName, any[]>();
     await Promise.all(
-        EXPANSION_NEWS_COLLECTIONS.map(async (colName) => {
+        activeExpansionCollections.map(async (colName) => {
             try {
                 const snap = await db.collection(colName)
                     .where('approved', '==', true)
                     .where('timestamp', '>', sinceTime)
                     .orderBy('timestamp', 'desc')
-                    .limit(50)
+                    .limit(35)
                     .get();
                 const docs = snap.docs
                     .map((d) => ({ id: d.id, _collection: colName, ...d.data() }))
@@ -1153,9 +1225,21 @@ export const sendPersonalizedNotification = onSchedule({
         })
     );
 
+    const pendingEditionDispatches: Array<{
+        stateCode: StateCode;
+        targetLang: string;
+        targetCollection: NewsCollectionName;
+        topicName: string;
+        dedupKey: string;
+        chosen: any;
+        cleanHeadline: string;
+        message: admin.messaging.Message;
+    }> = [];
+
     for (const stateCode of expansionStates) {
         const edition = EDITIONS[stateCode];
         for (const targetLang of edition.supportedLanguages) {
+            if (!activeNotifLangSet.has(targetLang)) continue;
             const targetCollection = getCollectionForEdition(stateCode, targetLang);
             const pool = editionDocsByCollection.get(targetCollection) || [];
             if (pool.length === 0) continue;
@@ -1163,12 +1247,17 @@ export const sendPersonalizedNotification = onSchedule({
             const topicName = getEditionTopic(stateCode, targetLang);
             const dedupKey = topicName;
 
-            // Strictly prioritize posts tagged for this stateCode, fallback to general/national posts in same language
+            // Strictly isolate state-specific posts (NEVER send another state's local news);
+            // fallback ONLY to truly national/universal posts in the same language (st === null or NATIONAL).
             const stateSpecific = pool.filter((n: any) => {
+                const rawSt = String(n.stateCode || n.state || '').trim().toUpperCase();
+                if (rawSt === 'NATIONAL' || n.isNationalBroadcast === true) return false;
                 const st = resolveStateCode(n.stateCode || n.state, n.district);
                 return st === stateCode;
             });
             const universalSameLang = pool.filter((n: any) => {
+                const rawSt = String(n.stateCode || n.state || '').trim().toUpperCase();
+                if (rawSt === 'NATIONAL' || n.isNationalBroadcast === true) return true;
                 const st = resolveStateCode(n.stateCode || n.state, n.district);
                 return !st;
             });
@@ -1185,32 +1274,51 @@ export const sendPersonalizedNotification = onSchedule({
             const rawImg = String(chosen.thumbnailUrl || chosen.mediaUrl || '').trim();
             const edgeProxiedImg = getEdgeProxiedImageUrl(rawImg) || '';
 
-            try {
-                const message = buildNewsMessage(
-                    { ...chosen, stateCode, language: targetLang },
-                    cleanHeadline,
-                    activeSlot.type === 'DISTRICT' ? 'local_news_v2' : 'general_news_v2',
-                    edgeProxiedImg,
-                    activeSlot.ttlMs,
-                    { topic: topicName },
-                    {
-                        slotTag: `alfa_${stateCode.toLowerCase()}_${targetLang}_${activeSlot.id}`,
-                        badgeLabel: edition.nameNative || ''
-                    }
-                );
-                await admin.messaging().send(message);
-                updatedMap[dedupKey] = chosen.id;
-                recordFingerprint(chosen);
-                sentTopicsCount++;
-                if (!lastSentHeadline) {
-                    lastSentHeadline = `[${stateCode}/${targetLang}] ${cleanHeadline}`;
-                    lastSentNewsId = chosen.id;
+            const message = buildNewsMessage(
+                { ...chosen, stateCode, language: targetLang, collectionName: targetCollection },
+                cleanHeadline,
+                activeSlot.type === 'DISTRICT' ? 'local_news_v2' : 'general_news_v2',
+                edgeProxiedImg,
+                activeSlot.ttlMs,
+                { topic: topicName },
+                {
+                    slotTag: `alfa_${stateCode.toLowerCase()}_${targetLang}_${activeSlot.id}`,
+                    badgeLabel: edition.nameNative || ''
                 }
-                logger.log(`[NOTIF_EDITION] Sent ${topicName}: newsId=${chosen.id}, col=${targetCollection}, slot=${activeSlot.id}`);
-            } catch (edErr: any) {
-                logger.error(`[NOTIF_EDITION] Failed topic ${topicName}:`, edErr?.message);
-            }
+            );
+            pendingEditionDispatches.push({
+                stateCode,
+                targetLang,
+                targetCollection,
+                topicName,
+                dedupKey,
+                chosen,
+                cleanHeadline,
+                message,
+            });
         }
+    }
+
+    const FCM_BATCH_SIZE = 10;
+    for (let i = 0; i < pendingEditionDispatches.length; i += FCM_BATCH_SIZE) {
+        const batch = pendingEditionDispatches.slice(i, i + FCM_BATCH_SIZE);
+        await Promise.all(
+            batch.map(async (item) => {
+                try {
+                    await admin.messaging().send(item.message);
+                    updatedMap[item.dedupKey] = item.chosen.id;
+                    recordFingerprint(item.chosen);
+                    sentTopicsCount++;
+                    if (!lastSentHeadline) {
+                        lastSentHeadline = `[${item.stateCode}/${item.targetLang}] ${item.cleanHeadline}`;
+                        lastSentNewsId = item.chosen.id;
+                    }
+                    logger.log(`[NOTIF_EDITION] Sent ${item.topicName}: newsId=${item.chosen.id}, col=${item.targetCollection}, slot=${activeSlot.id}`);
+                } catch (edErr: any) {
+                    logger.error(`[NOTIF_EDITION] Failed topic ${item.topicName}:`, edErr?.message);
+                }
+            })
+        );
     }
 
     if (allNews.length === 0 && sentTopicsCount === 0) {
@@ -1219,7 +1327,7 @@ export const sendPersonalizedNotification = onSchedule({
     }
 
     const updatedRecentGeneral = Array.from(new Set(recentGeneralIds)).slice(0, 30);
-    const updatedRecentFingerprints = Array.from(new Set(recentFingerprints)).slice(0, 30);
+    const updatedRecentFingerprints = Array.from(new Set(recentFingerprints)).slice(0, 200);
 
     await settingsRef.set({
         lastSentNewsIdMap: updatedMap,
@@ -1275,13 +1383,11 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
         return false;
     }
 
-    const resolvedState = resolveStateCode(after.stateCode || after.state, gate.canonicalDistrict || after.district);
-    const isExpansionEdition = Boolean(resolvedState && resolvedState !== 'AP' && resolvedState !== 'TS');
-    const resolvedTopic = isExpansionEdition && gate.isStatewide && resolvedState
-        ? getEditionTopic(resolvedState, after.language)
-        : gate.targetTopic;
+    const resolvedTopic = gate.targetTopic;
+    const isLegacyAllUsers = resolvedTopic === 'all_users';
+    const isLegacyDistrict = resolvedTopic.startsWith('district_');
 
-    const rawNotifTitle = after.notificationTitle || getLocalizedField(after.headline, after.language) || "తాజా వార్త";
+    const rawNotifTitle = after.notificationTitle || getLocalizedField(after.headline, after.language) || (after.language && after.language !== 'te' ? "Breaking News" : "తాజా వార్త");
     const cleanBreaking = getCleanNotificationHeadline(rawNotifTitle);
     const imageUrl = after.thumbnailUrl || after.mediaUrl || "";
 
@@ -1302,7 +1408,7 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             {
                 silent: false,
                 isBreaking: true,
-                badgeLabel: !gate.isStatewide && gate.canonicalDistrict ? gate.canonicalDistrict : ''
+                badgeLabel: isLegacyDistrict && gate.canonicalDistrict ? gate.canonicalDistrict : ''
             }
         );
         await admin.messaging().send(message);
@@ -1315,16 +1421,16 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
 
         const updatedHistory: any = {
             ...lastSentMap,
-            [gate.targetTopic]: postId
+            [resolvedTopic]: postId
         };
-        if (gate.isStatewide) {
+        if (isLegacyAllUsers) {
             updatedHistory['general'] = postId;
-        }
-        if (catKey) {
-            updatedHistory[catKey] = postId;
+            if (catKey) {
+                updatedHistory[catKey] = postId;
+            }
         }
 
-        const updatedRecentGeneral = gate.isStatewide
+        const updatedRecentGeneral = isLegacyAllUsers
             ? [postId, ...recentGeneralIds.filter(id => id !== postId)].slice(0, 30)
             : recentGeneralIds;
 
@@ -1332,19 +1438,22 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             ? after.storyFingerprint.trim()
             : '';
         const updatedFingerprints = fp
-            ? [fp, ...recentFingerprints.filter(x => x !== fp)].slice(0, 30)
+            ? [fp, ...recentFingerprints.filter(x => x !== fp)].slice(0, 200)
             : recentFingerprints;
 
         const nowMs = Date.now();
-        const cooldownUpdate: Record<string, any> = {
-            lastBreakingAt: admin.firestore.FieldValue.serverTimestamp(),
-        };
-        if (gate.isStatewide) {
+        const cooldownUpdate: Record<string, any> = {};
+        if (isLegacyAllUsers) {
+            cooldownUpdate.lastBreakingAt = admin.firestore.FieldValue.serverTimestamp();
             cooldownUpdate.lastStateBreakingAt = admin.firestore.FieldValue.serverTimestamp();
-        } else {
+        } else if (isLegacyDistrict) {
             const existingDistrictCooldowns = { ...(settingsData?.lastDistrictBreakingAt || {}) };
             existingDistrictCooldowns[gate.districtSlug] = nowMs;
             cooldownUpdate.lastDistrictBreakingAt = existingDistrictCooldowns;
+        } else {
+            const existingEditionCooldowns = { ...(settingsData?.lastEditionBreakingAt || {}) };
+            existingEditionCooldowns[resolvedTopic] = nowMs;
+            cooldownUpdate.lastEditionBreakingAt = existingEditionCooldowns;
         }
 
         await settingsRef.set({
@@ -1355,14 +1464,14 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             lastBreakingSummary: {
                 newsId: postId,
                 headline: cleanBreaking,
-                topic: gate.targetTopic,
+                topic: resolvedTopic,
                 isStatewide: gate.isStatewide,
                 district: gate.canonicalDistrict || "",
                 sentAt: admin.firestore.FieldValue.serverTimestamp()
             }
         }, { merge: true });
 
-        logger.log(`[BREAKING] ✅ Sent Way2News Rich FCM to ${gate.targetTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
+        logger.log(`[BREAKING] ✅ Sent Way2News Rich FCM to ${resolvedTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
         return true;
     } catch (err: any) {
         if (quotaReserved) {

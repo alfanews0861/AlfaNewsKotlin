@@ -98,7 +98,7 @@
     <!-- Policy - About Us -->
     <string name="about_us_title">About Us</string>
     <string name="news_aggregator">News Aggregator</string>
-    <string name="about_us_description">Alfa News Telugu is a News Aggregator application. We collect information from various trusted news sources, websites, and social media, and provide it to our readers concisely, \"straight, without a hammer\". Our aim is just to summarize information and make it possible to know more things in less time.</string>
+    <string name="about_us_description">Alfa News is a pan-India hyper-local and national news platform. We collect information from verified news sources, regional reporters, and trusted publications, and present it concisely and straight to the point. Our aim is to help readers stay informed on local and national developments in less time.</string>
     <string name="time_valuable">We understand that time is very valuable these days, which is why we provide news in 60 words.</string>
     <string name="our_vision">Our Vision</string>
     <string name="our_vision_description">Our vision is to stand as a reliable and important platform in the news world. We don\'t just want to report news, but analyze the facts behind them deeply and provide full awareness to our readers.</string>
@@ -129,7 +129,7 @@
 
     <!-- Policy - Privacy Policy -->
     <string name="privacy_policy_title">Privacy Policy</string>
-    <string name="privacy_intro">Alfa News Telugu (\"we,\" \"us,\" \"our\") respects your privacy. This Privacy Policy explains what information we collect from you through our website/application (\"Service\"), how we use it, and how we protect it.</string>
+    <string name="privacy_intro">Alfa News (\"we,\" \"us,\" \"our\") respects your privacy. This Privacy Policy explains what information we collect from you through our website/application (\"Service\"), how we use it, and how we protect it.</string>
     <string name="info_we_collect">Information We Collect</string>
     <string name="pii_desc">• Personal Identification Information: When you register for our service, we may collect information such as your name, email address, and profile picture.</string>
     <string name="usage_data_desc">• Usage Data: We may automatically collect information about which news you read, how much time you spend, and which features you use.</string>
@@ -145,7 +145,7 @@
 
     <!-- Policy - Ad Policy -->
     <string name="ad_policy_title">Advertising Policy</string>
-    <string name="ad_intro">To provide Alfa News Telugu services to our users free of charge, we display advertisements on our application and website.</string>
+    <string name="ad_intro">To provide Alfa News services to our users free of charge, we display advertisements on our application and website.</string>
     <string name="ad_purpose">Purpose of Advertising</string>
     <string name="ad_pay_journalists">• To make payments to journalists and staff.</string>
     <string name="ad_cover_costs">• To cover the costs of servers, maintenance, and technical infrastructure.</string>
@@ -174,7 +174,7 @@
 
     <!-- Policy - Content Policy -->
     <string name="content_policy_title">Content Policy</string>
-    <string name="content_policy_intro">We are committed to creating a safe and respectful environment on the Alfa News Telugu platform. Everyone using our services must comply with this content policy.</string>
+    <string name="content_policy_intro">We are committed to creating a safe and respectful environment on the Alfa News platform. Everyone using our services must comply with this content policy.</string>
     <string name="copyright_complaints">Copyright Infringement Complaints:</string>
     <string name="copyright_objection">If anyone has an objection to any content or image in our app, please email us. We respect copyright laws.</string>
     <string name="prohibited_content">Prohibited Content</string>
@@ -202,15 +202,15 @@
     <!-- Policy - Disclaimer -->
     <string name="disclaimer_title">Disclaimer</string>
     <string name="aggregator_disclaimer">News Aggregator Disclaimer</string>
-    <string name="aggregator_disclaimer_desc">Alfa News Telugu is a news collection (Aggregator) platform. The news and content published here are collected and summarized from various sources. We are not responsible for errors in the original sources.</string>
-    <string name="general_info_disclaimer">The information provided on the Alfa News Telugu website/application is for general information purposes only. While we try to keep the information as accurate and up-to-date as possible, we make no guarantees about the completeness, accuracy, or reliability of the information on the website.</string>
+    <string name="aggregator_disclaimer_desc">Alfa News is a news collection and regional reporting platform. The news and content published here are compiled and summarized by our editorial desk from verified sources. We are not responsible for errors in the original sources.</string>
+    <string name="general_info_disclaimer">The information provided on the Alfa News website/application is for general information purposes only. While we try to keep the information as accurate and up-to-date as possible, we make no guarantees about the completeness, accuracy, or reliability of the information on the website.</string>
     <string name="takedown_policy">Takedown Policy (Content Removal)</string>
     <string name="takedown_desc">If anyone has an objection to any content or image in our app, please email us. Email: alfanews0861@gmail.com, or tap \'Report\' on the article. We will review and take prompt action.</string>
     <string name="reliance_disclaimer">Reliance on Information</string>
     <string name="reliance_desc">Any reliance you place on the information on this website is strictly at your own risk. We will not be liable for any loss or damage arising from the use of this website.</string>
 
     <!-- News Reporting & Mini Disclaimer -->
-    <string name="article_disclaimer_note">This news content is aggregated from verified public sources, citizen reporters, and AI summaries. If you have objections, please tap \'Report\'.</string>
+    <string name="article_disclaimer_note">This news content is compiled from verified public sources, citizen reporters, and our editorial desk. If you have objections, please tap \'Report\'.</string>
     <string name="report">Report</string>
     <string name="report_news">Report this News</string>
     <string name="report_reason_title">Select reason for reporting:</string>
@@ -226,13 +226,13 @@
 
     <!-- Policy - Terms of Service -->
     <string name="tos_title">Terms of Service</string>
-    <string name="tos_welcome">Welcome to Alfa News Telugu (\"Service\"). By accessing or using this service, you agree to be bound by these terms of service (\"Terms\").</string>
+    <string name="tos_welcome">Welcome to Alfa News (\"Service\"). By accessing or using this service, you agree to be bound by these terms of service (\"Terms\").</string>
     <string name="tos_use_service">1. Use of Service</string>
     <string name="tos_use_desc">You agree to use our service only for lawful purposes and in accordance with these terms.</string>
     <string name="tos_user_accounts">2. User Accounts</string>
     <string name="tos_accounts_desc">To access some features of our service, you may need to create an account. You are responsible for maintaining the confidentiality of your account information and for all activities that occur under your account.</string>
     <string name="tos_ip_rights">3. Intellectual Property Rights</string>
-    <string name="tos_ip_desc">The service and its original content, features, and functionality are the exclusive property of Alfa News Telugu and its licensors. You may not copy, distribute, or modify this content without our written permission.</string>
+    <string name="tos_ip_desc">The service and its original content, features, and functionality are the exclusive property of Alfa News and its licensors. You may not copy, distribute, or modify this content without our written permission.</string>
     <string name="tos_user_content">4. User Content</string>
     <string name="tos_user_content_desc">If you post content (for example, comments) on our service, you are fully responsible for that content. The content you post must comply with our content policy.</string>
     <string name="tos_termination">5. Service Termination</string>
@@ -288,8 +288,12 @@
     <string name="publish_news">Publish News</string>
     <string name="update_news">Update News</string>
     <string name="uploading_media">Uploading media...</string>
-    <string name="news_published_successfully">News submitted! It is being processed in the background, you will receive a notification when finished.</string>
-    <string name="news_updated_successfully">News updated! Background processing started.</string>
+    <string name="uploading_video_progress">Uploading video: %1$d%%</string>
+    <string name="uploading_photo">Uploading photo...</string>
+    <string name="sending_news_to_server">Editorial desk is reviewing your report...</string>
+    <string name="video_duration_limit">Video duration must be under 10 minutes.</string>
+    <string name="news_published_successfully">News submitted! Sub-editors are reviewing your report, and you will receive a notification once published.</string>
+    <string name="news_updated_successfully">News updated! Sub-editors are reviewing your changes.</string>
     <string name="error_publishing_news">Error publishing news: %1$s</string>
     <string name="camera_permission_required">Camera permission required</string>
     <string name="telangana">Telangana</string>
@@ -423,7 +427,7 @@
     <string name="close">Close</string>
     <string name="menu">Menu</string>
     <string name="news">news</string>
-    <string name="district_desc">జిల్లా (District)</string>
+    <string name="district_desc">District</string>
     <string name="sponsored_content">Sponsored Content</string>
     <string name="weather_report_label">Weather Report</string>
     <string name="weather_temperature">Temperature</string>
