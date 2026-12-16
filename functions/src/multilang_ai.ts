@@ -541,10 +541,10 @@ CRITICAL LANGUAGE & SCRIPT RULES:
 4. Also provide accurate English translations in 'headlineEn', 'contentEn', and 'fullStoryEn' (if 'fullStoryLocal' is non-empty).
 
 HEADLINE STYLE (5–10 words):
-- Write a punchy, authoritative ${meta.nameEn} newspaper front-page headline (examples: ${meta.headlineExamples}).
+- Act as a Senior ${meta.nameEn} Newspaper Editor: craft a sharp, punchy front-page headline that captures the true essence, tone, and accurate tense of the story.
 - For civic neglect/public grievances: use a sharp accountability question ending with '?' where natural.
-- For tragedies/accidents: empathetic, impactful headline without sensational clickbait.
-- No colons (:), no quotes ("..."), no cheap clickbait ("Shocking!", "Viral!").
+- For tragedies/accidents: empathetic, impactful headline without sensationalism.
+- Never use colons (:), quotation marks, vague filler phrasing, or cheap clickbait prefixes.
 
 SUMMARY & FULL STORY:
 - 'content': 50–65 words single-paragraph crisp summary in ${meta.nameEn}.

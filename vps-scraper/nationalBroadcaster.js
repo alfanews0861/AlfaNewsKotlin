@@ -221,7 +221,7 @@ function buildSeniorEditorBatchPrompt({ headline, content, category, targetLangu
   const langLines = targetLanguages
     .map((code) => {
       const meta = getLanguageMeta(code);
-      return `  - "${code}" (${meta.nameEn}): Write strictly in pure ${meta.scriptName} ONLY. Example tone: ${meta.exampleHeadlines}`;
+      return `  - "${code}" (${meta.nameEn}): Write strictly in pure ${meta.scriptName} ONLY as a seasoned Senior Editor in ${meta.nameEn}.`;
     })
     .join('\n');
 
