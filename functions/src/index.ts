@@ -990,7 +990,7 @@ function fetchBaseWebHtml(): Promise<string> {
 
 export const shareNews = onRequest({
     region: REGION,
-    memory: "256MiB",
+    memory: "512MiB",
     maxInstances: 5,
     concurrency: 60
 }, async (req, res) => {
@@ -1274,7 +1274,7 @@ export const shareNews = onRequest({
 // Cost-optimized, loop-free, and partitioned to handle 100,000+ news articles cleanly.
 export const serveSitemap = onRequest({
     region: REGION,
-    memory: "256MiB",
+    memory: "512MiB",
     maxInstances: 2,
     concurrency: 40
 }, async (req, res) => {

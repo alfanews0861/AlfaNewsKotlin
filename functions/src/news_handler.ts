@@ -1233,7 +1233,7 @@ export async function processNewsPostUpdateTransition(
 export const onNewsPostUpdated = onDocumentUpdated({
     document: "news/{postId}",
     region: REGION,
-    memory: "256MiB",
+    memory: "512MiB",
     concurrency: 40,
     timeoutSeconds: 60,
     maxInstances: 3
@@ -3042,7 +3042,7 @@ export async function runReprocessFailedAndUnprocessedNews(hoursLookback: number
 export const scheduleReprocessFailedReporterNews = onSchedule({
     schedule: "0 7,9,11,13,15,17,19,21,23 * * *",
     timeZone: "Asia/Kolkata",
-    memory: "256MiB",
+    memory: "512MiB",
     timeoutSeconds: 180,
     region: REGION
 }, async (event) => {
@@ -3353,7 +3353,7 @@ function createEditionUpdatedTrigger(collectionName: ExpansionNewsCollectionName
     return onDocumentUpdated({
         document: `${collectionName}/{postId}`,
         region: REGION,
-        memory: "256MiB",
+        memory: "512MiB",
         concurrency: 40,
         timeoutSeconds: 60,
         maxInstances: 2
