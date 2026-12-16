@@ -33,3 +33,13 @@ test('imageHelper - preserves data, blob, and relative urls without wrapping', (
   assert.strictEqual(getOptimizedImageUrl('data:image/png;base64,abc'), 'data:image/png;base64,abc');
   assert.strictEqual(getOptimizedImageUrl('blob:https://alfanews.app/123'), 'blob:https://alfanews.app/123');
 });
+
+test('imageHelper - replaces known TOI UI icons and missing logo.png with default mic image', () => {
+  assert.match(getOptimizedImageUrl('https://alfanews.app/logo.png'), /default_news_image\.jpg/);
+  assert.match(getOptimizedImageUrl('https://static.toiimg.com/photo/118390705.cms'), /default_news_image\.jpg/);
+  assert.match(
+    getOptimizedImageUrl('https://wsrv.nl/?url=https%3A%2F%2Fstatic.toiimg.com%2Fphoto%2F118390705.cms&w=1080&h=608&fit=cover&a=top&we&output=webp&q=82'),
+    /default_news_image\.jpg/
+  );
+  assert.match(getOptimizedImageUrl('https://static.toiimg.com/photo/122244803.cms'), /default_news_image\.jpg/);
+});

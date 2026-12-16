@@ -85,7 +85,7 @@ const GENERIC_IMAGE_PATTERNS = [
     'etv_logo', 'bharat_logo', 'hmtv_logo', 'mahaa_logo', '10tv_logo', 'ap7am_logo',
     'telugustop_logo', 'tv5_logo', 'ntv_logo', 'aajtak_logo', 'news18_logo',
     'greatandhra_logo', 'gulte_logo', 'thehindu_logo', 'deccanchronicle_logo', 'watermark', 'banner_logo',
-    'static.toiimg.com/photo/108381831', 'static.toiimg.com/photo/4752938',
+    'static.toiimg.com/photo/108381831', 'static.toiimg.com/photo/4752938', 'static.toiimg.com/photo/118390705', 'static.toiimg.com/photo/122244803',
     'scorecardresearch.com', 'google-analytics', 'facebook.com/tr',
     'assets/_images/logos/', 'assets/_images/banners/', '_site.webp', 'e-paper.webp', 'bell-icon.webp', 'gg-pref.gif',
     'andhra-pradesh-logo.webp', 'telangana-logo.webp', 'eenadu.webp',

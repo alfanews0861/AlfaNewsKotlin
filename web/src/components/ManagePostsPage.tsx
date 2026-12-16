@@ -8,20 +8,20 @@ import { getCollectionForEdition, resolveStateCode, getLocalizedText, getIncharg
 
 const { collection, query, where, orderBy, limit, getDocs, doc, deleteDoc, Timestamp } = _firestore as any;
 
-const COLLECTION_OPTIONS: Array<{ value: NewsCollectionName; label: string }> = [
-  { value: 'news', label: 'AP / TS (తెలుగు)' },
-  { value: 'news_hi', label: 'Hindi Belt (हिन्दी)' },
-  { value: 'news_ta', label: 'TN / PY (தமிழ்)' },
-  { value: 'news_kn', label: 'Karnataka (ಕನ್ನಡ)' },
-  { value: 'news_ml', label: 'Kerala / LD (മലയാളം)' },
-  { value: 'news_mr', label: 'Maharashtra (मराठी)' },
-  { value: 'news_gu', label: 'Gujarat / DN (ગુજરાતી)' },
-  { value: 'news_pa', label: 'Punjab (ਪੰਜਾਬੀ)' },
-  { value: 'news_bn', label: 'WB / Tripura (বাংলা)' },
-  { value: 'news_or', label: 'Odisha (ଓଡ଼ିଆ)' },
-  { value: 'news_as', label: 'Assam (অসমীয়া)' },
-  { value: 'news_ur', label: 'J&K / Urdu (اردو)' },
-  { value: 'news_en', label: 'Pan-India (English)' },
+const COLLECTION_OPTIONS: Array<{ value: NewsCollectionName; label: string; lang: string }> = [
+  { value: 'news', label: 'AP / TS (తెలుగు)', lang: 'te' },
+  { value: 'news_hi', label: 'Hindi Belt (हिन्दी)', lang: 'hi' },
+  { value: 'news_ta', label: 'TN / PY (தமிழ்)', lang: 'ta' },
+  { value: 'news_kn', label: 'Karnataka (ಕನ್ನಡ)', lang: 'kn' },
+  { value: 'news_ml', label: 'Kerala / LD (മലയാളം)', lang: 'ml' },
+  { value: 'news_mr', label: 'Maharashtra (मराठी)', lang: 'mr' },
+  { value: 'news_gu', label: 'Gujarat / DN (ગુજરાતી)', lang: 'gu' },
+  { value: 'news_pa', label: 'Punjab (ਪੰਜਾਬੀ)', lang: 'pa' },
+  { value: 'news_bn', label: 'WB / Tripura (বাংলা)', lang: 'bn' },
+  { value: 'news_or', label: 'Odisha (ଓଡ଼ିଆ)', lang: 'or' },
+  { value: 'news_as', label: 'Assam (অসমীয়া)', lang: 'as' },
+  { value: 'news_ur', label: 'J&K / Urdu (اردو)', lang: 'ur' },
+  { value: 'news_en', label: 'Pan-India (English)', lang: 'en' },
 ];
 
 interface ManagePostsPageProps {
@@ -192,8 +192,10 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
         if (statusFilter === 'PENDING' && (isPublished || isRejected || isFailed || isArchived)) return false;
 
         const q = searchTerm.toLowerCase();
-        const headlineStr = getLocalizedText(post.headline, (post as any).language || 'te');
-        const contentStr = getLocalizedText(post.content, (post as any).language || 'te');
+        const collectionLang = COLLECTION_OPTIONS.find(c => c.value === selectedCollection)?.lang || 'te';
+        const postLang = ((post as any).language || collectionLang) as any;
+        const headlineStr = getLocalizedText(post.headline, postLang);
+        const contentStr = getLocalizedText(post.content, postLang);
         return headlineStr.toLowerCase().includes(q) || 
             contentStr.toLowerCase().includes(q) ||
             (post.headline?.telugu || '').toLowerCase().includes(q) || 
@@ -362,7 +364,12 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
                                                 </span>
                                             );
                                         })()}
-                                        <p className="font-bold truncate text-base md:text-lg group-hover:text-red-600 transition-colors">{post.headline?.telugu || 'No Headline'}</p>
+                                        <p className="font-bold truncate text-base md:text-lg group-hover:text-red-600 transition-colors">
+                                            {getLocalizedText(
+                                                post.headline,
+                                                ((post as any).language || COLLECTION_OPTIONS.find(c => c.value === selectedCollection)?.lang || 'te') as any
+                                            ) || 'No Headline'}
+                                        </p>
                                     </div>
                                     <p className="text-sm text-gray-500">
                                         {(post.categories?.[0] === 'General' ? 'జనరల్' : (post.categories?.[0] || 'జనరల్'))} • {post.reporter?.name || 'Alfa News'}
@@ -429,11 +436,17 @@ const ManagePostsPage: React.FC<ManagePostsPageProps> = ({ onEditPost, currentUs
                             </div>
                         </div>
 
-                        {selectedStatusPost.headline?.telugu && (
-                            <p className="font-semibold text-gray-800 text-sm border-l-4 border-red-500 pl-3 py-1">
-                                {selectedStatusPost.headline.telugu}
-                            </p>
-                        )}
+                        {(() => {
+                            const statusHeadline = getLocalizedText(
+                                selectedStatusPost.headline,
+                                ((selectedStatusPost as any).language || COLLECTION_OPTIONS.find(c => c.value === selectedCollection)?.lang || 'te') as any
+                            );
+                            return statusHeadline ? (
+                                <p className="font-semibold text-gray-800 text-sm border-l-4 border-red-500 pl-3 py-1">
+                                    {statusHeadline}
+                                </p>
+                            ) : null;
+                        })()}
 
                         <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2">
                             <h4 className="text-xs font-bold text-red-700">కారణం / వివరాలు:</h4>

@@ -1150,6 +1150,7 @@ export interface ImageSafetyScanResult {
     isAdultOrNude: boolean;
     isHateOrIllegal: boolean;
     isExtremelyGruesome: boolean;
+    needsGrayscale?: boolean;
     rejectionReason: string | null;
     safetyDetails: string;
     isTemporaryError?: boolean;
@@ -1215,10 +1216,11 @@ Analyze this submitted news photo strictly for adult, obscene, pornographic, vio
 EVALUATION RULES:
 1. isAdultOrNude: true if there is ANY explicit nudity, pornographic/erotic images, sexually suggestive/obscene posing, exposed intimate body parts, or vulgar sexual depictions.
 2. isHateOrIllegal: true if there are hate symbols, terror propaganda, illegal weapons brandishing, narcotics/contraband, or illicit promotions.
-3. isExtremelyGruesome: true if there are decapitated/mutilated corpses, extreme gore, or graphic horrors unfit for public media.
-4. isSafe: true ONLY IF isAdultOrNude is false AND isHateOrIllegal is false AND isExtremelyGruesome is false.
-5. rejectionReason: In Telugu, provide a clear, respectful reason for rejection if unsafe (e.g. "అసభ్యకరమైన లేదా శృంగార చిత్రం గుర్తించబడింది", "చట్టవ్యతిరేక లేదా హింసాత్మక చిత్రం"), or null if safe.
-6. safetyDetails: Brief English explanation of findings.`;
+3. needsGrayscale: true if the photo shows blood, road accident injuries, wounded victims, or crime/accident scenes that are normal news photos and should be converted to Black & White (grayscale) instead of being rejected.
+4. isExtremelyGruesome: true ONLY if there are decapitated/mutilated corpses or extreme horrors unfit for public media even in Black & White. Do NOT set this to true for standard road accidents, bleeding injuries, or hospital/ambulance scenes (use needsGrayscale=true for those).
+5. isSafe: true ONLY IF isAdultOrNude is false AND isHateOrIllegal is false AND isExtremelyGruesome is false.
+6. rejectionReason: In Telugu, provide a clear, respectful reason for rejection if unsafe (e.g. "అసభ్యకరమైన లేదా శృంగార చిత్రం గుర్తించబడింది", "చట్టవ్యతిరేక లేదా హింసాత్మక చిత్రం"), or null if safe.
+7. safetyDetails: Brief English explanation of findings.`;
 
         const schema = {
             type: Type.OBJECT,
@@ -1226,11 +1228,12 @@ EVALUATION RULES:
                 isSafe: { type: Type.BOOLEAN },
                 isAdultOrNude: { type: Type.BOOLEAN },
                 isHateOrIllegal: { type: Type.BOOLEAN },
+                needsGrayscale: { type: Type.BOOLEAN },
                 isExtremelyGruesome: { type: Type.BOOLEAN },
                 rejectionReason: { type: Type.STRING },
                 safetyDetails: { type: Type.STRING }
             },
-            required: ["isSafe", "isAdultOrNude", "isHateOrIllegal", "isExtremelyGruesome", "safetyDetails"]
+            required: ["isSafe", "isAdultOrNude", "isHateOrIllegal", "needsGrayscale", "isExtremelyGruesome", "safetyDetails"]
         };
 
         const result = await runWithAIFallback(async (ai, modelName) => {
@@ -1263,6 +1266,7 @@ EVALUATION RULES:
                     isAdultOrNude: parsed.isAdultOrNude === true,
                     isHateOrIllegal: parsed.isHateOrIllegal === true,
                     isExtremelyGruesome: parsed.isExtremelyGruesome === true,
+                    needsGrayscale: parsed.needsGrayscale === true,
                     rejectionReason: isUnsafe ? (parsed.rejectionReason || "అసభ్యకరమైన చిత్రం గుర్తించబడింది") : null,
                     safetyDetails: parsed.safetyDetails || "Scanned"
                 };
@@ -1633,6 +1637,7 @@ export interface OptimizedImageResult {
     optimizedUrl: string;
     thumbnailUrl: string;
     isSafe: boolean;
+    isGrayscale?: boolean;
     rejectionReason?: string | null;
 }
 
@@ -1696,6 +1701,8 @@ export async function processAndOptimizeNewsImage(
             };
         }
 
+        const shouldGrayscale = isGraphicOrBloody || safetyResult.needsGrayscale === true;
+
         const img = sharp(buffer);
         const metadata = await img.metadata();
         const width = metadata.width || 1280;
@@ -1728,7 +1735,7 @@ export async function processAndOptimizeNewsImage(
         }
         pipeline = pipeline.normalize();
 
-        if (isGraphicOrBloody) {
+        if (shouldGrayscale) {
             console.log(`[IMG_OPT] Converting graphic/bloody image to Grayscale (B&W) for post ${postId}`);
             pipeline = pipeline.grayscale();
         }
@@ -1766,7 +1773,7 @@ export async function processAndOptimizeNewsImage(
         const thumbnailUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(thumbFileName)}?alt=media`;
 
         console.log(`[IMG_OPT] Optimized successfully -> Main: ${optimizedUrl.substring(0, 60)}..., Thumb: ${thumbnailUrl.substring(0, 60)}...`);
-        return { optimizedUrl, thumbnailUrl, isSafe: true, rejectionReason: null };
+        return { optimizedUrl, thumbnailUrl, isSafe: true, isGrayscale: shouldGrayscale, rejectionReason: null };
     } catch (e: any) {
         console.error(`[IMG_OPT_ERR] Error optimizing image for ${postId}:`, e.message);
         return null;

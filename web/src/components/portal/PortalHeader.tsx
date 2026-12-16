@@ -93,12 +93,11 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         ? t(langCode, 'reporter_desk')
         : t(langCode, 'admin_label');
 
+    const isApOrTsEdition = effectiveState === 'AP' || effectiveState === 'TS';
     const localizedCats: { id: string; label: string; hasDropdown?: boolean }[] = [];
     for (const def of CATEGORY_DEFS) {
-      if (isRegionLocked) {
-        if (def.id === 'ఆంధ్రప్రదేశ్' && effectiveState !== 'AP') continue;
-        if (def.id === 'తెలంగాణ' && effectiveState !== 'TS') continue;
-      }
+      if (def.id === 'ఆంధ్రప్రదేశ్' && (!isApOrTsEdition || (isRegionLocked && effectiveState !== 'AP'))) continue;
+      if (def.id === 'తెలంగాణ' && (!isApOrTsEdition || (isRegionLocked && effectiveState !== 'TS'))) continue;
       localizedCats.push({
         id: def.id,
         label: t(langCode, def.tKey),

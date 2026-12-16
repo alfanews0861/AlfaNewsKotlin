@@ -46,6 +46,7 @@ const WebScrapingPage: React.FC = () => {
     const [language, setLanguage] = useState<LanguageCode>('te');
     const [district, setDistrict] = useState('హైదరాబాద్');
     const [scrapeGroup, setScrapeGroup] = useState('1');
+    const [isNationalSource, setIsNationalSource] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
 
     // Filters
@@ -83,6 +84,7 @@ const WebScrapingPage: React.FC = () => {
         setLanguage('te');
         setDistrict('హైదరాబాద్');
         setScrapeGroup('1');
+        setIsNationalSource(false);
         setEditingId(null); 
     };
 
@@ -102,9 +104,9 @@ const WebScrapingPage: React.FC = () => {
 
         setIsSubmitting(true); 
         try { 
-            const isNational = state === 'NATIONAL';
+            const isNational = state === 'NATIONAL' || isNationalSource;
             const effectiveLang: LanguageCode = isNational ? language : validateLanguageForState(state, language);
-            const targetCol = resolveCollectionForForm(state, effectiveLang);
+            const targetCol = resolveCollectionForForm(isNational ? 'NATIONAL' : state, effectiveLang);
             const effectiveDistrict = !isNational && district ? district : null;
             const payload: any = { 
                 url: siteUrl.trim(), 
@@ -116,6 +118,8 @@ const WebScrapingPage: React.FC = () => {
                 language: effectiveLang,
                 targetCollection: targetCol,
                 district: effectiveDistrict,
+                isNationalSource: isNational,
+                newsScope: isNational ? 'NATIONAL' : (effectiveDistrict ? 'DISTRICT' : 'STATE'),
             };
 
             if (effectiveDistrict || !isNational) {
@@ -313,7 +317,9 @@ const WebScrapingPage: React.FC = () => {
                                 setState(nextState);
                                 if (nextState === 'NATIONAL') {
                                     setDistrict('');
+                                    setIsNationalSource(true);
                                 } else {
+                                    setIsNationalSource(false);
                                     const ed = EDITIONS[nextState];
                                     setLanguage(ed.primaryLanguage);
                                     setDistrict('');
@@ -379,15 +385,37 @@ const WebScrapingPage: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="text-xs text-gray-600 bg-purple-50 border border-purple-100 rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2">
-                    <span>🎯 టార్గెట్ కలెక్షన్:</span>
-                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-purple-200 text-purple-800">
-                        {resolveCollectionForForm(state, state === 'NATIONAL' ? language : validateLanguageForState(state, language))}
-                    </span>
-                    <span>• భాష: <strong>{LANGUAGE_LABELS[state === 'NATIONAL' ? language : validateLanguageForState(state, language)]}</strong></span>
-                    {state !== 'NATIONAL' && (
-                        <span>• రాష్ట్రం: <strong>{EDITIONS[state].nativeName} ({state})</strong></span>
-                    )}
+                <div className="text-xs text-gray-600 bg-purple-50 border border-purple-100 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span>🎯 టార్గెట్ కలెక్షన్:</span>
+                        <span className="font-mono bg-white px-2 py-0.5 rounded border border-purple-200 text-purple-800">
+                            {resolveCollectionForForm(state, state === 'NATIONAL' ? language : validateLanguageForState(state, language))}
+                        </span>
+                        <span>• భాష: <strong>{LANGUAGE_LABELS[state === 'NATIONAL' ? language : validateLanguageForState(state, language)]}</strong></span>
+                        {state !== 'NATIONAL' && !isNationalSource && (
+                            <span>• రాష్ట్రం: <strong>{EDITIONS[state].nativeName} ({state})</strong></span>
+                        )}
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-purple-200 text-purple-900 font-bold select-none">
+                        <input
+                            type="checkbox"
+                            checked={state === 'NATIONAL' || isNationalSource}
+                            onChange={(e) => {
+                                const checked = e.target.checked;
+                                setIsNationalSource(checked);
+                                if (checked) {
+                                    setState('NATIONAL');
+                                    setDistrict('');
+                                } else if (state === 'NATIONAL') {
+                                    setState('TS');
+                                    setLanguage('te');
+                                    setDistrict(EDITIONS.TS.districts[0] || '');
+                                }
+                            }}
+                            className="w-4 h-4 accent-purple-600 rounded"
+                        />
+                        <span>🌐 ఇది జాతీయ / జనరల్ వార్తల సోర్స్ (అన్ని 13 భాషల్లో పబ్లిష్ అవుతాయి)</span>
+                    </label>
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
@@ -550,7 +578,9 @@ const WebScrapingPage: React.FC = () => {
                                                 setSiteUrl(src.url); 
                                                 setCategory(src.category || 'జిల్లా వార్తలు');
                                                 const resolvedSt = resolveStateCode(src.stateCode || src.state || src.district);
-                                                if (resolvedSt) {
+                                                const explicitNat = Boolean((src as any).isNationalSource) || (src as any).newsScope === 'NATIONAL' || !resolvedSt;
+                                                setIsNationalSource(explicitNat);
+                                                if (!explicitNat && resolvedSt) {
                                                     setState(resolvedSt);
                                                     setLanguage(validateLanguageForState(resolvedSt, src.language));
                                                 } else {

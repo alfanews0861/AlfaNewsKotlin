@@ -69,7 +69,10 @@ const STATE_POLITICAL_EXCLUSION_PATTERNS = [
   /(মমতা বন্দ্যোপাধ্যায়|তৃণমূল|বিধানসভা|বিধায়ক|পঞ্চায়েত|পুরসভা)/,
   /(പിണറായി വിജയൻ|നിയമസഭ|എംഎൽഎ|പഞ്ചായത്ത്|മുനിസിപ്പാലിറ്റി)/,
   /(ભૂપેન્દ્ર પટેલ|વિધાનસભા|ધારાસભ્ય|પંચાયત|નગરપાલિકા)/,
-  /(ਭਗਵੰਤ ਮਾਨ|ਵਿਧਾਨ ਸਭਾ|ਵਿਧਾਇਕ|ਅਕਾਲੀ ਦਲ|ਪੰਚਾਇਤ)/,
+  /(ભગਵੰਤ ਮਾਨ|ਵਿਧਾਨ ਸਭਾ|ਵਿਧਾਇਕ|ਅਕਾਲੀ ਦਲ|ਪੰਚਾਇਤ)/,
+  // AP & Telangana regional places, districts, temples, brands, and leaders must NEVER broadcast to other states
+  /\b(andhra pradesh|telangana|amaravati|visakhapatnam|vizag|vijayawada|guntur|kurnool|tirupati|tirumala|vizianagaram|rajahmundry|rajamahendravaram|kakinada|nellore|ongole|kadapa|anantapur|chittoor|srikakulam|eluru|machilipatnam|bhimavaram|nandyal|proddatur|hindupur|warangal|karimnagar|nizamabad|khammam|nalgonda|mahabubnagar|adilabad|siddipet|suryapet|yadagirigutta|yadadri|bhadrachalam|srisailam|ttd|eenadu|sakshi|andhra jyothy|nara lokesh|lokesh|harish rao|bhatti vikramarka|ys jagan)\b/i,
+  /(ఆంధ్రప్రదేశ్|తెలంగాణ|అమరావతి|విశాఖపట్నం|విశాఖ|విజయవాడ|గుంటూరు|కర్నూలు|తిరుపతి|తిరుమల|విజయనగరం|రాజమండ్రి|రాజమహేంద్రవరం|కాకినాడ|నెల్లూరు|ఒంగోలు|కడప|అనంతపురం|చిత్తూరు|శ్రీకాకుళం|ఏలూరు|వరంగల్|కరీంనగర్|నిజామాబాద్|ఖమ్మం|నల్గొండ|మహబూబ్.?నగర్|యాదాద్రి|యాదగిరిగుట్ట|భద్రాచలం|శ్రీశైలం|నారా లోకేష్|లోకేష్|ఈనాడు|టీటీడీ)/,
 ];
 
 const NON_SPECIFIC_DISTRICTS = new Set([
@@ -125,6 +128,18 @@ async function loadMultiStateConfig(db, forceRefresh = false) {
   }
 }
 
+const ELIGIBLE_CATEGORY_SUBSTRINGS = [
+  'national', 'international', 'world', 'sports', 'cricket', 'cinema', 'entertainment',
+  'bollywood', 'health', 'business', 'economy', 'tech', 'education', 'lifestyle',
+  'life style', 'relations', 'agriculture', 'general',
+];
+
+function isEligibleBroadcastCategory(catLower) {
+  if (!catLower) return false;
+  if (ELIGIBLE_BROADCAST_CATEGORIES.has(catLower)) return true;
+  return ELIGIBLE_CATEGORY_SUBSTRINGS.some((kw) => catLower.includes(kw));
+}
+
 /**
  * Pure classifier: decides whether an article is a genuinely pan-India National/General story
  * eligible for multi-language home feed broadcast (strictly excluding state/local politics & district news).
@@ -137,6 +152,11 @@ function isNationalBroadcastCandidate(article = {}) {
     return false;
   }
 
+  // If the scraper detected a specific district or the source is district-scoped, never broadcast nationwide
+  if (String(article.detectedDistrict || '').trim() || String(article.sourceDistrict || '').trim()) {
+    return false;
+  }
+
   const catRaw = String(article.category || '').trim().toLowerCase();
   const catsRaw = Array.isArray(article.categories)
     ? article.categories.map((c) => String(c || '').trim().toLowerCase())
@@ -145,9 +165,17 @@ function isNationalBroadcastCandidate(article = {}) {
   if (BLOCKED_BROADCAST_CATEGORIES.has(catRaw)) return false;
   if (catsRaw.some((c) => BLOCKED_BROADCAST_CATEGORIES.has(c))) return false;
 
+  // Source-level classification: when Admin marks a source as NATIONAL (General/Bollywood/Health/Sports/Relations),
+  // all non-politics/non-crime stories from that source are broadcast nationwide without keyword guesswork.
+  if (article.isExplicitNationalSource === true) {
+    const sourceHeadline = String(article.headlineEn || article.headlineLocal || '').trim();
+    const sourceBody = String(article.contentEn || article.contentLocal || '').trim();
+    return sourceHeadline.length >= 12 && sourceBody.length >= 40;
+  }
+
   const hasEligibleCategory =
-    ELIGIBLE_BROADCAST_CATEGORIES.has(catRaw) ||
-    catsRaw.some((c) => ELIGIBLE_BROADCAST_CATEGORIES.has(c));
+    isEligibleBroadcastCategory(catRaw) ||
+    catsRaw.some((c) => isEligibleBroadcastCategory(c));
   if (!hasEligibleCategory) return false;
 
   // Reject any state/local political figure, regional party, or state assembly item

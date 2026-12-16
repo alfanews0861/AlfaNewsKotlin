@@ -16,6 +16,13 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, l
   const displayPosts = posts.slice(0, 8);
 
   useEffect(() => {
+    if (displayPosts.length === 0) return;
+    if (currentIndex >= displayPosts.length) {
+      setCurrentIndex(0);
+    }
+  }, [currentIndex, displayPosts.length]);
+
+  useEffect(() => {
     if (displayPosts.length <= 1) return;
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % displayPosts.length);
@@ -25,7 +32,9 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, l
 
   if (displayPosts.length === 0) return null;
 
-  const currentPost = displayPosts[currentIndex];
+  const safeIndex = currentIndex < displayPosts.length ? currentIndex : 0;
+  const currentPost = displayPosts[safeIndex];
+  if (!currentPost) return null;
   const langCode = String(language || 'te').toLowerCase() as LanguageCode;
   const headline = getLocalizedText(currentPost?.headline, langCode);
   const headlineFont = getHeadlineFontClass(langCode);
@@ -46,7 +55,7 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, l
           className="flex-1 min-w-0 cursor-pointer group flex items-center justify-between gap-2 overflow-hidden"
         >
           <p 
-            key={currentPost.id + currentIndex}
+            key={currentPost.id + safeIndex}
             className={`${headlineFont} text-sm md:text-base text-gray-200 group-hover:text-yellow-300 truncate transition-colors animate-fade-in`}
           >
             {headline}
@@ -59,7 +68,7 @@ export const BreakingNewsTicker: React.FC<BreakingNewsTickerProps> = ({ posts, l
 
         {/* Counter indicator */}
         <div className="hidden md:flex items-center gap-1 text-xs text-gray-400 font-poppins shrink-0">
-          <span>{currentIndex + 1}</span>
+          <span>{safeIndex + 1}</span>
           <span>/</span>
           <span>{displayPosts.length}</span>
         </div>

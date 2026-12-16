@@ -32,7 +32,7 @@ import { areMandalsMatching } from "./location_data";
 import { dispatchBreakingNotification } from "./notification_engine";
 import { dispatchSocialAutoPost } from "./social_auto_post";
 import { assignVideoToGeoPlaylists } from "./youtube_playlists";
-import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS, ALL_NEWS_COLLECTIONS, COLLECTION_TO_DEFAULT_LANG, ExpansionNewsCollectionName, NewsCollectionName } from "./editions";
+import { resolveStateCode, validateLanguageForState, getLocalizedField, EDITIONS, ALL_NEWS_COLLECTIONS, COLLECTION_TO_DEFAULT_LANG, ExpansionNewsCollectionName, NewsCollectionName, loadMultiStateConfig } from "./editions";
 import {
     buildLanguageSpeechPrompt,
     getEditorialCopy,
@@ -1604,7 +1604,7 @@ async function runNewsPostPipeline(
                                 updatePayload.mediaUrl = optResult.optimizedUrl;
                                 updatePayload.mediaUrls = [optResult.optimizedUrl];
                                 updatePayload.thumbnailUrl = optResult.thumbnailUrl;
-                                if (aiProcessedData.isGraphicOrBloody) {
+                                if (aiProcessedData.isGraphicOrBloody || optResult.isGrayscale) {
                                     updatePayload.isGrayscale = true;
                                 }
                                 if (aiProcessedData.isSensitiveVictimOrMinor) {

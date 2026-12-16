@@ -105,6 +105,36 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     currentUser?.role === UserRole.ADMIN ||
     ['EDITOR', 'NEWS_DESK'].includes(String(currentUser?.role || '').toUpperCase());
   const isRegionLocked = !isMultiStateStaff && isRegionSetupDone();
+  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
+  const headlineFont = getHeadlineFontClass(langCode);
+  const bodyFont = getBodyFontClass(langCode);
+
+  const getLocalizedCategoryLabel = useCallback((cat: string, lang: LanguageCode): string => {
+    const keyMap: Record<string, string> = {
+      'all': 'latest_news',
+      'ఆంధ్రప్రదేశ్': 'andhra_pradesh',
+      'తెలంగాణ': 'telangana',
+      'జిల్లా వార్తలు': 'district_news',
+      'districts_menu': 'district_news',
+      'రాజకీయం': 'politics',
+      'రాజకీయాలు': 'politics',
+      'సినిమా': 'cinema',
+      'వినోదం': 'cinema',
+      'క్రీడలు': 'sports',
+      'స్పోర్ట్స్': 'sports',
+      'క్రైమ్': 'crime',
+      'వ్యాపారం': 'business',
+      'బిజినెస్': 'business',
+      'జాతీయం': 'national',
+      'అంతర్జాతీయం': 'international',
+      'స్పెషల్ స్టోరీస్': 'special_stories',
+      'classifieds': 'classifieds_tab',
+    };
+    if (keyMap[cat]) return t(lang, keyMap[cat]);
+    if (EDITIONS[cat as StateCode]) return EDITIONS[cat as StateCode].nativeName;
+    if (ALL_DISTRICTS.includes(cat)) return getDistrictDisplayName(cat, lang);
+    return cat;
+  }, []);
 
   useEffect(() => {
     if (editionVersion > 0) {
@@ -473,11 +503,13 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     } else if (currentRoute.type === 'category') {
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory(currentRoute.category);
-      updateCategorySeo(currentRoute.category, `/category/${currentRoute.slug}`);
+      const localizedCat = getLocalizedCategoryLabel(currentRoute.category, langCode);
+      updateCategorySeo(localizedCat, `/category/${currentRoute.slug}`, langCode);
     } else if (currentRoute.type === 'district') {
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory(currentRoute.district);
-      updateDistrictSeo(currentRoute.district, `/district/${encodeURIComponent(currentRoute.district)}`);
+      const localizedDist = getDistrictDisplayName(currentRoute.district, langCode);
+      updateDistrictSeo(localizedDist, `/district/${encodeURIComponent(currentRoute.district)}`, langCode);
     } else if (currentRoute.type === 'classifieds') {
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory('classifieds');
@@ -492,9 +524,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     } else if (currentRoute.type === 'home') {
       if (selectedPost) setSelectedPost(null);
       setSelectedCategory('all');
-      updateHomeSeo();
+      updateHomeSeo(langCode);
     }
-  }, [currentRoute, allPosts, selectedPost]);
+  }, [currentRoute, allPosts, selectedPost, langCode]);
 
   // 3. User Navigation Handlers (Updates Address Bar + SEO + View State)
   const handleSelectPost = useCallback((post: NewsPost) => {
@@ -950,36 +982,10 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     return topPosts.length >= 3 ? topPosts.slice(0, 8) : stateFilteredPosts.slice(0, 8);
   }, [stateFilteredPosts, activeEditionState]);
 
-  const langCode = String(language || 'te').toLowerCase() as LanguageCode;
-  const headlineFont = getHeadlineFontClass(langCode);
-  const bodyFont = getBodyFontClass(langCode);
-
-  const displayCategoryLabel = useMemo(() => {
-    const keyMap: Record<string, string> = {
-      'all': 'latest_news',
-      'ఆంధ్రప్రదేశ్': 'andhra_pradesh',
-      'తెలంగాణ': 'telangana',
-      'జిల్లా వార్తలు': 'district_news',
-      'districts_menu': 'district_news',
-      'రాజకీయం': 'politics',
-      'రాజకీయాలు': 'politics',
-      'సినిమా': 'cinema',
-      'వినోదం': 'cinema',
-      'క్రీడలు': 'sports',
-      'స్పోర్ట్స్': 'sports',
-      'క్రైమ్': 'crime',
-      'వ్యాపారం': 'business',
-      'బిజినెస్': 'business',
-      'జాతీయం': 'national',
-      'అంతర్జాతీయం': 'international',
-      'స్పెషల్ స్టోరీస్': 'special_stories',
-      'classifieds': 'classifieds_tab',
-    };
-    if (keyMap[selectedCategory]) return t(langCode, keyMap[selectedCategory]);
-    if (EDITIONS[selectedCategory as StateCode]) return EDITIONS[selectedCategory as StateCode].nativeName;
-    if (ALL_DISTRICTS.includes(selectedCategory)) return getDistrictDisplayName(selectedCategory, langCode);
-    return selectedCategory;
-  }, [selectedCategory, langCode]);
+  const displayCategoryLabel = useMemo(
+    () => getLocalizedCategoryLabel(selectedCategory, langCode),
+    [selectedCategory, langCode, getLocalizedCategoryLabel]
+  );
 
   // Search filter (respects state isolation)
   const searchResults = useMemo(() => {

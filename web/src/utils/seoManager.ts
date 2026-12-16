@@ -21,23 +21,29 @@ export interface SeoProps {
   language?: string;
 }
 
+import { t } from './translations';
+import type { LanguageCode } from '../data/editions';
+
 function resolveSeoLocale(lang?: string): { htmlLang: string; ogLocale: string; inLanguage: string } {
   const code = String(lang || (typeof document !== 'undefined' ? document.documentElement.lang : '') || 'te')
     .trim()
     .toLowerCase();
-  switch (code) {
-    case 'hi':
-      return { htmlLang: 'hi', ogLocale: 'hi_IN', inLanguage: 'hi-IN' };
-    case 'pa':
-      return { htmlLang: 'pa', ogLocale: 'pa_IN', inLanguage: 'pa-IN' };
-    case 'gu':
-      return { htmlLang: 'gu', ogLocale: 'gu_IN', inLanguage: 'gu-IN' };
-    case 'en':
-      return { htmlLang: 'en', ogLocale: 'en_IN', inLanguage: 'en-IN' };
-    case 'te':
-    default:
-      return { htmlLang: 'te', ogLocale: 'te_IN', inLanguage: 'te-IN' };
-  }
+  const localeMap: Record<string, { htmlLang: string; ogLocale: string; inLanguage: string }> = {
+    hi: { htmlLang: 'hi', ogLocale: 'hi_IN', inLanguage: 'hi-IN' },
+    pa: { htmlLang: 'pa', ogLocale: 'pa_IN', inLanguage: 'pa-IN' },
+    gu: { htmlLang: 'gu', ogLocale: 'gu_IN', inLanguage: 'gu-IN' },
+    ta: { htmlLang: 'ta', ogLocale: 'ta_IN', inLanguage: 'ta-IN' },
+    kn: { htmlLang: 'kn', ogLocale: 'kn_IN', inLanguage: 'kn-IN' },
+    ml: { htmlLang: 'ml', ogLocale: 'ml_IN', inLanguage: 'ml-IN' },
+    mr: { htmlLang: 'mr', ogLocale: 'mr_IN', inLanguage: 'mr-IN' },
+    bn: { htmlLang: 'bn', ogLocale: 'bn_IN', inLanguage: 'bn-IN' },
+    or: { htmlLang: 'or', ogLocale: 'or_IN', inLanguage: 'or-IN' },
+    as: { htmlLang: 'as', ogLocale: 'as_IN', inLanguage: 'as-IN' },
+    ur: { htmlLang: 'ur', ogLocale: 'ur_IN', inLanguage: 'ur-IN' },
+    en: { htmlLang: 'en', ogLocale: 'en_IN', inLanguage: 'en-IN' },
+    te: { htmlLang: 'te', ogLocale: 'te_IN', inLanguage: 'te-IN' },
+  };
+  return localeMap[code] || localeMap.te;
 }
 
 export function updatePageSeo(props: SeoProps) {
@@ -237,41 +243,65 @@ export function updatePageSeo(props: SeoProps) {
   }
 }
 
-export function updateHomeSeo() {
+export function updateHomeSeo(language: LanguageCode | string = 'te') {
+  const lang = (String(language || 'te').toLowerCase() as LanguageCode);
+  const title = lang === 'te'
+    ? 'తాజా తెలుగు వార్తలు, బ్రేకింగ్ న్యూస్, జిల్లా వార్తలు'
+    : `${t(lang, 'latest_news')} | ${t(lang, 'app_name')}`;
+  const description = lang === 'te'
+    ? 'ఆల్ఫా న్యూస్ తెలుగు - ఆంధ్రప్రదేశ్, తెలంగాణ సమగ్ర జిల్లా వార్తలు, బ్రేకింగ్ న్యూస్, ప్రత్యక్ష ప్రసారం, రాజకీయాలు, సినిమా, వినోదం మరియు ప్రత్యేక కథనాలు.'
+    : `${t(lang, 'app_name')} - ${t(lang, 'latest_news')}, ${t(lang, 'district_news')}, ${t(lang, 'politics')}, ${t(lang, 'sports')}`;
   updatePageSeo({
-    title: 'తాజా తెలుగు వార్తలు, బ్రేకింగ్ న్యూస్, జిల్లా వార్తలు',
-    description: 'ఆల్ఫా న్యూస్ తెలుగు - ఆంధ్రప్రదేశ్, తెలంగాణ సమగ్ర జిల్లా వార్తలు, బ్రేకింగ్ న్యూస్, ప్రత్యక్ష ప్రసారం, రాజకీయాలు, సినిమా, వినోదం మరియు ప్రత్యేక కథనాలు.',
+    title,
+    description,
     url: 'https://alfanews.app/',
     type: 'website',
+    language: lang,
   });
 }
 
-export function updateCategorySeo(categoryName: string, path: string) {
-  const catTitle = `${categoryName} తాజా వార్తలు`;
+export function updateCategorySeo(categoryName: string, path: string, language: LanguageCode | string = 'te') {
+  const lang = (String(language || 'te').toLowerCase() as LanguageCode);
+  const latestLabel = t(lang, 'latest_news');
+  const appName = t(lang, 'app_name');
+  const catTitle = `${categoryName} - ${latestLabel}`;
   const url = `https://alfanews.app${path}`;
   updatePageSeo({
     title: catTitle,
-    description: `${categoryName} కు సంబంధించిన సమగ్ర తాజా వార్తలు, బ్రేకింగ్ అప్‌డేట్స్ మరియు విశ్లేషణలు - ఆల్ఫా న్యూస్ తెలుగు.`,
+    description: lang === 'te'
+      ? `${categoryName} కు సంబంధించిన సమగ్ర తాజా వార్తలు, బ్రేకింగ్ అప్‌డేట్స్ మరియు విశ్లేషణలు - ఆల్ఫా న్యూస్ తెలుగు.`
+      : `${categoryName} - ${latestLabel} | ${appName}`,
     url: url,
     type: 'website',
+    language: lang,
+    category: categoryName,
     breadcrumbs: [
-      { name: 'హోమ్', url: 'https://alfanews.app/' },
+      { name: t(lang, 'home_tab'), url: 'https://alfanews.app/' },
       { name: categoryName, url: url },
     ],
   });
 }
 
-export function updateDistrictSeo(districtName: string, path: string) {
-  const distTitle = `${districtName} జిల్లా తాజా వార్తలు`;
+export function updateDistrictSeo(districtName: string, path: string, language: LanguageCode | string = 'te') {
+  const lang = (String(language || 'te').toLowerCase() as LanguageCode);
+  const latestLabel = t(lang, 'latest_news');
+  const appName = t(lang, 'app_name');
+  const distTitle = lang === 'te'
+    ? `${districtName} జిల్లా తాజా వార్తలు`
+    : `${districtName} - ${latestLabel}`;
   const url = `https://alfanews.app${path}`;
   updatePageSeo({
     title: distTitle,
-    description: `${districtName} జిల్లా సమగ్ర తాజా వార్తలు, మండల సమాచారం, తాజా సంఘటనలు మరియు ప్రత్యేక కథనాలు - ఆల్ఫా న్యూస్ తెలుగు.`,
+    description: lang === 'te'
+      ? `${districtName} జిల్లా సమగ్ర తాజా వార్తలు, మండల సమాచారం, తాజా సంఘటనలు మరియు ప్రత్యేక కథనాలు - ఆల్ఫా న్యూస్ తెలుగు.`
+      : `${districtName} - ${latestLabel} | ${appName}`,
     url: url,
     type: 'website',
+    language: lang,
+    locations: [districtName],
     breadcrumbs: [
-      { name: 'హోమ్', url: 'https://alfanews.app/' },
-      { name: 'జిల్లా వార్తలు', url: 'https://alfanews.app/category/districts' },
+      { name: t(lang, 'home_tab'), url: 'https://alfanews.app/' },
+      { name: t(lang, 'district_news'), url: 'https://alfanews.app/category/districts' },
       { name: districtName, url: url },
     ],
   });

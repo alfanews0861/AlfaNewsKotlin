@@ -62,6 +62,28 @@ test('isNationalBroadcastCandidate strictly blocks district news and state-local
     }),
     false
   );
+
+  // AP/TS regional sports/education/temple stories (e.g. Visakhapatnam, Vizianagaram, Lokesh) must NEVER broadcast to KA/JK/MH
+  assert.equal(
+    isNationalBroadcastCandidate({
+      district: 'General',
+      category: 'Sports',
+      headlineEn: 'Eenadu Sports League cricket tournament begins in Visakhapatnam',
+      contentEn: 'The Eenadu Sports League 2026 cricket tournament kicked off grandly at Andhra Medical College ground in Visakhapatnam on Wednesday morning.',
+    }),
+    false
+  );
+
+  assert.equal(
+    isNationalBroadcastCandidate({
+      district: 'General',
+      category: 'Education',
+      detectedDistrict: 'విజయనగరం',
+      headlineEn: 'Educational loans remain out of reach for students',
+      contentEn: 'Students in the district are facing difficulties securing educational loans from local bank branches ahead of admissions.',
+    }),
+    false
+  );
 });
 
 test('parseBatchTranslationResponse validates target Unicode scripts and rejects foreign script contamination', () => {

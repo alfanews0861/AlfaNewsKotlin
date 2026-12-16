@@ -842,20 +842,71 @@ export const processReporterSubmission = onCall(async (request) => {
         }
 
         // Verify if the caller is an active verified reporter or staff
+        const ACTIVE_REPORTER_ROLES = new Set([
+            'REPORTER', 'STAFF_REPORTER', 'REGIONAL_INCHARGE', 'EDITOR', 'ADMIN', 'NEWS_DESK',
+            '2', '2.0', '3', '3.0', '4', '4.0', '5', '5.0', '6', '6.0', '7', '7.0'
+        ]);
+        const isActiveReporterData = (uData: Record<string, any> | undefined): boolean => {
+            if (!uData) return false;
+            if (uData.suspended === true || uData.previouslyDowngraded === true) return false;
+            const roleStr = String(uData.role || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+            return ACTIVE_REPORTER_ROLES.has(roleStr);
+        };
+
         let isVerifiedReporter = false;
         let callerAssignedMandal = "";
         let callerStateCode = "";
+        let callerData: Record<string, any> | undefined;
         const callerDoc = await db.collection('users').doc(authUid).get();
         if (callerDoc.exists) {
-            const uData = callerDoc.data() || {};
-            const roleStr = String(uData.role || '').toUpperCase();
-            const isSuspended = uData.suspended === true || uData.previouslyDowngraded === true;
-            isVerifiedReporter = !isSuspended && [
-                'REPORTER', 'STAFF_REPORTER', 'REGIONAL_INCHARGE', 'EDITOR', 'ADMIN', 'NEWS_DESK',
-                '2', '2.0', '3', '3.0', '4', '4.0', '5', '5.0', '6', '6.0', '7', '7.0', 2, 3, 4, 5, 6, 7
-            ].includes(roleStr);
-            callerAssignedMandal = String(uData.assignedMandal || uData.mandal || '').trim();
-            callerStateCode = String(uData.stateCode || uData.state || '').trim();
+            callerData = callerDoc.data() || {};
+            isVerifiedReporter = isActiveReporterData(callerData);
+            callerAssignedMandal = String(callerData.assignedMandal || callerData.mandal || '').trim();
+            callerStateCode = String(callerData.stateCode || callerData.state || '').trim();
+        }
+
+        // Fallback: If UID was created via a different auth provider (e.g. Google vs Phone)
+        // and client login fell back to role: 'SUBSCRIBER' due to Firestore rules,
+        // verify against the caller's Firebase-Auth-verified phone/email in users collection.
+        const callerSuspended = callerData?.suspended === true || callerData?.previouslyDowngraded === true;
+        if (!isVerifiedReporter && !callerSuspended) {
+            try {
+                const tokenPhone = String((request.auth?.token as any)?.phone_number || '').trim();
+                const tokenEmail = (request.auth?.token as any)?.email_verified === true
+                    ? String((request.auth?.token as any)?.email || '').trim()
+                    : '';
+                const lookupChecks: Array<[string, string]> = [];
+                if (tokenPhone) {
+                    lookupChecks.push(['phone', tokenPhone]);
+                    const digits = tokenPhone.replace(/\D/g, '');
+                    if (digits.length >= 10) {
+                        const last10 = digits.slice(-10);
+                        lookupChecks.push(['phone', last10], ['phone', `+91${last10}`]);
+                    }
+                }
+                if (tokenEmail) {
+                    lookupChecks.push(['email', tokenEmail]);
+                }
+
+                for (const [field, val] of lookupChecks) {
+                    if (isVerifiedReporter) break;
+                    const snap = await db.collection('users').where(field, '==', val).limit(5).get();
+                    for (const doc of snap.docs) {
+                        const d = doc.data();
+                        if (isActiveReporterData(d)) {
+                            isVerifiedReporter = true;
+                            if (!callerAssignedMandal) callerAssignedMandal = String(d.assignedMandal || d.mandal || '').trim();
+                            if (!callerStateCode) callerStateCode = String(d.stateCode || d.state || '').trim();
+                            if (callerDoc.exists && String(callerData?.role || '').toUpperCase() === 'SUBSCRIBER') {
+                                await db.collection('users').doc(authUid).set({ role: d.role }, { merge: true }).catch(() => {});
+                            }
+                            break;
+                        }
+                    }
+                }
+            } catch (lookupErr: any) {
+                console.warn(`[REPORTER_SUBMISSION] Fallback reporter lookup skipped:`, lookupErr?.message);
+            }
         }
 
         const reporterId = authUid;

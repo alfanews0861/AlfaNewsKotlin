@@ -284,7 +284,7 @@ const GENERIC_IMAGE_PATTERNS = [
     'etv_logo', 'bharat_logo', 'hmtv_logo', 'mahaa_logo', '10tv_logo', 'ap7am_logo',
     'telugustop_logo', 'tv5_logo', 'ntv_logo', 'aajtak_logo', 'news18_logo',
     'greatandhra_logo', 'gulte_logo', 'thehindu_logo', 'deccanchronicle_logo', 'watermark', 'banner_logo',
-    'static.toiimg.com/photo/108381831', 'static.toiimg.com/photo/4752938',
+    'static.toiimg.com/photo/108381831', 'static.toiimg.com/photo/4752938', 'static.toiimg.com/photo/118390705', 'static.toiimg.com/photo/122244803',
     'scorecardresearch.com', 'google-analytics', 'facebook.com/tr',
     'assets/_images/logos/', 'assets/_images/banners/', '_site.webp', 'e-paper.webp', 'bell-icon.webp', 'gg-pref.gif',
     'andhra-pradesh-logo.webp', 'telangana-logo.webp', 'eenadu.webp',
@@ -1812,7 +1812,7 @@ let currentModelIndex = 0;
 // ============================================================================
 // MEDIA STORAGE UTILS
 // ============================================================================
-const ALFA_NEWS_LOGO = "https://alfanews.app/logo.png";
+const ALFA_NEWS_LOGO = "https://wsrv.nl/?url=https%3A%2F%2Falfanews.app%2Fdefault_news_image.jpg&w=640&output=webp&q=75";
 const FORCE_SCRAPER_STORAGE_UPLOAD = process.env.FORCE_SCRAPER_STORAGE_UPLOAD === 'true';
 
 /**
@@ -2798,7 +2798,11 @@ const GLOBAL_CATEGORIES = [
 
 // Pure universal/global categories that must NEVER be tagged as a local district news
 const PURE_GLOBAL_CATEGORIES = [
-    "Sports", "Cinema", "National", "International"
+    "Sports", "Cinema", "Entertainment", "National", "International",
+    "Education", "Lifestyle", "Life Style", "Technology", "Business",
+    "Health", "Agriculture", "General", "Relations",
+    "క్రీడలు", "సినిమా", "వినోదం", "జాతీయం", "అంతర్జాతీయం",
+    "విద్య", "టెక్నాలజీ", "వ్యాపారం", "ఆరోగ్యం", "వ్యవసాయం", "జనరల్"
 ];
 
 const DISTRICT_MAPPING = [
@@ -3133,15 +3137,25 @@ async function processSingleWebSource(doc, signal = null) {
                         category = TELUGU_CATEGORY_MAP[source.category] || source.category || 'Local';
                     }
 
+                    const isExplicitNationalSource =
+                        source.isNationalSource === true ||
+                        source.newsScope === 'NATIONAL' ||
+                        (!source.state && !source.stateCode && !source.district);
+
                     // 🎯 SMART DISTRICT RESOLUTION:
-                    // When scanning district pages, if sports, cinema, national or another district's news appears,
-                    // do NOT tag it with the source's district! Assign its actual location/district or General.
-                    const detected = detectDistrict(parsed.location, (parsed.headline || '') + ' ' + (extracted.body || ''), earlySourceTarget.stateCode);
+                    // Explicit NATIONAL sources (e.g. Bollywood, Health, Sports, Sex & Relations, National)
+                    // are always fixed as General/National; State/District sources resolve district normally.
+                    const detected = isExplicitNationalSource
+                        ? null
+                        : detectDistrict(parsed.location, (parsed.headline || '') + ' ' + (extracted.body || ''), earlySourceTarget.stateCode);
 
                     let finalDistrict = "General";
-                    let finalState = earlySourceTarget.stateCode || source.state || null;
+                    let finalState = isExplicitNationalSource ? null : (earlySourceTarget.stateCode || source.state || null);
 
-                    if (PURE_GLOBAL_CATEGORIES.includes(category)) {
+                    if (isExplicitNationalSource) {
+                        finalDistrict = "General";
+                        finalState = null;
+                    } else if (PURE_GLOBAL_CATEGORIES.includes(category)) {
                         finalDistrict = "General";
                     } else if (detected) {
                         finalDistrict = detected.canonical;
@@ -3300,7 +3314,9 @@ async function processSingleWebSource(doc, signal = null) {
                         isTopLeaderNews,
                     });
 
-                    const scraperTarget = resolveScraperTarget(source, finalState);
+                    const candidateTarget = resolveScraperTarget(source, finalState);
+                    // Never write text generated in targetLang (e.g. Telugu) into another language's collection (e.g. news_hi / news_en)
+                    const scraperTarget = candidateTarget.language === targetLang ? candidateTarget : earlySourceTarget;
                     const docRef = db.collection(scraperTarget.collectionName).doc();
                     const newsPayload = sanitizeFirestoreData({
                         headline: buildLocalizedTextMap(cleanedHeadline, parsed.headlineEn || '', scraperTarget.language),
@@ -3345,24 +3361,27 @@ async function processSingleWebSource(doc, signal = null) {
                     });
 
                     batch.set(docRef, newsPayload);
-                    broadcastQueue.push({
-                        article: {
-                            headlineEn: parsed.headlineEn || '',
-                            contentEn: rawContentEn || parsed.contentEn || '',
-                            headlineLocal: cleanedHeadline,
-                            contentLocal: cleanedContent,
-                            category,
-                            categories: [...new Set([...categoriesList, category])].filter(Boolean),
-                            district: finalDistrict,
-                            location: parsed.location || finalDistrict || 'General',
-                            storyFingerprint: parsed.storyFingerprint || '',
-                            sourceUrl: link,
-                            qualityScore: notifMeta.qualityScore,
-                        },
-                        sourceLanguage: scraperTarget.language,
-                        sourceCollection: scraperTarget.collectionName,
-                        basePayload: newsPayload,
-                    });
+                    if (isExplicitNationalSource) {
+                        broadcastQueue.push({
+                            article: {
+                                headlineEn: parsed.headlineEn || '',
+                                contentEn: rawContentEn || parsed.contentEn || '',
+                                headlineLocal: cleanedHeadline,
+                                contentLocal: cleanedContent,
+                                category,
+                                categories: [...new Set([...categoriesList, category])].filter(Boolean),
+                                district: finalDistrict,
+                                isExplicitNationalSource: true,
+                                location: parsed.location || finalDistrict || 'General',
+                                storyFingerprint: parsed.storyFingerprint || '',
+                                sourceUrl: link,
+                                qualityScore: notifMeta.qualityScore,
+                            },
+                            sourceLanguage: scraperTarget.language,
+                            sourceCollection: scraperTarget.collectionName,
+                            basePayload: newsPayload,
+                        });
+                    }
                     await markUrlAsProcessed(link);
                     if (parsed.headline) {
                         recentHeadlinesMemoryCache.push(parsed.headline);
@@ -4449,7 +4468,9 @@ async function processSingleTwitterFeed(doc, signal = null) {
                         isTopLeaderNews,
                     });
 
-                    const socialTarget = resolveScraperTarget(feed, finalState);
+                    const candidateSocialTarget = resolveScraperTarget(feed, finalState);
+                    // Never write text generated in earlySocialTarget.language into another language's collection
+                    const socialTarget = candidateSocialTarget.language === earlySocialTarget.language ? candidateSocialTarget : earlySocialTarget;
                     const docRef = db.collection(socialTarget.collectionName).doc();
                     const newsPayload = sanitizeFirestoreData({
                         headline: buildLocalizedTextMap(cleanedHeadline, parsed.headlineEn || '', socialTarget.language),
