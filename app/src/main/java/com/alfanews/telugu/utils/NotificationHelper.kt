@@ -154,9 +154,10 @@ object NotificationHelper {
 
     /**
      * యూజర్ ఎంచుకున్న రాష్ట్రం మరియు భాషకు అనుగుణంగా FCM ఎడిషన్ టాపిక్‌కు సబ్‌స్క్రయిబ్ చేస్తుంది.
-     * - AP/TS యూజర్లు legacy `all_users` + `breaking_news` + `edition_te_ap`/`edition_te_ts` లో ఉంటారు.
-     * - కొత్త 7 రాష్ట్రాల యూజర్లు (UP/PB/UK/GA/MN/HP/GJ) తమ స్థానిక భాష టాపిక్ (`edition_hi_up`, `edition_pa_pb`, `edition_gu_gj` మొ.)
-     *   లో మాత్రమే సబ్‌స్క్రయిబ్ అవుతారు మరియు తెలుగు `all_users` నుండి అన్‌సబ్‌స్క్రయిబ్ అవుతారు.
+     * AP, TS సహా మొత్తం 36 రాష్ట్రాలు/UTలకు ఒకే కఠినమైన విధానం:
+     * - సొంత రాష్ట్ర టాపిక్ (`edition_<lang>_<state>`, ఉదా: `edition_te_ap`, `edition_te_ts`, `edition_hi_up`)
+     * - భాషా పరమైన జాతీయ బ్రేకింగ్ టాపిక్ (`news_lang_<lang>`, ఉదా: `news_lang_te`)
+     * - పాత ఉమ్మడి `all_users` మరియు `breaking_news` నుండి అన్‌సబ్‌స్క్రయిబ్ అవుతుంది (AP ↔ TS క్రాస్-స్టేట్ లీక్ 0%).
      */
     suspend fun syncEditionTopic(
         context: Context,
@@ -181,29 +182,19 @@ object NotificationHelper {
             messaging.subscribeToTopic(primaryTopic).await()
             prefs.subscribedEditionTopic = primaryTopic
 
-            val isLegacyTeluguState = resolvedState == StateCode.AP || resolvedState == StateCode.TS
-            if (isLegacyTeluguState) {
-                try { messaging.subscribeToTopic("all_users").await() } catch (_: Exception) {}
-                try { messaging.subscribeToTopic("breaking_news").await() } catch (_: Exception) {}
-                if (!prevLangTopic.isNullOrBlank()) {
-                    try { messaging.unsubscribeFromTopic(prevLangTopic).await() } catch (_: Exception) {}
-                    prefs.subscribedLanguageTopic = null
-                }
-            } else {
-                // Prevent Telugu AP/TS scheduled & breaking pushes from reaching non-AP/TS readers,
-                // and subscribe to the language-scoped national breaking topic (news_lang_<lang>).
-                try { messaging.unsubscribeFromTopic("all_users").await() } catch (_: Exception) {}
-                try { messaging.unsubscribeFromTopic("breaking_news").await() } catch (_: Exception) {}
-                val targetLangTopic = "news_lang_${targetLang.code}"
-                if (!prevLangTopic.isNullOrBlank() && prevLangTopic != targetLangTopic) {
-                    try { messaging.unsubscribeFromTopic(prevLangTopic).await() } catch (_: Exception) {}
-                }
-                try {
-                    messaging.subscribeToTopic(targetLangTopic).await()
-                    prefs.subscribedLanguageTopic = targetLangTopic
-                } catch (_: Exception) {}
+            // Strictly isolate ALL 36 regions (including AP vs TS): unsubscribe from legacy shared all_users / breaking_news
+            try { messaging.unsubscribeFromTopic("all_users").await() } catch (_: Exception) {}
+            try { messaging.unsubscribeFromTopic("breaking_news").await() } catch (_: Exception) {}
+
+            val targetLangTopic = "news_lang_${targetLang.code}"
+            if (!prevLangTopic.isNullOrBlank() && prevLangTopic != targetLangTopic) {
+                try { messaging.unsubscribeFromTopic(prevLangTopic).await() } catch (_: Exception) {}
             }
-            android.util.Log.d("NotificationHelper", "Synced edition topic: $primaryTopic (state=${resolvedState.code}, lang=${targetLang.code})")
+            try {
+                messaging.subscribeToTopic(targetLangTopic).await()
+                prefs.subscribedLanguageTopic = targetLangTopic
+            } catch (_: Exception) {}
+            android.util.Log.d("NotificationHelper", "Synced edition topic: $primaryTopic + $targetLangTopic (state=${resolvedState.code}, lang=${targetLang.code})")
         } catch (e: Exception) {
             android.util.Log.e("NotificationHelper", "Error in syncEditionTopic: ${e.message}")
         }

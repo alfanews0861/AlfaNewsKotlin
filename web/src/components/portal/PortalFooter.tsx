@@ -121,14 +121,14 @@ export const PortalFooter: React.FC<PortalFooterProps> = ({
                   • {t(langCode, 'latest_news')}
                 </button>
               </li>
-              {(effectiveState === 'AP' || (!isRegionLocked && effectiveState === 'TS')) && (
+              {effectiveState === 'AP' && (
                 <li>
                   <button onClick={() => onSelectCategory('ఆంధ్రప్రదేశ్')} className="hover:text-red-400 transition-colors text-left">
                     • {t(langCode, 'andhra_pradesh')}
                   </button>
                 </li>
               )}
-              {(effectiveState === 'TS' || (!isRegionLocked && effectiveState === 'AP')) && (
+              {effectiveState === 'TS' && (
                 <li>
                   <button onClick={() => onSelectCategory('తెలంగాణ')} className="hover:text-red-400 transition-colors text-left">
                     • {t(langCode, 'telangana')}

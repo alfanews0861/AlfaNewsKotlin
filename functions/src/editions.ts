@@ -698,14 +698,48 @@ export const EDITIONS: Record<StateCode, BackendEditionConfig> = {
 
 // Build state-aware district index & explicit ambiguous district set to prevent cross-state misrouting
 // (e.g. Hamirpur in UP vs HP; Bilaspur in HP vs CG; Balrampur in UP vs CG; Pratapgarh in UP vs RJ; Bijapur in CG vs KA)
+const AP_DISTRICT_ALIASES_FOR_INDEX: string[] = [
+  'guntur', 'vijayawada', 'ntr', 'visakhapatnam', 'vizag', 'tirupati', 'tirumala', 'kakinada',
+  'east godavari', 'rajahmundry', 'rajamahendravaram', 'west godavari', 'bhimavaram', 'konaseema',
+  'dr br ambedkar konaseema', 'amalapuram', 'eluru', 'krishna', 'machilipatnam', 'prakasam', 'ongole',
+  'markapur', 'markapuram', 'polavaram', 'madanapalle', 'madanapalli', 'bapatla', 'palnadu',
+  'narasaraopet', 'sri sathya sai', 'puttaparthi', 'annamayya', 'rayachoti', 'chittoor', 'nandyal',
+  'kurnool', 'kadapa', 'ysr kadapa', 'anantapur', 'ananthapur', 'srikakulam', 'vizianagaram',
+  'alluri sitharama raju', 'alluri sitarama raju', 'asr district', 'paderu', 'araku',
+  'parvathipuram manyam', 'parvathipuram', 'nellore', 'spsr nellore', 'sri potti sriramulu nellore',
+  'విజయవాడ', 'రాజమండ్రి', 'రాజమహేంద్రవరం', 'భీమవరం', 'అమలాపురం', 'డాక్టర్ బి.ఆర్. అంబేద్కర్ కోనసీమ',
+  'మచిలీపట్నం', 'ఒంగోలు', 'నరసరావుపేట', 'పుట్టపర్తి', 'రాయచోటి', 'నెల్లూరు', 'కడప', 'వైఎస్సార్ కడప',
+  'విశాఖ', 'వైజాగ్', 'తిరుమల', 'పాడేరు', 'తూర్పుగోదావరి', 'పశ్చిమగోదావరి',
+];
+
+const TS_DISTRICT_ALIASES_FOR_INDEX: string[] = [
+  'hyderabad', 'secunderabad', 'cyberabad', 'warangal', 'hanamkonda', 'hanumakonda', 'khammam',
+  'karimnagar', 'nizamabad', 'nalgonda', 'mancherial', 'siddipet', 'suryapet', 'mahbubnagar',
+  'mahboobnagar', 'mahabubnagar', 'rangareddy', 'ranga reddy', 'medchal', 'medchal malkajgiri',
+  'malkajgiri', 'sangareddy', 'adilabad', 'bhadradri', 'bhadradri kothagudem', 'kothagudem',
+  'bhadrachalam', 'jagtial', 'jangaon', 'jayashankar bhupalpally', 'bhupalpally', 'jogulamba gadwal',
+  'gadwal', 'kamareddy', 'kumram bheem asifabad', 'asifabad', 'mahabubabad', 'medak', 'mulugu',
+  'nagarkurnool', 'nagar kurnool', 'narayanpet', 'nirmal', 'peddapalli', 'ramagundam',
+  'rajanna sircilla', 'sircilla', 'vikarabad', 'wanaparthy', 'yadadri bhuvanagiri', 'yadadri', 'bhuvanagiri',
+  'సికింద్రాబాద్', 'సైబరాబాద్', 'హనుమకొండ', 'కొత్తగూడెం', 'భద్రాచలం', 'భద్రాద్రి', 'భూపాలపల్లి',
+  'గద్వాల', 'ఆసిఫాబాద్', 'మహబూబ్‌నగర్', 'సిరిసిల్ల', 'భువనగిరి', 'యాదాద్రి', 'నల్లగొండ',
+  'నాగర్‌కర్నూల్', 'మేడ్చల్', 'మల్కాజిగిరి', 'రామగుండం',
+];
+
 const DISTRICT_TO_STATES = new Map<string, Set<StateCode>>();
+const addDistrictStateToken = (token: string, code: StateCode) => {
+  const low = token.trim().toLowerCase();
+  if (!low) return;
+  if (!DISTRICT_TO_STATES.has(low)) DISTRICT_TO_STATES.set(low, new Set<StateCode>());
+  DISTRICT_TO_STATES.get(low)!.add(code);
+};
 for (const code of ALL_STATE_CODES) {
   for (const distName of EDITIONS[code].districts) {
-    const low = distName.trim().toLowerCase();
-    if (!DISTRICT_TO_STATES.has(low)) DISTRICT_TO_STATES.set(low, new Set<StateCode>());
-    DISTRICT_TO_STATES.get(low)!.add(code);
+    addDistrictStateToken(distName, code);
   }
 }
+for (const tok of AP_DISTRICT_ALIASES_FOR_INDEX) addDistrictStateToken(tok, 'AP');
+for (const tok of TS_DISTRICT_ALIASES_FOR_INDEX) addDistrictStateToken(tok, 'TS');
 
 export const AMBIGUOUS_DISTRICTS: ReadonlySet<string> = new Set([
   'hamirpur', 'bilaspur', 'balrampur', 'pratapgarh', 'bijapur', 'aurangabad', 'lakhimpur', 'raigarh',
@@ -1117,6 +1151,111 @@ export const LOCAL_DISTRICT_CATEGORY_LABELS: ReadonlySet<string> = new Set([
   'ضلعی خبریں', 'ضلع', 'مقامی',
 ]);
 
+const AP_TEXT_IDENTIFIERS: string[] = [
+  'ఆంధ్రప్రదేశ్', 'ఆంధ్ర ప్రదేశ్', 'ఆంధ్ర', 'ఏపీ', 'అమరావతి', 'విజయవాడ', 'విశాఖ', 'వైజాగ్',
+  'విశాఖపట్నం', 'తిరుపతి', 'గుంటూరు', 'నెల్లూరు', 'కర్నూలు', 'కడప', 'కాకినాడ', 'రాజమండ్రి',
+  'రాజమహేంద్రవరం', 'అనంతపురం', 'చిత్తూరు', 'ఒంగోలు', 'ఏలూరు', 'శ్రీకాకుళం', 'విజయనగరం',
+  'మచిలీపట్నం', 'బాపట్ల', 'నంద్యాల', 'పోలవరం', 'వైసీపీ', 'వైఎస్ఆర్సిపి', 'వైఎస్ఆర్సీపీ',
+  'వైఎస్ఆర్', 'టిడిపి', 'టీడీపీ', 'జనసేన', 'కూటమి', 'చంద్రబాబు', 'పవన్ కళ్యాణ్', 'జగన్',
+  'జగన్మోహన్ రెడ్డి', 'లోకేష్', 'నారా లోకేష్', 'బొత్స', 'అచ్చెన్నాయుడు', 'అనిత',
+  'apsrtc', 'andhra pradesh', 'amaravati', 'vijayawada', 'visakhapatnam', 'tirupati',
+  'ysrcp', 'tdp', 'janasena', 'chandrababu',
+];
+
+const TS_TEXT_IDENTIFIERS: string[] = [
+  'తెలంగాణ', 'తెలంగాణా', 'హైదరాబాద్', 'సికింద్రాబాద్', 'వరంగల్', 'ఖమ్మం', 'కరీంనగర్',
+  'నిజామాబాద్', 'నల్గొండ', 'హన్మకొండ', 'హనుమకొండ', 'సంగారెడ్డి', 'సిద్దిపేట', 'మహబూబ్ నగర్',
+  'మహబూబ్‌నగర్', 'ఆదిలాబాద్', 'మంచిర్యాల', 'సూర్యాపేట', 'వికారాబాద్', 'భువనగిరి', 'యాదాద్రి',
+  'రంగారెడ్డి', 'మేడ్చల్', 'కొత్తగూడెం', 'జనగాం', 'ములుగు', 'గద్వాల', 'నిర్మల్', 'కామారెడ్డి',
+  'జగిత్యాల', 'పెద్దపల్లి', 'సిరిసిల్ల', 'వనపర్తి', 'నారాయణపేట', 'భూపాలపల్లి', 'రామగుండం',
+  'మిర్యాలగూడ', 'జిహెచ్ఎంసి', 'మూసీ', 'కాళేశ్వరం', 'ట్యాంక్ బండ్', 'రేవంత్', 'రేవంత్ రెడ్డి',
+  'బిఆర్ఎస్', 'బీఆర్ఎస్', 'టీఆర్ఎస్', 'టిఆర్ఎస్', 'కెసిఆర్', 'కేసీఆర్', 'కేటీఆర్', 'హరీష్ రావు',
+  'భట్టి విక్రమార్క', 'కోమటిరెడ్డి', 'ఈటల', 'బండి సంజయ్', 'కిషన్ రెడ్డి', 'పొంగులేటి',
+  'కొండా సురేఖ', 'సీతక్క', 'ఉత్తమ్ కుమార్', 'కల్వకుంట్ల', 'కవిత', 'శ్రీధర్ బాబు', 'దామోదర్ రాజనర్సింహ',
+  'ghmc', 'tsrtc', 'tgsrtc', 'telangana', 'hyderabad', 'secunderabad', 'warangal', 'karimnagar',
+  'khammam', 'revanth reddy', 'brs', 'trs', 'kcr', 'ktr',
+];
+
+function joinBackendLocalizedField(field: any): string {
+  if (!field) return '';
+  if (typeof field === 'string') return field;
+  return [
+    field.telugu, field.english, field.local,
+    field.hi, field.pa, field.gu, field.ta, field.kn, field.ml, field.mr, field.bn, field.or, field.as, field.ur,
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * Resolves the owning StateCode for a Firestore news post across all 36 regions,
+ * including sole-match AP vs TS inference for legacy `news` posts missing explicit state/district tags.
+ * Returns null for NATIONAL/universal or joint AP+TS stories.
+ */
+export function resolvePostEditionState(
+  data: Record<string, any> | null | undefined
+): StateCode | null {
+  if (!data) return null;
+  const rawStateCode = String(data.stateCode || data.state || '').trim().toUpperCase();
+  if (rawStateCode === 'NATIONAL' || rawStateCode === 'ALL' || data.isNationalBroadcast === true) {
+    return null;
+  }
+
+  const explicit = resolveStateCode(data.stateCode || data.state, data.district);
+  if (explicit) return explicit;
+
+  const tagCandidates: string[] = [];
+  if (Array.isArray(data.categories)) tagCandidates.push(...data.categories);
+  if (Array.isArray(data.tags)) tagCandidates.push(...data.tags);
+  if (Array.isArray(data.keywords)) tagCandidates.push(...data.keywords);
+  if (data.category) tagCandidates.push(String(data.category));
+  if (data.location) tagCandidates.push(String(data.location));
+  if (data.mandal) tagCandidates.push(String(data.mandal));
+
+  for (const cand of tagCandidates) {
+    const resolved = resolveStateCode(cand, cand);
+    if (resolved) return resolved;
+  }
+
+  const isUniversalTopicOnly = (() => {
+    const catStr = `${data.category || ''} ${Array.isArray(data.categories) ? data.categories.join(' ') : ''}`.toLowerCase();
+    return [
+      'national', 'జాతీయం', 'international', 'అంతర్జాతీయం', 'world',
+      'cinema', 'సినిమా', 'వినోదం', 'entertainment', 'movie',
+      'sports', 'క్రీడలు', 'స్పోర్ట్స్', 'cricket',
+      'technology', 'టెక్నాలజీ', 'devotional', 'భక్తి', 'lifestyle', 'జీవనశైలి',
+    ].some((kw) => catStr.includes(kw));
+  })();
+  if (isUniversalTopicOnly) {
+    return null;
+  }
+
+  const headlineAndLoc = [
+    joinBackendLocalizedField(data.headline),
+    data.location || '',
+    data.mandal || '',
+    ...(Array.isArray(data.tags) ? data.tags : []),
+    ...(Array.isArray(data.entities?.locations) ? data.entities.locations : []),
+    ...(Array.isArray(data.entities?.people) ? data.entities.people : []),
+  ].join(' ').toLowerCase();
+
+  if (headlineAndLoc.trim()) {
+    const hasAp = AP_TEXT_IDENTIFIERS.some((kw) => headlineAndLoc.includes(kw));
+    const hasTs = TS_TEXT_IDENTIFIERS.some((kw) => headlineAndLoc.includes(kw));
+    if (hasAp && !hasTs) return 'AP';
+    if (hasTs && !hasAp) return 'TS';
+    if (hasAp && hasTs) return null;
+  }
+
+  const bodySnippet = joinBackendLocalizedField(data.content).slice(0, 600).toLowerCase();
+  if (bodySnippet.trim()) {
+    const hasAp = AP_TEXT_IDENTIFIERS.some((kw) => bodySnippet.includes(kw));
+    const hasTs = TS_TEXT_IDENTIFIERS.some((kw) => bodySnippet.includes(kw));
+    if (hasAp && !hasTs) return 'AP';
+    if (hasTs && !hasAp) return 'TS';
+  }
+
+  return null;
+}
+
 /**
  * Strict Single-State Isolation Helper:
  * - Posts explicitly marked stateCode === 'NATIONAL' or isNationalBroadcast === true are allowed for ALL states.
@@ -1132,7 +1271,7 @@ export function isPostAllowedForStateEdition(
   if (rawStateCode === 'NATIONAL' || rawStateCode === 'ALL' || data.isNationalBroadcast === true) {
     return true;
   }
-  const postState = resolveStateCode(data.stateCode || data.state, data.district);
+  const postState = resolvePostEditionState(data);
   if (postState && postState !== targetState) {
     return false;
   }

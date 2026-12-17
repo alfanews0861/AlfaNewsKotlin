@@ -136,8 +136,26 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         // ఒకవేళ ఇది జిల్లా వార్త అయితే, అది యూజర్ ఎంచుకున్న ప్రస్తుత జిల్లాకు సంబంధించినదా కాదా అని తనిఖీ చేస్తాము.
         // వేరే జిల్లా వార్త అయితే సైలెంట్‌గా డ్రాప్ చేసి, ఆ టాపిక్ నుండి తక్షణమే అన్‌సబ్‌స్క్రయిబ్ చేస్తాము.
         val notifDistrict = remoteMessage.data["district"]
+        val notifStateCodeRaw = remoteMessage.data["stateCode"]
         val newsType = remoteMessage.data["newsType"]
         val fromTopic = remoteMessage.from?.removePrefix("/topics/") ?: ""
+
+        // 🛡️ STATE EDITION GATEKEEPER (Strictly isolates ALL 36 states including AP vs TS)
+        if (!notifStateCodeRaw.isNullOrBlank() && !notifStateCodeRaw.equals("NATIONAL", ignoreCase = true) && !notifStateCodeRaw.equals("ALL", ignoreCase = true)) {
+            val prefs = PreferenceManager.getInstance(applicationContext)
+            val userStateCode = prefs.getEffectiveStateCode()
+            val notifStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(notifStateCodeRaw, notifDistrict)
+            if (notifStateCode != null && notifStateCode != userStateCode) {
+                Log.w("MyFirebaseMsgService", "Foreign state notification dropped: ${notifStateCode.code} (user is in ${userStateCode.code})")
+                if (fromTopic.startsWith("edition_")) {
+                    serviceScope.launch {
+                        try { FirebaseMessaging.getInstance().unsubscribeFromTopic(fromTopic).await() } catch (_: Exception) {}
+                    }
+                }
+                return
+            }
+        }
+
         val isDistrictNews = newsType == "DISTRICT" || 
                              channelId == AppNotificationChannel.LOCAL.id || 
                              fromTopic.startsWith("district_")
@@ -290,18 +308,12 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         serviceScope.launch {
             try {
-                // AP/TS users only: legacy all_users / breaking_news topics (syncDistrictTopic/syncEditionTopic enforces edition topics)
-                val effectiveState = prefs.getEffectiveStateCode()
-                val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
-                if (isLegacyTelugu) {
-                    FirebaseMessaging.getInstance().subscribeToTopic("all_users").await()
-                    FirebaseMessaging.getInstance().subscribeToTopic("breaking_news").await()
-                } else {
-                    FirebaseMessaging.getInstance().unsubscribeFromTopic("all_users").await()
-                    FirebaseMessaging.getInstance().unsubscribeFromTopic("breaking_news").await()
-                }
+                // Strictly isolate ALL 36 regions (including AP vs TS): unsubscribe from legacy shared topics
+                FirebaseMessaging.getInstance().unsubscribeFromTopic("all_users").await()
+                FirebaseMessaging.getInstance().unsubscribeFromTopic("breaking_news").await()
 
-                // ✅ కేవలం యూజర్ ప్రస్తుత జిల్లాకు మాత్రమే సబ్‌స్క్రయిబ్ చేయడం (సురక్షిత సింక్ & క్లీనప్)
+                // ✅ కేవలం యూజర్ ప్రస్తుత ఎడిషన్ & జిల్లాకు మాత్రమే సబ్‌స్క్రయిబ్ చేయడం (సురక్షిత సింక్ & క్లీనప్)
+                NotificationHelper.syncEditionTopic(applicationContext)
                 val effectiveDistrict = prefs.getEffectiveDistrict() ?: prefs.userDistrict
                 NotificationHelper.syncDistrictTopic(applicationContext, effectiveDistrict)
 

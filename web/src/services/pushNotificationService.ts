@@ -78,33 +78,20 @@ async function syncEditionTopicsForToken(
   const editionTopic = getEditionTopic(resolvedState, storedLang);
   const prevEditionTopic = localStorage.getItem(STORAGE_EDITION_TOPIC_KEY);
   const prevLangTopic = localStorage.getItem(STORAGE_LANGUAGE_TOPIC_KEY);
-  const isLegacyTelugu = resolvedState === 'AP' || resolvedState === 'TS';
+  const langTopic = getLanguageTopic(resolvedState, storedLang);
 
-  const toSubscribe: string[] = [editionTopic];
-  const toUnsubscribe: string[] = [];
+  const toSubscribe: string[] = [editionTopic, langTopic];
+  // Strictly isolate all 36 states (including AP & TS): unsubscribe from legacy shared `all_users` / `breaking_news`
+  const toUnsubscribe: string[] = ['all_users', 'breaking_news'];
 
   if (prevEditionTopic && prevEditionTopic !== editionTopic) {
     toUnsubscribe.push(prevEditionTopic);
   }
-
-  if (isLegacyTelugu) {
-    toSubscribe.push('all_users', 'breaking_news');
-    if (prevLangTopic) {
-      toUnsubscribe.push(prevLangTopic);
-      localStorage.removeItem(STORAGE_LANGUAGE_TOPIC_KEY);
-    }
-  } else {
-    // Non-AP/TS Pan-India readers strictly unsubscribe from legacy Telugu all_users/breaking_news
-    // and subscribe to their state edition topic + language-scoped national breaking topic.
-    const langTopic = getLanguageTopic(resolvedState, storedLang);
-    toSubscribe.push(langTopic);
-    toUnsubscribe.push('all_users', 'breaking_news');
-    if (prevLangTopic && prevLangTopic !== langTopic) {
-      toUnsubscribe.push(prevLangTopic);
-    }
-    localStorage.setItem(STORAGE_LANGUAGE_TOPIC_KEY, langTopic);
+  if (prevLangTopic && prevLangTopic !== langTopic) {
+    toUnsubscribe.push(prevLangTopic);
   }
 
+  localStorage.setItem(STORAGE_LANGUAGE_TOPIC_KEY, langTopic);
   localStorage.setItem(STORAGE_EDITION_TOPIC_KEY, editionTopic);
 
   await Promise.all([

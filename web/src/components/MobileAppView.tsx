@@ -358,6 +358,7 @@ export const MobileAppView: React.FC<MobileAppViewProps> = ({
       {showPreferencesModal && (
         <PreferencesModal
           currentUser={currentUser}
+          activeState={activeState}
           onClose={() => setShowPreferencesModal(false)}
           onSave={() => {
             setShowPreferencesModal(false);

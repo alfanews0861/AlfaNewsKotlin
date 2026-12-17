@@ -10,6 +10,7 @@ import {
     NewsCollectionName,
     StateCode,
     resolveExpansionDistrict,
+    resolvePostEditionState,
     resolveStateCode,
     getCollectionForEdition,
     getEditionTopic,
@@ -698,6 +699,7 @@ export interface BreakingGateResult {
     reason?: string;
     isStatewide: boolean;
     canonicalDistrict: string | null;
+    resolvedState?: StateCode | null;
     targetTopic: string;
     limitDocName: string;
     maxLimit: number;
@@ -789,10 +791,12 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
         return baseFail('too_old', { ageHours, isLeaderBreaking, tone });
     }
 
-    // Scope resolution (strictly isolates Pan-India expansion editions from legacy AP/TS all_users)
+    // Scope resolution (strictly isolates ALL 36 regions — including AP vs TS — so state news never leaks across borders)
     const isStatewide = isStatewideOrBroadBreaking(after);
     const canonicalDistrict = getCanonicalDistrict(after?.district);
-    const resolvedState = resolveStateCode(after?.stateCode || after?.state, canonicalDistrict || after?.district);
+    const resolvedState =
+        resolveStateCode(after?.stateCode || after?.state, canonicalDistrict || after?.district) ||
+        resolvePostEditionState(after);
     const isExpansionEdition = Boolean(resolvedState && resolvedState !== 'AP' && resolvedState !== 'TS');
     const isNonTeluguCollection = docCol !== 'news';
     const isLocalDistrictBreaking = !isStatewide && !!canonicalDistrict;
@@ -800,29 +804,27 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
 
     let targetTopic: string;
     let limitDocName: string;
-    if (isStatewide || isExpansionEdition || isNonTeluguCollection) {
-        if (isExpansionEdition && resolvedState) {
-            targetTopic = getEditionTopic(resolvedState, docLang);
-            limitDocName = `notif_daily_breaking_${targetTopic}`;
-        } else if (isNonTeluguCollection) {
-            targetTopic = `news_lang_${docLang}`;
-            limitDocName = `notif_daily_breaking_${targetTopic}`;
-        } else if (isStatewide) {
-            targetTopic = 'all_users';
-            limitDocName = 'notif_daily_breaking';
-        } else {
-            targetTopic = isLocalDistrictBreaking ? getTopicName("district", canonicalDistrict!) : 'all_users';
-            limitDocName = isLocalDistrictBreaking ? `notif_daily_breaking_${districtSlug}` : 'notif_daily_breaking';
-        }
+    if (isLocalDistrictBreaking && !isExpansionEdition && !isNonTeluguCollection) {
+        targetTopic = getTopicName("district", canonicalDistrict!);
+        limitDocName = `notif_daily_breaking_${districtSlug}`;
+    } else if (resolvedState) {
+        const topicLang = (resolvedState === 'AP' || resolvedState === 'TS') && docLang !== 'en' ? 'te' : docLang;
+        targetTopic = getEditionTopic(resolvedState, topicLang);
+        limitDocName = `notif_daily_breaking_${targetTopic}`;
+    } else if (isNonTeluguCollection || docLang === 'te') {
+        targetTopic = `news_lang_${docLang || 'te'}`;
+        limitDocName = `notif_daily_breaking_${targetTopic}`;
     } else {
-        targetTopic = isLocalDistrictBreaking ? getTopicName("district", canonicalDistrict!) : 'all_users';
-        limitDocName = isLocalDistrictBreaking ? `notif_daily_breaking_${districtSlug}` : 'notif_daily_breaking';
+        targetTopic = 'all_users';
+        limitDocName = 'notif_daily_breaking';
     }
-    const maxLimit = (targetTopic === 'all_users' || isExpansionEdition || isNonTeluguCollection) ? 6 : 3;
+    const isEditionOrLangTopic = targetTopic.startsWith('edition_') || targetTopic.startsWith('news_lang_');
+    const maxLimit = (targetTopic === 'all_users' || isEditionOrLangTopic) ? 6 : 3;
 
     const scopeInfo = {
-        isStatewide: isStatewide || isExpansionEdition || isNonTeluguCollection,
+        isStatewide: isStatewide || isEditionOrLangTopic,
         canonicalDistrict,
+        resolvedState,
         targetTopic,
         limitDocName,
         maxLimit,
@@ -847,7 +849,9 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
         ? after.storyFingerprint.trim()
         : '';
 
-    const isLegacyGeneralDup = targetTopic === 'all_users' && (lastSentMap['general'] === postId || recentGeneralIds.includes(postId));
+    const isLegacyGeneralDup =
+        recentGeneralIds.includes(postId) ||
+        (targetTopic === 'all_users' && lastSentMap['general'] === postId);
     if (
         isLegacyGeneralDup ||
         lastSentMap[targetTopic] === postId ||
@@ -857,8 +861,7 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
     }
 
     // 5. Independent Per-Scope Cooldown — checked BEFORE quota increment!
-    // Legacy AP/TS statewide breaking: 45 min cooldown (`lastStateBreakingAt`, fallback `lastBreakingAt`)
-    // Expansion state/language breaking: 45 min per-edition cooldown (`lastEditionBreakingAt[targetTopic]`)
+    // Edition/language breaking (AP, TS, and all 34 other regions): 45 min per-edition cooldown (`lastEditionBreakingAt[targetTopic]`)
     // District breaking: 30 min cooldown per district (`lastDistrictBreakingAt[districtSlug]`)
     if (!isLifeThreatening) {
         if (targetTopic === 'all_users') {
@@ -867,7 +870,7 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
             if (lastStateMs > 0 && elapsedMin < 45) {
                 return baseFail('state_cooldown_active', scopeInfo);
             }
-        } else if (isExpansionEdition || isNonTeluguCollection) {
+        } else if (isEditionOrLangTopic) {
             const edMap = settingsData?.lastEditionBreakingAt || {};
             const lastEdMs = toEpochMillis(edMap[targetTopic]);
             const elapsedMin = (nowMs - lastEdMs) / (60 * 1000);
@@ -1052,13 +1055,15 @@ export const sendPersonalizedNotification = onSchedule({
     // 09:00 PM -> General Night Prime Roundup (all_users)
     // =========================================================================
 
-    // --- 1. General Notification — 7:30 AM, 10:30 AM, 4:00 PM, 9:00 PM ---
+    // --- 1. Legacy National/Universal Fallback on `all_users` — 7:30 AM, 10:30 AM, 4:00 PM, 9:00 PM ---
+    // Strictly National/Universal ONLY (NEVER AP-only or TS-only state news, protecting older APKs from cross-state leaks)
     if (activeSlot.type === 'GENERAL') {
-        let topNews = candidateMainNews.find((n: any) => !recentGeneralIds.includes(n.id) && isFreshFingerprint(n));
+        const universalMainPool = candidateMainNews.filter((n: any) => !resolvePostEditionState(n));
+        let topNews = universalMainPool.find((n: any) => !recentGeneralIds.includes(n.id) && isFreshFingerprint(n));
         if (!topNews) {
-            topNews = candidateMainNews.find((n: any) => !recentGeneralIds.includes(n.id))
-                || candidateMainNews.find((n: any) => lastSentMap['general'] !== n.id)
-                || candidateMainNews[0];
+            topNews = universalMainPool.find((n: any) => !recentGeneralIds.includes(n.id))
+                || universalMainPool.find((n: any) => lastSentMap['general'] !== n.id)
+                || universalMainPool[0];
         }
 
         if (topNews) {
@@ -1156,6 +1161,7 @@ export const sendPersonalizedNotification = onSchedule({
             const catNews = rankedPool.find((n: any) => {
                 const isCat = n.category === teluguCat || (Array.isArray(n.categories) && n.categories.includes(teluguCat));
                 return isCat &&
+                       !resolvePostEditionState(n) &&
                        lastSentMap['general'] !== n.id &&
                        lastSentMap[catKey] !== n.id &&
                        isFreshFingerprint(n);
@@ -1192,9 +1198,8 @@ export const sendPersonalizedNotification = onSchedule({
         }
     }
 
-    // --- 4. Pan-India Expansion Edition Topic Notifications (Config-gated across 34 non-AP/TS States & UTs) ---
-    // Reads ONLY collections whose language is enabled in settings/multi_state_config.notificationLanguages
-    // (bounded to limit(35) per enabled collection), strictly isolates each state, and supports NATIONAL broadcasts.
+    // --- 4. All-36-Region Edition Topic Notifications (AP, TS, and all 34 Pan-India States & UTs) ---
+    // Strictly isolates EVERY state (including AP vs TS) to its own edition_<lang>_<state> topic.
     const multiStateCfg = await loadMultiStateConfig(db);
     const activeNotifLangSet = new Set<string>(multiStateCfg.notificationLanguages);
     const activeExpansionCollections = EXPANSION_NEWS_COLLECTIONS.filter((colName) => {
@@ -1202,8 +1207,11 @@ export const sendPersonalizedNotification = onSchedule({
         return activeNotifLangSet.has(lang);
     });
 
-    const expansionStates: StateCode[] = ALL_STATE_CODES.filter((c) => c !== 'AP' && c !== 'TS');
+    const editionStatesToDispatch: StateCode[] = activeSlot.type === 'DISTRICT'
+        ? ALL_STATE_CODES.filter((c) => c !== 'AP' && c !== 'TS')
+        : ALL_STATE_CODES;
     const editionDocsByCollection = new Map<NewsCollectionName, any[]>();
+    editionDocsByCollection.set('news', rankedPool);
     await Promise.all(
         activeExpansionCollections.map(async (colName) => {
             try {
@@ -1236,10 +1244,11 @@ export const sendPersonalizedNotification = onSchedule({
         message: admin.messaging.Message;
     }> = [];
 
-    for (const stateCode of expansionStates) {
+    for (const stateCode of editionStatesToDispatch) {
         const edition = EDITIONS[stateCode];
+        const isApOrTs = stateCode === 'AP' || stateCode === 'TS';
         for (const targetLang of edition.supportedLanguages) {
-            if (!activeNotifLangSet.has(targetLang)) continue;
+            if (!activeNotifLangSet.has(targetLang) && !(isApOrTs && targetLang === 'te')) continue;
             const targetCollection = getCollectionForEdition(stateCode, targetLang);
             const pool = editionDocsByCollection.get(targetCollection) || [];
             if (pool.length === 0) continue;
@@ -1247,18 +1256,18 @@ export const sendPersonalizedNotification = onSchedule({
             const topicName = getEditionTopic(stateCode, targetLang);
             const dedupKey = topicName;
 
-            // Strictly isolate state-specific posts (NEVER send another state's local news);
+            // Strictly isolate state-specific posts (NEVER send AP to TS or TS to AP, or any state's local news elsewhere);
             // fallback ONLY to truly national/universal posts in the same language (st === null or NATIONAL).
             const stateSpecific = pool.filter((n: any) => {
                 const rawSt = String(n.stateCode || n.state || '').trim().toUpperCase();
                 if (rawSt === 'NATIONAL' || n.isNationalBroadcast === true) return false;
-                const st = resolveStateCode(n.stateCode || n.state, n.district);
+                const st = resolvePostEditionState(n);
                 return st === stateCode;
             });
             const universalSameLang = pool.filter((n: any) => {
                 const rawSt = String(n.stateCode || n.state || '').trim().toUpperCase();
                 if (rawSt === 'NATIONAL' || n.isNationalBroadcast === true) return true;
-                const st = resolveStateCode(n.stateCode || n.state, n.district);
+                const st = resolvePostEditionState(n);
                 return !st;
             });
             const candidates = stateSpecific.length > 0 ? stateSpecific : universalSameLang;
@@ -1395,6 +1404,7 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
         const news = {
             id: postId,
             ...after,
+            stateCode: gate.resolvedState || after.stateCode || "",
             district: gate.canonicalDistrict || after.district || ""
         };
 
@@ -1412,6 +1422,10 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             }
         );
         await admin.messaging().send(message);
+        if (resolvedTopic === 'news_lang_te') {
+            // Backward-compatible delivery for older Telugu APKs still on `all_users` (National/Universal only — never AP/TS state news)
+            await admin.messaging().send({ ...message, topic: 'all_users' }).catch(() => {});
+        }
 
         const lastSentMap = settingsData?.lastSentNewsIdMap || {};
         const recentGeneralIds: string[] = Array.isArray(settingsData?.recentGeneralIds) ? settingsData.recentGeneralIds : [];

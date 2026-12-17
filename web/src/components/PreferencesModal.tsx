@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { User } from '../types';
 import { db } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
+import { getStoredStateCode, resolveStateCode, type StateCode } from '../data/editions';
 
 const { doc, updateDoc } = _firestore as any;
 
@@ -23,13 +24,27 @@ const CATEGORIES = [
 
 interface PreferencesModalProps {
     currentUser: User | null;
+    activeState?: StateCode | string | null;
     onClose: () => void;
     onSave: (categories: string[]) => void;
 }
 
-const PreferencesModal: React.FC<PreferencesModalProps> = ({ currentUser, onClose, onSave }) => {
+const PreferencesModal: React.FC<PreferencesModalProps> = ({ currentUser, activeState, onClose, onSave }) => {
     const [selected, setSelected] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
+
+    const effectiveState: StateCode =
+        resolveStateCode(activeState) ||
+        resolveStateCode(currentUser?.stateCode || currentUser?.state, currentUser?.district) ||
+        getStoredStateCode();
+
+    const visibleCategories = useMemo(() => {
+        return CATEGORIES.filter((cat) => {
+            if (cat.id === 'AndhraPradesh' && effectiveState !== 'AP') return false;
+            if (cat.id === 'Telangana' && effectiveState !== 'TS') return false;
+            return true;
+        });
+    }, [effectiveState]);
 
     useEffect(() => {
         if (currentUser?.preferredCategories) {
@@ -86,7 +101,7 @@ const PreferencesModal: React.FC<PreferencesModalProps> = ({ currentUser, onClos
                 </div>
 
                 <div className="flex flex-wrap gap-3 mb-8 max-h-[50vh] overflow-y-auto no-scrollbar pb-4">
-                    {CATEGORIES.map(cat => (
+                    {visibleCategories.map(cat => (
                         <button
                             key={cat.id}
                             onClick={() => toggleCategory(cat.id)}

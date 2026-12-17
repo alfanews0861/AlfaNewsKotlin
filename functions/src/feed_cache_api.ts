@@ -987,7 +987,9 @@ export const getCachedFeed = onRequest(
                             : newsRef.where("approved", "==", true).where("district", "==", districtAliases[0]).orderBy("timestamp", "desc");
                         const distQuery = (portalStartAfter ? distBase.startAfter(portalStartAfter) : distBase).limit(reqLimit);
                         const distDocs = await safeQueryDocRecords(distQuery);
-                        const posts = distDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const posts = distDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
                             type: "portal",
@@ -1006,7 +1008,9 @@ export const getCachedFeed = onRequest(
                             : newsRef.where("approved", "==", true).where("categories", "array-contains", rawCats[0]).orderBy("timestamp", "desc");
                         const catQuery = (portalStartAfter ? catBase.startAfter(portalStartAfter) : catBase).limit(reqLimit);
                         const catDocs = await safeQueryDocRecords(catQuery);
-                        const posts = catDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const posts = catDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
                             type: "portal",
@@ -1025,7 +1029,9 @@ export const getCachedFeed = onRequest(
                             .orderBy("timestamp", "desc");
                         const stQuery = (portalStartAfter ? stBase.startAfter(portalStartAfter) : stBase).limit(reqLimit);
                         const stDocs = await safeQueryDocRecords(stQuery);
-                        const posts = stDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const posts = stDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
                             type: "portal",
@@ -1045,7 +1051,9 @@ export const getCachedFeed = onRequest(
                                 .startAfter(portalStartAfter)
                                 .limit(reqLimit)
                         );
-                        const posts = pageDocs.map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                        const posts = pageDocs
+                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
                             type: "portal",
@@ -1093,6 +1101,11 @@ export const getCachedFeed = onRequest(
                             safeQueryDocRecords(
                                 newsRef.where("approved", "==", true).where("categories", "array-contains", "Sports").orderBy("timestamp", "desc").limit(10)
                             ),
+                            stateAliases.length > 0
+                                ? safeQueryDocRecords(
+                                    newsRef.where("approved", "==", true).where("state", "in", stateAliases).orderBy("timestamp", "desc").limit(15)
+                                )
+                                : Promise.resolve([]),
                         ];
 
                     let primaryDocs = await safeQueryDocRecords(primaryQuery);
@@ -1108,7 +1121,7 @@ export const getCachedFeed = onRequest(
 
                     for (const docList of [primaryDocs, ...extraResults]) {
                         for (const d of docList) {
-                            if (!seen.has(d.id)) {
+                            if (!seen.has(d.id) && isPostAllowedForStateEdition(d.data, resolvedState)) {
                                 seen.add(d.id);
                                 merged.push(serializeSlimNewsPost(d.id, d.data, preferredLang));
                             }

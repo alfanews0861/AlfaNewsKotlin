@@ -256,9 +256,9 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
         expect(gunturBreaking.targetTopic).toBe(`district_${gunturSlug}`);
         expect(gunturBreaking.maxLimit).toBe(3);
 
-        // Statewide breaking -> NOT blocked by NTR's district cooldown!
-        const stateBreaking = evaluateBreakingGate({
-            postId: 'state_1',
+        // Statewide AP breaking -> routes strictly to edition_te_ap (NEVER leaks to TS / all_users), and is NOT blocked by NTR's district cooldown!
+        const apStateBreaking = evaluateBreakingGate({
+            postId: 'state_ap_1',
             after: {
                 headline: { telugu: 'ఏపీ బడ్జెట్ కీలక ప్రకటన' },
                 category: 'రాజకీయం',
@@ -271,9 +271,49 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
             nowMs: now,
             istHour: 14,
         });
-        expect(stateBreaking.allowed).toBe(true);
-        expect(stateBreaking.targetTopic).toBe('all_users');
-        expect(stateBreaking.maxLimit).toBe(6);
+        expect(apStateBreaking.allowed).toBe(true);
+        expect(apStateBreaking.targetTopic).toBe('edition_te_ap');
+        expect(apStateBreaking.maxLimit).toBe(6);
+
+        // Statewide TS breaking -> routes strictly to edition_te_ts and is NOT blocked by AP's edition cooldown
+        const tsStateBreaking = evaluateBreakingGate({
+            postId: 'state_ts_1',
+            after: {
+                headline: { telugu: 'తెలంగాణ బడ్జెట్ కీలక ప్రకటన' },
+                category: 'రాజకీయం',
+                district: 'తెలంగాణ',
+                isBreaking: true,
+                qualityScore: 9.0,
+                timestamp: now - 5 * 60 * 1000,
+            },
+            settingsData: {
+                ...settingsData,
+                lastEditionBreakingAt: { edition_te_ap: tenMinAgo },
+            },
+            nowMs: now,
+            istHour: 14,
+        });
+        expect(tsStateBreaking.allowed).toBe(true);
+        expect(tsStateBreaking.targetTopic).toBe('edition_te_ts');
+        expect(tsStateBreaking.maxLimit).toBe(6);
+
+        // National/Universal Telugu breaking -> routes to news_lang_te
+        const nationalBreaking = evaluateBreakingGate({
+            postId: 'nat_te_1',
+            after: {
+                headline: { telugu: 'భారత క్రికెట్ జట్టు చారిత్రాత్మక విజయం' },
+                category: 'క్రీడలు',
+                district: 'National',
+                isBreaking: true,
+                qualityScore: 9.0,
+                timestamp: now - 5 * 60 * 1000,
+            },
+            settingsData,
+            nowMs: now,
+            istHour: 14,
+        });
+        expect(nationalBreaking.allowed).toBe(true);
+        expect(nationalBreaking.targetTopic).toBe('news_lang_te');
     });
 
     test('Auto-expiring pause window allows notifications once pauseUntil has elapsed', () => {

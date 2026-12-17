@@ -277,7 +277,7 @@ class LocalNewsFeedViewModel(application: Application) : AndroidViewModel(applic
 
         // 1. పోస్ట్ యొక్క stateCode / state / district నుండి కచ్చితమైన StateCode గుర్తించడం
         val postStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
-            post.stateCode ?: post.state,
+            post.stateCode?.takeIf { it.isNotBlank() } ?: post.state,
             post.district
         ) ?: if (post.location.isNotBlank()) {
             com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(null, post.location)

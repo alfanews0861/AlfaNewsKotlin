@@ -114,15 +114,9 @@ class AlfaNewsApplication : Application(), SingletonImageLoader.Factory {
                 messaging.isAutoInitEnabled = true
                 val prefs = PreferenceManager.getInstance(this)
                 if (prefs.isNotificationsEnabled) {
-                    val effectiveState = prefs.getEffectiveStateCode()
-                    val isLegacyTelugu = effectiveState == StateCode.AP || effectiveState == StateCode.TS
-                    if (isLegacyTelugu) {
-                        messaging.subscribeToTopic("all_users")
-                        messaging.subscribeToTopic("breaking_news")
-                    } else {
-                        messaging.unsubscribeFromTopic("all_users")
-                        messaging.unsubscribeFromTopic("breaking_news")
-                    }
+                    // Strictly isolate ALL 36 regions (including AP vs TS): unsubscribe from legacy shared all_users / breaking_news
+                    messaging.unsubscribeFromTopic("all_users")
+                    messaging.unsubscribeFromTopic("breaking_news")
                     scope.launch(Dispatchers.IO) {
                         try {
                             val district = prefs.getEffectiveDistrict()

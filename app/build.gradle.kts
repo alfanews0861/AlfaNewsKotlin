@@ -17,8 +17,8 @@ android {
         applicationId = "com.alfanews.telugu"
         minSdk = 24
         targetSdk = 36
-        versionCode = 704
-        versionName = "Sree_6.5.1"
+        versionCode = 705
+        versionName = "Sree_6.5.2"
         multiDexEnabled = true
 
         val properties = Properties()

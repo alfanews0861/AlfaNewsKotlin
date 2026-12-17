@@ -754,11 +754,11 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const categoryPosts = useMemo(() => {
     const explicitStateSelected = resolveStateCode(selectedCategory);
     const basePool =
-      explicitStateSelected && !isRegionLocked
+      explicitStateSelected && isMultiStateStaff
         ? allPosts
         : stateFilteredPosts;
     return filterPostsByCategory(basePool, selectedCategory);
-  }, [allPosts, stateFilteredPosts, selectedCategory, isRegionLocked]);
+  }, [allPosts, stateFilteredPosts, selectedCategory, isMultiStateStaff]);
 
   // Load More handler for Category View (Pagination through database)
   const handleLoadMoreCategory = useCallback(async () => {

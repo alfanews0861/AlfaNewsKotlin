@@ -857,7 +857,7 @@ object EditionRegistry {
     }
 
     fun getCollectionForPost(post: NewsPost): String {
-        val st = resolveStateCode(post.stateCode ?: post.state, post.district)
+        val st = resolveStateCode(post.stateCode?.takeIf { it.isNotBlank() } ?: post.state, post.district)
         val lang = post.language?.let { Language.fromCode(it) }
         return getCollectionForEdition(st, lang)
     }

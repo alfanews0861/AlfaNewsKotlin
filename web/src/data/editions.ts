@@ -972,8 +972,38 @@ function indexDistrictToken(token: string, stateCode: StateCode) {
   set.add(stateCode);
 }
 
+const AP_DISTRICT_ALIASES_FOR_INDEX: string[] = [
+  'guntur', 'vijayawada', 'ntr', 'visakhapatnam', 'vizag', 'tirupati', 'tirumala', 'kakinada',
+  'east godavari', 'rajahmundry', 'rajamahendravaram', 'west godavari', 'bhimavaram', 'konaseema',
+  'dr br ambedkar konaseema', 'amalapuram', 'eluru', 'krishna', 'machilipatnam', 'prakasam', 'ongole',
+  'markapur', 'markapuram', 'polavaram', 'madanapalle', 'madanapalli', 'bapatla', 'palnadu',
+  'narasaraopet', 'sri sathya sai', 'puttaparthi', 'annamayya', 'rayachoti', 'chittoor', 'nandyal',
+  'kurnool', 'kadapa', 'ysr kadapa', 'anantapur', 'ananthapur', 'srikakulam', 'vizianagaram',
+  'alluri sitharama raju', 'alluri sitarama raju', 'asr district', 'paderu', 'araku',
+  'parvathipuram manyam', 'parvathipuram', 'nellore', 'spsr nellore', 'sri potti sriramulu nellore',
+  'విజయవాడ', 'రాజమండ్రి', 'రాజమహేంద్రవరం', 'భీమవరం', 'అమలాపురం', 'డాక్టర్ బి.ఆర్. అంబేద్కర్ కోనసీమ',
+  'మచిలీపట్నం', 'ఒంగోలు', 'నరసరావుపేట', 'పుట్టపర్తి', 'రాయచోటి', 'నెల్లూరు', 'కడప', 'వైఎస్సార్ కడప',
+  'విశాఖ', 'వైజాగ్', 'తిరుమల', 'పాడేరు', 'తూర్పుగోదావరి', 'పశ్చిమగోదావరి',
+];
+
+const TS_DISTRICT_ALIASES_FOR_INDEX: string[] = [
+  'hyderabad', 'secunderabad', 'cyberabad', 'warangal', 'hanamkonda', 'hanumakonda', 'khammam',
+  'karimnagar', 'nizamabad', 'nalgonda', 'mancherial', 'siddipet', 'suryapet', 'mahbubnagar',
+  'mahboobnagar', 'mahabubnagar', 'rangareddy', 'ranga reddy', 'medchal', 'medchal malkajgiri',
+  'malkajgiri', 'sangareddy', 'adilabad', 'bhadradri', 'bhadradri kothagudem', 'kothagudem',
+  'bhadrachalam', 'jagtial', 'jangaon', 'jayashankar bhupalpally', 'bhupalpally', 'jogulamba gadwal',
+  'gadwal', 'kamareddy', 'kumram bheem asifabad', 'asifabad', 'mahabubabad', 'medak', 'mulugu',
+  'nagarkurnool', 'nagar kurnool', 'narayanpet', 'nirmal', 'peddapalli', 'ramagundam',
+  'rajanna sircilla', 'sircilla', 'vikarabad', 'wanaparthy', 'yadadri bhuvanagiri', 'yadadri', 'bhuvanagiri',
+  'సికింద్రాబాద్', 'సైబరాబాద్', 'హనుమకొండ', 'కొత్తగూడెం', 'భద్రాచలం', 'భద్రాద్రి', 'భూపాలపల్లి',
+  'గద్వాల', 'ఆసిఫాబాద్', 'మహబూబ్‌నగర్', 'సిరిసిల్ల', 'భువనగిరి', 'యాదాద్రి', 'నల్లగొండ',
+  'నాగర్‌కర్నూల్', 'మేడ్చల్', 'మల్కాజిగిరి', 'రామగుండం',
+];
+
 for (const d of AP_DISTRICTS) indexDistrictToken(d, 'AP');
 for (const d of TS_DISTRICTS) indexDistrictToken(d, 'TS');
+for (const tok of AP_DISTRICT_ALIASES_FOR_INDEX) indexDistrictToken(tok, 'AP');
+for (const tok of TS_DISTRICT_ALIASES_FOR_INDEX) indexDistrictToken(tok, 'TS');
 
 for (const stateCode of Object.keys(EXPANSION_LOCATIONS) as ExpansionStateCode[]) {
   for (const entry of EXPANSION_LOCATIONS[stateCode]) {

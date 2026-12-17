@@ -334,7 +334,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         // 1. Strict State Isolation across all 36 states (including AP vs TS, regardless of isGlobal)
         if (userStateCode != null && userState != "BOTH") {
             val postStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
-                post.stateCode ?: post.state,
+                post.stateCode?.takeIf { it.isNotBlank() } ?: post.state,
                 post.district
             )
             if (postStateCode != null && postStateCode != userStateCode) {
@@ -354,7 +354,7 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
         if (post.type == "greeting" || post.type == "history" || post.type == "cartoon") {
             if (post.type == "cartoon" && userStateCode != null && userState != "BOTH") {
                 val cartoonStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(
-                    post.stateCode ?: post.state,
+                    post.stateCode?.takeIf { it.isNotBlank() } ?: post.state,
                     post.district
                 )
                 if (cartoonStateCode != null && cartoonStateCode != userStateCode) return false
@@ -1194,11 +1194,9 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
 
     private fun selectMatchingActiveSurvey(surveys: List<NewsPost>, currentDist: String?): NewsPost? {
         if (surveys.isEmpty()) return null
-        val userState: String? = when {
-            currentDist == null -> null
-            currentDist == "హైదరాబాద్" -> AnalyticsService.getStateEngagementRatio()
-            else -> mapDistrictToState(currentDist)
-        }
+        val userStateCode = com.alfanews.telugu.utils.EditionRegistry.resolveStateCode(prefs.selectedState, currentDist)
+        val userState: String? = userStateCode?.let { com.alfanews.telugu.utils.EditionRegistry.EDITIONS[it]?.nameEn }
+            ?: mapDistrictToState(currentDist)
 
         return surveys.firstOrNull { survey ->
             if (survey.isExpired) return@firstOrNull false
@@ -1472,21 +1470,31 @@ class NewsFeedViewModel(application: Application) : AndroidViewModel(application
              i = i + 1
          }
          
+         val catText = "${post.category} ${post.categories.joinToString(" ")}".lowercase()
+         val isUniversalTopic = listOf(
+             "national", "జాతీయం", "international", "అంతర్జాతీయం", "world",
+             "cinema", "సినిమా", "వినోదం", "entertainment", "movie",
+             "sports", "క్రీడలు", "స్పోర్ట్స్", "cricket",
+             "technology", "టెక్నాలజీ", "devotional", "భక్తి", "lifestyle", "జీవనశైలి"
+         ).any { catText.contains(it) }
+         if (isUniversalTopic) return null
+
          // 3. Entity/Keyword Inference from Headline & Content
          val text = "${post.headline.telugu} ${post.content.telugu}"
          
          val tsTerms = listOf(
              "రేవంత్", "కేసీఆర్", "కేటీఆర్", "హరీష్ రావు", "కోమటిరెడ్డి", "విక్రమార్క", 
-             "ఈటల", "బండి సంజయ్", "కిషన్ రెడ్డి", "బీఆర్ఎస్", "బిఆర్ఎస్", "TRS", "తెలంగాణ"
+             "ఈటల", "బండి సంజయ్", "కిషన్ రెడ్డి", "బీఆర్ఎస్", "బిఆర్ఎస్", "TRS", "తెలంగాణ", "హైదరాబాద్"
          )
          val apTerms = listOf(
              "చంద్రబాబు", "పవన్ కళ్యాణ్", "జనసేన", "లోకేష్", "జగన్", "వైసీపీ", 
-             "YSRCP", "టీడీపీ", "TDP", "ఆంధ్రప్రదేశ్", "వైఎస్ఆర్", "అనిత"
+             "YSRCP", "టీడీపీ", "TDP", "ఆంధ్రప్రదేశ్", "వైఎస్ఆర్", "అనిత", "అమరావతి"
          )
 
-         // Use a word-boundary match or just contains for speed in a feed
-         if (tsTerms.any { text.contains(it, ignoreCase = true) }) return "Telangana"
-         if (apTerms.any { text.contains(it, ignoreCase = true) }) return "Andhra Pradesh"
+         val hasTs = tsTerms.any { text.contains(it, ignoreCase = true) }
+         val hasAp = apTerms.any { text.contains(it, ignoreCase = true) }
+         if (hasTs && !hasAp) return "Telangana"
+         if (hasAp && !hasTs) return "Andhra Pradesh"
          
          return null
      }

@@ -10,6 +10,7 @@ import {
   resolveExpansionDistrict,
   getEditionTopic,
   getLocalizedField,
+  isPostAllowedForStateEdition,
   isRtlLanguage,
 } from './editions';
 import { areMandalsMatching, extractDistrictAndMandal } from './location_data';
@@ -166,5 +167,46 @@ describe('Backend 36-Region Pan-India Multi-Edition Registry & Location Hierarch
       seenTopics.add(computed);
     }
     expect(seenTopics.size).toBe(34);
+  });
+
+  test('strictly isolates AP vs TS even with English district names or missing state fields', () => {
+    expect(resolveStateCode(null, 'Guntur')).toBe('AP');
+    expect(resolveStateCode(null, 'Vijayawada')).toBe('AP');
+    expect(resolveStateCode(null, 'Hyderabad')).toBe('TS');
+    expect(resolveStateCode(null, 'Warangal')).toBe('TS');
+
+    const englishGunturPost = {
+      district: 'Guntur',
+      category: 'Politics',
+      headline: { telugu: 'గుంటూరులో కీలక సమావేశం' },
+    };
+    expect(isPostAllowedForStateEdition(englishGunturPost, 'AP')).toBe(true);
+    expect(isPostAllowedForStateEdition(englishGunturPost, 'TS')).toBe(false);
+
+    const englishHydPost = {
+      district: 'Hyderabad',
+      category: 'Politics',
+      headline: { telugu: 'హైదరాబాద్‌లో సీఎం సమీక్ష' },
+    };
+    expect(isPostAllowedForStateEdition(englishHydPost, 'TS')).toBe(true);
+    expect(isPostAllowedForStateEdition(englishHydPost, 'AP')).toBe(false);
+
+    const untaggedApPolitics = {
+      state: '',
+      district: 'State',
+      category: 'రాజకీయం',
+      headline: { telugu: 'అమరావతిలో మంత్రి నారా లోకేష్ కీలక ప్రకటన' },
+    };
+    expect(isPostAllowedForStateEdition(untaggedApPolitics, 'AP')).toBe(true);
+    expect(isPostAllowedForStateEdition(untaggedApPolitics, 'TS')).toBe(false);
+
+    const nationalCinema = {
+      state: '',
+      district: 'National',
+      category: 'సినిమా',
+      headline: { telugu: 'హైదరాబాద్‌లో పాన్ ఇండియా సినిమా ఈవెంట్' },
+    };
+    expect(isPostAllowedForStateEdition(nationalCinema, 'AP')).toBe(true);
+    expect(isPostAllowedForStateEdition(nationalCinema, 'TS')).toBe(true);
   });
 });

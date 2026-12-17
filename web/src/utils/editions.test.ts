@@ -316,3 +316,39 @@ test('State In-Charge assignedState scoping filters all 13 collections & 36 stat
   assert.equal(doesRecordMatchAssignedScope({ stateCode: 'PB', district: 'Amritsar' }, districtOnlyIncharge), true);
   assert.equal(doesRecordMatchAssignedScope({ stateCode: 'PB', district: 'Ludhiana' }, districtOnlyIncharge), false);
 });
+
+test('Strict AP vs TS separation handles English district names and state-specific topical stories', () => {
+  assert.equal(resolveStateCode(null, 'Guntur'), 'AP');
+  assert.equal(resolveStateCode(null, 'Vijayawada'), 'AP');
+  assert.equal(resolveStateCode(null, 'Hyderabad'), 'TS');
+  assert.equal(resolveStateCode(null, 'Warangal'), 'TS');
+
+  const gunturEnglishPost: any = {
+    id: 'ap-gnt',
+    district: 'Guntur',
+    category: 'విద్య',
+    headline: { telugu: 'గుంటూరులో విద్యా శాఖ కీలక ప్రకటన' },
+  };
+  assert.equal(isPostAllowedForState(gunturEnglishPost, 'AP'), true);
+  assert.equal(isPostAllowedForState(gunturEnglishPost, 'TS'), false);
+
+  const untaggedTsAgriPost: any = {
+    id: 'ts-agri',
+    state: '',
+    district: 'State',
+    category: 'వ్యవసాయం',
+    headline: { telugu: 'తెలంగాణ రైతు భరోసా నిధుల విడుదలపై సీఎం రేవంత్ రెడ్డి సమీక్ష' },
+  };
+  assert.equal(isPostAllowedForState(untaggedTsAgriPost, 'TS'), true);
+  assert.equal(isPostAllowedForState(untaggedTsAgriPost, 'AP'), false);
+
+  const universalCinemaPost: any = {
+    id: 'univ-cin',
+    state: '',
+    district: 'National',
+    category: 'సినిమా',
+    headline: { telugu: 'హైదరాబాద్‌లో భారీ సినిమా ఈవెంట్' },
+  };
+  assert.equal(isPostAllowedForState(universalCinemaPost, 'AP'), true);
+  assert.equal(isPostAllowedForState(universalCinemaPost, 'TS'), true);
+});

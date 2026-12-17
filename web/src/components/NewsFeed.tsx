@@ -644,6 +644,7 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
       {showPreferences && (
           <PreferencesModal 
               currentUser={currentUser} 
+              activeState={effectiveState}
               onClose={() => setShowPreferences(false)} 
               onSave={() => {
                   // Reload feed with new preferences
