@@ -12,12 +12,10 @@ import ArticleViewPage from './ArticleViewPage';
 import PortalAdBanner from './PortalAdBanner';
 import PortalFooter from './PortalFooter';
 import Classifieds from '../Classifieds';
-import { Search, Loader2, MapPin, ArrowLeft, Hash } from 'lucide-react';
+import { Search, Loader2, ArrowLeft } from 'lucide-react';
 import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import {
   filterPostsByCategory,
-  AP_DISTRICTS,
-  TS_DISTRICTS,
   ALL_DISTRICTS,
   isDistrictMatch,
   isPostAllowedForState,
@@ -38,7 +36,6 @@ import {
   getStoredStateCode,
   isRegionSetupDone,
   validateLanguageForState,
-  LANGUAGE_LABELS,
   type LanguageCode,
 } from '../../data/editions';
 import { t } from '../../utils/translations';
@@ -940,19 +937,6 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     }
   }, [activeEditionState, allPosts, hasMoreHome, loadingMoreHome, mergePosts]);
 
-  // Identify if in district mode
-  const isDistrictCategory = selectedCategory === 'జిల్లా వార్తలు' || selectedCategory === 'districts_menu';
-
-  // Identify state for district view breadcrumbs
-  const districtState = useMemo(() => {
-    const resolved = resolveStateCode(selectedCategory);
-    if (resolved) return resolved;
-    if (AP_DISTRICTS.includes(selectedCategory)) return 'AP';
-    if (TS_DISTRICTS.includes(selectedCategory)) return 'TS';
-    if (isDistrictCategory) return districtTab;
-    return null;
-  }, [selectedCategory, isDistrictCategory, districtTab]);
-
   // Main Top Headlines for Homepage Slider (excludes mandal news & other states' news, prioritizes active state + universal/breaking)
   const mainTopPosts = useMemo(() => {
     const topPosts = stateFilteredPosts.filter((p) => {
@@ -981,11 +965,6 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
     return topPosts.length >= 3 ? topPosts.slice(0, 8) : stateFilteredPosts.slice(0, 8);
   }, [stateFilteredPosts, activeEditionState]);
-
-  const displayCategoryLabel = useMemo(
-    () => getLocalizedCategoryLabel(selectedCategory, langCode),
-    [selectedCategory, langCode, getLocalizedCategoryLabel]
-  );
 
   // Search filter (respects state isolation)
   const searchResults = useMemo(() => {
@@ -1032,6 +1011,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         onLoginClick={onLoginClick}
         onAdminClick={onAdminClick}
         selectedCategory={selectedCategory}
+        selectedDistrict={ALL_DISTRICTS.includes(selectedCategory) ? selectedCategory : undefined}
         onSelectCategory={handleSelectCategory}
         onSearchClick={() => setShowSearchModal(true)}
         onOpenClassifieds={() => handleSelectCategory('classifieds')}
@@ -1105,102 +1085,6 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           /* 3C. CATEGORY & DISTRICT VIEW (Slider + Grid + Sidebar)   */
           /* ======================================================= */
           <div className={`animate-fade-in ${bodyFont} space-y-8`}>
-            {/* Category / District Breadcrumb Header */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <div className={`flex items-center gap-2 text-xs text-red-600 ${headlineFont}`}>
-                    <span>{currentRoute.type === 'topic' ? '#' : EDITIONS[activeEditionState]?.nativeName}</span>
-                    {(districtState || isDistrictCategory) && (
-                      <>
-                        <span>•</span>
-                        <span>
-                          {EDITIONS[districtTab]?.nativeName || districtTab} — {t(langCode, 'district_news')}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <h1 className={`${headlineFont} text-2xl sm:text-3xl text-gray-950 mt-1 flex items-center gap-2`}>
-                    {currentRoute.type === 'topic' ? (
-                      <Hash className="w-6 h-6 text-red-600 shrink-0" />
-                    ) : (
-                      (districtState || isDistrictCategory) && <MapPin className="w-6 h-6 text-red-600" />
-                    )}
-                    <span>{currentRoute.type === 'topic' ? `#${selectedCategory}` : displayCategoryLabel}</span>
-                  </h1>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {categoryPosts.length} {t(langCode, 'latest_news')}
-                    {categoryLoading && ` (${t(langCode, 'loading_news')})`}
-                  </p>
-                </div>
-
-                <button
-                  onClick={handleGoHome}
-                  className={`bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs ${headlineFont} px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5`}
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>{t(langCode, 'back_to_home')}</span>
-                </button>
-              </div>
-
-              {/* District Switcher Pills (Locked to active state for normal users; all 9 states for Admin/Editor) */}
-              {(districtState || isDistrictCategory) && (
-                <div className="mt-4 pt-3 border-t border-gray-100 space-y-3">
-                  {!isRegionLocked ? (
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                      {ALL_STATE_CODES.map((sc) => {
-                        const ed = EDITIONS[sc];
-                        return (
-                          <button
-                            key={sc}
-                            onClick={() => {
-                              setDistrictTab(sc);
-                              setActiveEditionState(sc);
-                            }}
-                            className={`text-xs px-3 py-1.5 rounded-lg ${headlineFont} whitespace-nowrap transition-all ${
-                              districtTab === sc ? 'bg-red-600 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                            }`}
-                          >
-                            {ed.nativeName} ({ed.districts.length})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between text-xs text-gray-600">
-                      <span>
-                        {EDITIONS[activeEditionState].nativeName} ({EDITIONS[activeEditionState].name}) • {LANGUAGE_LABELS[(langCode as LanguageCode) || EDITIONS[activeEditionState].primaryLanguage]?.nativeName}
-                      </span>
-                      {onOpenRegionSetup && (
-                        <button
-                          type="button"
-                          onClick={onOpenRegionSetup}
-                          className={`text-red-600 hover:underline ${headlineFont}`}
-                        >
-                          {t(langCode, 'change_region_language')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                    {(EDITIONS[isRegionLocked ? activeEditionState : districtTab]?.districts || AP_DISTRICTS).map((d) => (
-                      <button
-                        key={d}
-                        onClick={() => handleSelectDistrict(d, isRegionLocked ? activeEditionState : districtTab)}
-                        className={`text-xs px-2.5 py-1 rounded-lg ${headlineFont} whitespace-nowrap transition-all ${
-                          selectedCategory === d
-                            ? 'bg-red-600 text-white shadow-sm'
-                            : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                        }`}
-                      >
-                        {getDistrictDisplayName(d, langCode)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Category Top Headlines Slider & Side Hot News */}
             {categoryPosts.length >= 3 && (
               <HeadlinesSlider

@@ -72,7 +72,6 @@ fun ClassifiedsView(
     // Ad Management
     val gridAds = remember { mutableStateMapOf<Int, AdState>() }
     val detailAd = remember { mutableStateOf<AdState>(AdState.Loading) }
-    val categoryAd = remember { mutableStateOf<AdState>(AdState.Loading) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -83,7 +82,6 @@ fun ClassifiedsView(
             }
             gridAds.clear()
             (detailAd.value as? AdState.Success)?.nativeAd?.destroy()
-            (categoryAd.value as? AdState.Success)?.nativeAd?.destroy()
         }
     }
  
@@ -130,23 +128,6 @@ fun ClassifiedsView(
                         detailAd.value = AdState.Success(ad)
                     } else {
                         detailAd.value = AdState.Failed
-                    }
-                }
-            }
-        }
-    }
-
-    // Load category banner native ad when in categories mode
-    LaunchedEffect(viewMode) {
-        if (viewMode == ClassifiedsViewMode.CATEGORIES) {
-            (categoryAd.value as? AdState.Success)?.nativeAd?.destroy()
-            categoryAd.value = AdState.Loading
-            (context as? android.app.Activity)?.let { activity ->
-                AdMobService.loadNativeAd(activity) { ad ->
-                    if (ad != null) {
-                        categoryAd.value = AdState.Success(ad)
-                    } else {
-                        categoryAd.value = AdState.Failed
                     }
                 }
             }
@@ -210,40 +191,14 @@ fun ClassifiedsView(
         Box(modifier = Modifier.fillMaxSize()) {
             when (viewMode) {
                 ClassifiedsViewMode.CATEGORIES -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        ) {
-                            CategoriesGrid(
-                                categoryCounts = categoryCounts,
-                                onCategoryClick = { category ->
-                                    viewModel.setCategory(category)
-                                    viewMode = ClassifiedsViewMode.CATEGORY_ADS
-                                }
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val nativeAd = (categoryAd.value as? AdState.Success)?.nativeAd
-                            val isLoading = categoryAd.value is AdState.Loading
-                            val isFailed = categoryAd.value is AdState.Failed
-                            AdMobCardView(
-                                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                                nativeAd = nativeAd,
-                                isLoading = isLoading,
-                                isFailed = isFailed
-                            )
-                        }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        CategoriesGrid(
+                            categoryCounts = categoryCounts,
+                            onCategoryClick = { category ->
+                                viewModel.setCategory(category)
+                                viewMode = ClassifiedsViewMode.CATEGORY_ADS
+                            }
+                        )
                     }
                 }
                 ClassifiedsViewMode.CATEGORY_ADS -> {
@@ -615,16 +570,20 @@ fun ClassifiedAdDetailView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             
-            // Native Ad after description
-            val nativeAd = (adState as? AdState.Success)?.nativeAd
-            val isLoading = adState is AdState.Loading
-            val isFailed = adState is AdState.Failed
-            AdMobCardView(
-                modifier = Modifier.fillMaxWidth().height(250.dp),
-                nativeAd = nativeAd,
-                isLoading = isLoading,
-                isFailed = isFailed
-            )
+            // Native Ad after description (full framed width so MediaView stays >= 120dp)
+            if (adState !is AdState.Failed) {
+                val nativeAd = (adState as? AdState.Success)?.nativeAd
+                val isLoading = adState is AdState.Loading
+                AdMobCardView(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight()
+                        .padding(vertical = 8.dp),
+                    nativeAd = nativeAd,
+                    isLoading = isLoading,
+                    isFailed = false
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
             
@@ -756,19 +715,20 @@ fun AdsGrid(
                 val adIndex = (index + 1) / 6
                 onLoadAd(adIndex)
                 val adState = gridAds[adIndex]
-                val nativeAd = (adState as? AdState.Success)?.nativeAd
-                val isLoading = adState is AdState.Loading
-                val isFailed = adState is AdState.Failed
-                item(key = "ad_$adIndex", span = { GridItemSpan(2) }) {
-                    AdMobCardView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                            .padding(vertical = 8.dp),
-                        nativeAd = nativeAd,
-                        isLoading = isLoading,
-                        isFailed = isFailed
-                    )
+                if (adState !is AdState.Failed) {
+                    val nativeAd = (adState as? AdState.Success)?.nativeAd
+                    val isLoading = adState is AdState.Loading || adState == null
+                    item(key = "ad_$adIndex", span = { GridItemSpan(2) }) {
+                        AdMobCardView(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight()
+                                .padding(vertical = 8.dp),
+                            nativeAd = nativeAd,
+                            isLoading = isLoading,
+                            isFailed = false
+                        )
+                    }
                 }
             }
         }

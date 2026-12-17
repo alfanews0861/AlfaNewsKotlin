@@ -308,31 +308,31 @@ fun NewsFeedView(
 
                         if (preferAdMob) {
                             if (adState is AdState.Success) {
-                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = adState.nativeAd)
+                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = adState.nativeAd, isFullscreenSlot = true)
                             } else if (adState is AdState.Failed) {
                                 if (totalLocalCount > 0) {
                                     LocalAdCardView(ad = localAds[adIndex % totalLocalCount], modifier = Modifier.fillMaxSize(), isActive = isCurrentPage)
                                 } else {
-                                    AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isFailed = true)
+                                    AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isFailed = true, isFullscreenSlot = true)
                                 }
                             } else {
                                 // Loading state: Show preloaded local ad instantly instead of spinner, if available
                                 if (totalLocalCount > 0) {
                                     LocalAdCardView(ad = localAds[adIndex % totalLocalCount], modifier = Modifier.fillMaxSize(), isActive = isCurrentPage)
                                 } else {
-                                    AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true)
+                                    AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true, isFullscreenSlot = true)
                                 }
                             }
                         } else {
                             if (totalLocalCount > 0) {
                                 LocalAdCardView(ad = localAds[adIndex % totalLocalCount], modifier = Modifier.fillMaxSize(), isActive = isCurrentPage)
                             } else if (adState is AdState.Success) {
-                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = adState.nativeAd)
+                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = adState.nativeAd, isFullscreenSlot = true)
                             } else if (adState is AdState.Failed) {
-                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isFailed = true)
+                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isFailed = true, isFullscreenSlot = true)
                             } else {
                                 // Loading state (no local ads)
-                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true)
+                                AdMobCardView(modifier = Modifier.fillMaxSize(), nativeAd = null, isLoading = true, isFullscreenSlot = true)
                             }
                         }
                         }

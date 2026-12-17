@@ -7,17 +7,18 @@ import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,8 +27,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.alfanews.telugu.R
 import com.alfanews.telugu.services.AdMobService
+import com.alfanews.telugu.services.AdState
 import com.alfanews.telugu.ui.theme.Ramabhadra
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -53,18 +57,98 @@ import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 
 @Composable
+private fun AdCardHeaderStrip() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "ADVERTISEMENT • ప్రకటన",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        Text(
+            text = "Sponsored",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+        )
+    }
+}
+
+private fun bindNativeAdView(adView: NativeAdView, nativeAd: NativeAd) {
+    adView.mediaView = adView.findViewById<MediaView>(R.id.ad_media)
+    adView.headlineView = adView.findViewById<TextView>(R.id.ad_headline)
+    adView.advertiserView = adView.findViewById<TextView>(R.id.ad_advertiser)
+    adView.bodyView = adView.findViewById<TextView>(R.id.ad_body)
+    adView.callToActionView = adView.findViewById<Button>(R.id.ad_call_to_action)
+    adView.iconView = adView.findViewById<ImageView>(R.id.ad_app_icon)
+
+    (adView.headlineView as? TextView)?.apply {
+        text = nativeAd.headline
+        visibility = if (nativeAd.headline.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    (adView.advertiserView as? TextView)?.apply {
+        text = nativeAd.advertiser
+        visibility = if (nativeAd.advertiser.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    (adView.bodyView as? TextView)?.apply {
+        text = nativeAd.body
+        visibility = if (nativeAd.body.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    (adView.callToActionView as? Button)?.apply {
+        text = nativeAd.callToAction
+        visibility = if (nativeAd.callToAction.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    (adView.iconView as? ImageView)?.apply {
+        if (nativeAd.icon?.drawable != null) {
+            setImageDrawable(nativeAd.icon?.drawable)
+            visibility = android.view.View.VISIBLE
+        } else {
+            visibility = android.view.View.GONE
+        }
+    }
+
+    nativeAd.mediaContent?.let { media ->
+        adView.mediaView?.setMediaContent(media)
+        adView.mediaView?.visibility = android.view.View.VISIBLE
+    } ?: run {
+        adView.mediaView?.visibility = android.view.View.GONE
+    }
+
+    adView.setNativeAd(nativeAd)
+}
+
+@Composable
 fun AdMobCardView(
     modifier: Modifier = Modifier,
     nativeAd: NativeAd?,
     isLoading: Boolean = false,
     isFailed: Boolean = false,
+    isFullscreenSlot: Boolean = false,
     onFallbackClick: (() -> Unit)? = null
 ) {
-    Box(
-        modifier = modifier
+    val containerModifier = if (isFullscreenSlot) {
+        modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(8.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 16.dp, vertical = 20.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    Box(
+        modifier = containerModifier,
         contentAlignment = Alignment.Center
     ) {
         if (isFailed) {
@@ -72,7 +156,7 @@ fun AdMobCardView(
                 // Classifieds fallback: Promote posting a user's own ad
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp))
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,61 +199,77 @@ fun AdMobCardView(
                 FallbackAdCardView(modifier = Modifier.fillMaxSize())
             }
         } else if (nativeAd != null) {
-            AndroidView(
-                factory = { context ->
-                    LayoutInflater.from(context)
-                        .inflate(R.layout.native_ad_layout, null) as NativeAdView
-                },
-                update = { adView ->
-                    adView.mediaView = adView.findViewById<MediaView>(R.id.ad_media)
-                    adView.headlineView = adView.findViewById<TextView>(R.id.ad_headline)
-                    adView.bodyView = adView.findViewById<TextView>(R.id.ad_body)
-                    adView.callToActionView = adView.findViewById<Button>(R.id.ad_call_to_action)
-                    adView.iconView = adView.findViewById<ImageView>(R.id.ad_app_icon)
-
-                    (adView.headlineView as? TextView)?.apply {
-                        text = nativeAd.headline
-                        visibility = if (nativeAd.headline.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = if (isFullscreenSlot) 4.dp else 2.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        AdCardHeaderStrip()
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        AndroidView(
+                            factory = { context ->
+                                LayoutInflater.from(context)
+                                    .inflate(R.layout.native_ad_layout, null) as NativeAdView
+                            },
+                            update = { adView ->
+                                bindNativeAdView(adView, nativeAd)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight()
+                        )
                     }
-                    
-                    (adView.bodyView as? TextView)?.apply {
-                        text = nativeAd.body
-                        visibility = if (nativeAd.body.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    }
+                }
 
-                    (adView.callToActionView as? Button)?.apply {
-                        text = nativeAd.callToAction
-                        visibility = if (nativeAd.callToAction.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    }
-
-                    (adView.iconView as? ImageView)?.apply {
-                        if (nativeAd.icon?.drawable != null) {
-                            setImageDrawable(nativeAd.icon?.drawable)
-                            visibility = android.view.View.VISIBLE
-                        } else {
-                            visibility = android.view.View.GONE
-                        }
-                    }
-
-                    nativeAd.mediaContent?.let { media ->
-                        adView.mediaView?.setMediaContent(media)
-                        adView.mediaView?.visibility = android.view.View.VISIBLE
-                    } ?: run {
-                        adView.mediaView?.visibility = android.view.View.GONE
-                    }
-
-                    adView.setNativeAd(nativeAd)
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+                if (isFullscreenSlot) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "తదుపరి వార్త కోసం పైకి స్వైప్ చేయండి • Swipe up for next news",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         } else {
-            // Show a progress indicator when loading
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp), 
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                    strokeWidth = 2.dp
-                )
+            // Distinct framed loading placeholder clearly labeled as Advertisement
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isFullscreenSlot) 320.dp else 120.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    AdCardHeaderStrip()
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
             }
         }
     }
@@ -250,95 +350,86 @@ fun AdMobSquareAd(
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    var nativeAd by remember { mutableStateOf<NativeAd?>(null) }
+    var adState by remember { mutableStateOf<AdState>(AdState.Loading) }
 
     DisposableEffect(activity) {
         if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
             AdMobService.loadNativeAd(activity) { ad ->
-                nativeAd = ad
+                adState = if (ad != null) AdState.Success(ad) else AdState.Failed
             }
+        } else {
+            adState = AdState.Failed
         }
         onDispose {
-            nativeAd?.destroy()
-            nativeAd = null
+            (adState as? AdState.Success)?.nativeAd?.destroy()
+            adState = AdState.Failed
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp)
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp)
-            )
-            .padding(8.dp)
-    ) {
-        val currentAd = nativeAd
-        if (currentAd != null) {
-            AndroidView(
-                modifier = Modifier
+    when (val state = adState) {
+        is AdState.Failed -> {
+            // Collapse cleanly when no ad is available
+            return
+        }
+        is AdState.Loading -> {
+            Surface(
+                modifier = modifier
                     .fillMaxWidth()
-                    .wrapContentHeight(),
-                factory = { ctx ->
-                    LayoutInflater.from(ctx)
-                        .inflate(R.layout.native_ad_box_layout, null) as NativeAdView
-                },
-                update = { adView ->
-                    adView.mediaView = adView.findViewById(R.id.ad_media)
-                    adView.headlineView = adView.findViewById(R.id.ad_headline)
-                    adView.bodyView = adView.findViewById(R.id.ad_body)
-                    adView.callToActionView = adView.findViewById(R.id.ad_call_to_action)
-                    adView.iconView = adView.findViewById(R.id.ad_app_icon)
-
-                    (adView.headlineView as? TextView)?.apply {
-                        text = currentAd.headline
-                        visibility = if (currentAd.headline.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    }
-
-                    (adView.bodyView as? TextView)?.apply {
-                        text = currentAd.body
-                        visibility = if (currentAd.body.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    }
-
-                    (adView.callToActionView as? Button)?.apply {
-                        text = currentAd.callToAction
-                        visibility = if (currentAd.callToAction.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    }
-
-                    (adView.iconView as? ImageView)?.apply {
-                        if (currentAd.icon?.drawable != null) {
-                            setImageDrawable(currentAd.icon?.drawable)
-                            visibility = android.view.View.VISIBLE
-                        } else {
-                            visibility = android.view.View.GONE
-                        }
-                    }
-
-                    currentAd.mediaContent?.let { media ->
-                        adView.mediaView?.setMediaContent(media)
-                        adView.mediaView?.visibility = android.view.View.VISIBLE
-                    } ?: run {
-                        adView.mediaView?.visibility = android.view.View.GONE
-                    }
-
-                    adView.setNativeAd(currentAd)
-                }
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(300.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 12.dp)
+                    .height(100.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Text(
-                    text = "ప్రకటన • ADVERTISEMENT",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = Ramabhadra,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    AdCardHeaderStrip()
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
+            }
+        }
+        is AdState.Success -> {
+            val currentAd = state.nativeAd
+            Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AdCardHeaderStrip()
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight(),
+                        factory = { ctx ->
+                            LayoutInflater.from(ctx)
+                                .inflate(R.layout.native_ad_box_layout, null) as NativeAdView
+                        },
+                        update = { adView ->
+                            bindNativeAdView(adView, currentAd)
+                        }
+                    )
+                }
             }
         }
     }

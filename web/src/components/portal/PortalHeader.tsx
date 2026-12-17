@@ -75,6 +75,8 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [currentDateStr, setCurrentDateStr] = useState('');
   const [districtDropdownOpen, setDistrictDropdownOpen] = useState(false);
+  const [dropdownPinned, setDropdownPinned] = useState(false);
+  const [dropdownPos, setDropdownPos] = useState<{ left: number; width: number }>({ left: 0, width: 700 });
   const [activeDistrictTab, setActiveDistrictTab] = useState<StateCode>(effectiveState);
   const [mobileDistrictsOpen, setMobileDistrictsOpen] = useState(false);
   const [mobileStateExpanded, setMobileStateExpanded] = useState<StateCode | null>(effectiveState);
@@ -84,7 +86,10 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     setMobileStateExpanded(effectiveState);
   }, [effectiveState]);
 
+  const navContainerRef = useRef<HTMLDivElement>(null);
+  const districtBtnRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const navCategories = useMemo(() => {
     const adminLabel = currentUser?.role === 'ADMIN'
@@ -120,40 +125,103 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     setCurrentDateStr(formatLocalizedDate(new Date(), langCode));
   }, [langCode]);
 
-  // Close dropdown on outside click
+  const clearHoverTimer = () => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+
+  const updateDropdownPosition = () => {
+    const container = navContainerRef.current;
+    const btn = districtBtnRef.current;
+    if (!container || !btn) return;
+    const containerRect = container.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const maxAllowedWidth = Math.min(720, window.innerWidth - 24);
+    const width = Math.max(280, Math.min(maxAllowedWidth, containerRect.width - 16));
+    let left = btnRect.left - containerRect.left;
+    if (left + width > containerRect.width - 8) {
+      left = Math.max(8, containerRect.width - width - 8);
+    }
+    if (left < 8) left = 8;
+    setDropdownPos({ left, width });
+  };
+
+  const openDropdownOnHover = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
+    clearHoverTimer();
+    updateDropdownPosition();
+    setDistrictDropdownOpen(true);
+  };
+
+  const scheduleHoverClose = () => {
+    if (dropdownPinned) return;
+    clearHoverTimer();
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setDistrictDropdownOpen(false);
+    }, 140);
+  };
+
+  // Close dropdown on outside click or Escape key
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inPanel = dropdownRef.current && dropdownRef.current.contains(target);
+      const inBtn = districtBtnRef.current && districtBtnRef.current.contains(target);
+      if (!inPanel && !inBtn) {
         setDistrictDropdownOpen(false);
+        setDropdownPinned(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDistrictDropdownOpen(false);
+        setDropdownPinned(false);
+      }
+    };
+    const handleResize = () => {
+      if (districtDropdownOpen) updateDropdownPosition();
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+      clearHoverTimer();
+    };
+  }, [districtDropdownOpen]);
 
   const handleCategoryClick = (catId: string) => {
     if (catId === 'admin') {
       onAdminClick();
       setDistrictDropdownOpen(false);
+      setDropdownPinned(false);
       setMobileMenuOpen(false);
       return;
     }
     if (catId === 'classifieds') {
       onSelectCategory('classifieds');
     } else if (catId === 'జిల్లా వార్తలు' || catId === 'districts_menu') {
-      onSelectCategory('జిల్లా వార్తలు');
+      updateDropdownPosition();
       setDistrictDropdownOpen((prev) => !prev);
+      setDropdownPinned((prev) => !prev);
+      onSelectCategory('జిల్లా వార్తలు');
       return;
     } else {
       onSelectCategory(catId);
     }
     setDistrictDropdownOpen(false);
+    setDropdownPinned(false);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleDistrictSelect = (district: string, state: StateCode) => {
     setDistrictDropdownOpen(false);
+    setDropdownPinned(false);
     setMobileMenuOpen(false);
     try {
       localStorage.setItem('user_selected_state', state);
@@ -320,128 +388,186 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
 
       {/* 3. TOP MENU BAR (Category navigation & District Dropdown) */}
       <nav className="bg-red-700 text-white border-t border-red-800 shadow-inner relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
+        <div ref={navContainerRef} className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between relative">
           {/* Categories List */}
           <div className="flex-1 min-w-0 flex items-center space-x-1 sm:space-x-1.5 overflow-x-auto no-scrollbar py-1 pr-2">
             {navCategories.map((cat) => {
-              const isSelected = selectedCategory === cat.id || (cat.hasDropdown && ALL_DISTRICTS.includes(selectedCategory));
-              
+              const isSelected =
+                selectedCategory === cat.id ||
+                (cat.hasDropdown &&
+                  (ALL_DISTRICTS.includes(selectedCategory) ||
+                    (EDITIONS[effectiveState]?.districts || []).includes(selectedCategory)));
+
               if (cat.hasDropdown) {
                 return (
-                  <div key={cat.id} className="relative" ref={dropdownRef}>
+                  <button
+                    key={cat.id}
+                    ref={districtBtnRef}
+                    onMouseEnter={openDropdownOnHover}
+                    onMouseLeave={scheduleHoverClose}
+                    onClick={() => {
+                      clearHoverTimer();
+                      if (districtDropdownOpen && dropdownPinned) {
+                        setDistrictDropdownOpen(false);
+                        setDropdownPinned(false);
+                      } else {
+                        updateDropdownPosition();
+                        setDistrictDropdownOpen(true);
+                        setDropdownPinned(true);
+                        onSelectCategory('జిల్లా వార్తలు');
+                      }
+                    }}
+                    title={
+                      isSelected && selectedCategory !== 'జిల్లా వార్తలు'
+                        ? getDistrictDisplayName(selectedCategory, langCode)
+                        : cat.label
+                    }
+                    className={`px-3 py-2 text-sm sm:text-base ${headlineFont} whitespace-nowrap transition-all rounded-md flex items-center gap-1 ${
+                      isSelected || districtDropdownOpen
+                        ? 'bg-white text-red-700 shadow-sm'
+                        : 'text-white/95 hover:bg-red-800/80 hover:text-white'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${districtDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => handleCategoryClick(cat.id)}
+                  className={`px-3 py-2 text-sm sm:text-base ${headlineFont} whitespace-nowrap transition-all rounded-md flex items-center gap-1.5 ${
+                    isSelected
+                      ? 'bg-white text-red-700 shadow-sm'
+                      : 'text-white/95 hover:bg-red-800/80 hover:text-white'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* DISTRICTS DROPDOWN PANEL (Rendered outside overflow-x-auto so it is never clipped) */}
+          {districtDropdownOpen && (() => {
+            const shownStateCode = isRegionLocked ? effectiveState : activeDistrictTab;
+            const shownEdition = EDITIONS[shownStateCode] || EDITIONS.AP;
+            const distLang = langCode === 'en' ? 'en' : shownEdition.primaryLanguage;
+            return (
+              <div
+                ref={dropdownRef}
+                onMouseEnter={openDropdownOnHover}
+                onMouseLeave={scheduleHoverClose}
+                style={{ left: `${dropdownPos.left}px`, width: `${dropdownPos.width}px` }}
+                className="absolute top-full pt-1.5 z-50"
+              >
+                <div className="bg-white text-gray-900 rounded-2xl shadow-2xl border border-gray-200 p-4 sm:p-5 animate-fade-in font-mallanna">
+                  {!isRegionLocked && (
+                    <div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-gray-200 mb-3 max-h-36 overflow-y-auto pr-1">
+                      {ALL_EDITIONS_LIST.map((ed) => (
+                        <button
+                          key={ed.code}
+                          onClick={() => setActiveDistrictTab(ed.code)}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-ramabhadra transition-all ${
+                            activeDistrictTab === ed.code
+                              ? 'bg-red-600 text-white shadow-sm'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>{ed.nativeName} ({ed.districts.length})</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Header Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-gray-100">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-red-600 shrink-0" />
+                      <span className="text-sm font-ramabhadra text-gray-900">
+                        {shownEdition.nativeName} ({shownEdition.name})
+                      </span>
+                      <span className="text-xs text-gray-500">
+                        — {shownEdition.districts.length}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDistrictDropdownOpen(false);
+                          setDropdownPinned(false);
+                          onSelectCategory('జిల్లా వార్తలు');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`text-xs px-2.5 py-1 rounded-lg transition-colors font-ramabhadra ${
+                          selectedCategory === 'జిల్లా వార్తలు'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-red-50 text-red-700 hover:bg-red-100'
+                        }`}
+                      >
+                        {t(langCode, 'view_all')}
+                      </button>
+                      {isRegionLocked && onOpenRegionSetup && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDistrictDropdownOpen(false);
+                            setDropdownPinned(false);
+                            onOpenRegionSetup();
+                          }}
+                          className="text-xs text-red-600 hover:underline font-ramabhadra"
+                        >
+                          {t(langCode, 'change_region_language')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Districts Grid (All districts visible in multi-column grid) */}
+                  <div className="max-h-[380px] overflow-y-auto pr-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+                      {shownEdition.districts.map((district) => {
+                        const isDistActive = selectedCategory === district;
+                        const label = getDistrictDisplayName(district, distLang);
+                        return (
+                          <button
+                            key={district}
+                            onClick={() => handleDistrictSelect(district, shownStateCode)}
+                            className={`text-left px-3 py-2 rounded-xl text-xs sm:text-sm font-ramabhadra transition-all truncate ${
+                              isDistActive
+                                ? 'bg-red-600 text-white shadow-sm'
+                                : 'bg-gray-50/80 hover:bg-red-50 hover:text-red-700 text-gray-800'
+                            }`}
+                            title={`${label} (${district})`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Dropdown Footer */}
+                  <div className="pt-2.5 mt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                    <span>{t(langCode, 'app_name')} — {t(langCode, 'district_news')}</span>
                     <button
                       onClick={() => {
-                        onSelectCategory('జిల్లా వార్తలు');
-                        setDistrictDropdownOpen((prev) => !prev);
+                        setDistrictDropdownOpen(false);
+                        setDropdownPinned(false);
                       }}
-                      className={`px-3 py-2 text-sm sm:text-base font-ramabhadra whitespace-nowrap transition-all rounded-md flex items-center gap-1 ${
-                        isSelected || districtDropdownOpen
-                          ? 'bg-white text-red-700 shadow-sm'
-                          : 'text-white/95 hover:bg-red-800/80 hover:text-white'
-                      }`}
+                      className={`text-red-600 hover:underline ${headlineFont}`}
                     >
-                      <span>{cat.label}</span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${districtDropdownOpen ? 'rotate-180' : ''}`} />
+                      {t(langCode, 'close')} ✕
                     </button>
-
-                    {/* DISTRICTS MEGA DROPDOWN (Locked to active state for normal users; 9-State tabs for Admin/Editor) */}
-                    {districtDropdownOpen && (() => {
-                      const shownStateCode = isRegionLocked ? effectiveState : activeDistrictTab;
-                      const shownEdition = EDITIONS[shownStateCode] || EDITIONS.AP;
-                      return (
-                        <div className="absolute top-full left-0 mt-1 w-[720px] bg-white text-gray-900 rounded-2xl shadow-2xl border border-gray-200 p-5 z-50 animate-fade-in font-mallanna">
-                          {!isRegionLocked && (
-                            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-200 mb-4 max-h-36 overflow-y-auto pr-1">
-                              {ALL_EDITIONS_LIST.map((ed) => (
-                                <button
-                                  key={ed.code}
-                                  onClick={() => setActiveDistrictTab(ed.code)}
-                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-ramabhadra transition-all ${
-                                    activeDistrictTab === ed.code
-                                      ? 'bg-red-600 text-white shadow-sm'
-                                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                  }`}
-                                >
-                                  <MapPin className="w-3.5 h-3.5" />
-                                  <span>{ed.nativeName} ({ed.districts.length})</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Districts Grid */}
-                          <div className="max-h-[380px] overflow-y-auto pr-2">
-                            <div className="flex items-center justify-between mb-2">
-                              <p className="text-xs text-gray-500 font-mallanna">
-                                {shownEdition.nativeName} ({shownEdition.name}) — {shownEdition.districts.length} Districts:
-                              </p>
-                              {isRegionLocked && onOpenRegionSetup && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDistrictDropdownOpen(false);
-                                    onOpenRegionSetup();
-                                  }}
-                                  className="text-xs text-red-600 hover:underline font-ramabhadra"
-                                >
-                                  {t(language, 'change_region_language')}
-                                </button>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                              {shownEdition.districts.map((district) => {
-                                const isDistActive = selectedCategory === district;
-                                const label = getDistrictDisplayName(district, shownEdition.primaryLanguage);
-                                return (
-                                  <button
-                                    key={district}
-                                    onClick={() => handleDistrictSelect(district, shownStateCode)}
-                                    className={`text-left px-3 py-2 rounded-xl text-xs sm:text-sm font-ramabhadra transition-all truncate ${
-                                      isDistActive
-                                        ? 'bg-red-50 text-red-700 border border-red-300'
-                                        : 'hover:bg-red-50 hover:text-red-700 text-gray-700'
-                                    }`}
-                                    title={`${label} (${district})`}
-                                  >
-                                    {label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                           {/* Dropdown Footer */}
-                           <div className="pt-3 mt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                             <span>{t(langCode, 'app_name')} — {t(langCode, 'district_news')}</span>
-                             <button
-                               onClick={() => setDistrictDropdownOpen(false)}
-                               className={`text-red-600 hover:underline ${headlineFont}`}
-                             >
-                               {t(langCode, 'close')} ✕
-                             </button>
-                           </div>
-                         </div>
-                       );
-                     })()}
-                   </div>
-                 );
-               }
-
-               return (
-                 <button
-                   key={cat.id}
-                   onClick={() => handleCategoryClick(cat.id)}
-                   className={`px-3 py-2 text-sm sm:text-base ${headlineFont} whitespace-nowrap transition-all rounded-md flex items-center gap-1.5 ${
-                     isSelected
-                       ? 'bg-white text-red-700 shadow-sm'
-                       : 'text-white/95 hover:bg-red-800/80 hover:text-white'
-                   }`}
-                 >
-                   {cat.label}
-                 </button>
-               );
-             })}
-           </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
            {/* Right Action Buttons */}
            <div className="hidden md:flex items-center gap-2 pl-3 border-l border-red-800/60 shrink-0">
