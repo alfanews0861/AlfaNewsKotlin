@@ -34,13 +34,13 @@ export const DISTRICT_ALIASES: Record<string, string[]> = {
   'విశాఖపట్నం': ['విశాఖపట్నం', 'విశాఖ', 'వైజాగ్', 'visakhapatnam', 'vizag'],
   'ఎన్టీఆర్': ['ఎన్టీఆర్', 'విజయవాడ', 'vijayawada', 'ntr'],
   'గుంటూరు': ['గుంటూరు', 'guntur'],
-  'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు': ['నెల్లూరు', 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', 'nellore', 'spsr nellore'],
+  'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు': ['నెల్లూరు', 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', 'nellore', 'spsr nellore', 'sri potti sriramulu nellore'],
   'తిరుపతి': ['తిరుపతి', 'తిరుమల', 'tirupati', 'tirumala'],
   'కర్నూలు': ['కర్నూలు', 'kurnool'],
   'కడప': ['కడప', 'వైఎస్ఆర్ కడప', 'వైఎస్సార్ కడప', 'kadapa', 'ysr kadapa'],
   'వైఎస్ఆర్ కడప': ['కడప', 'వైఎస్ఆర్ కడప', 'వైఎస్సార్ కడప', 'kadapa', 'ysr kadapa'],
-  'వరంగల్': ['వరంగల్', 'warangal'],
-  'హన్మకొండ': ['హన్మకొండ', 'హనుమకొండ', 'hanamkonda', 'hanumakonda'],
+  'వరంగల్': ['వరంగల్', 'వరంగల్ రూరల్', 'warangal'],
+  'హన్మకొండ': ['హన్మకొండ', 'హనుమకొండ', 'వరంగల్ అర్బన్', 'hanamkonda', 'hanumakonda', 'hanmakonda'],
   'ఖమ్మం': ['ఖమ్మం', 'khammam'],
   'కరీంనగర్': ['కరీంనగర్', 'karimnagar'],
   'నిజామాబాద్': ['నిజామాబాద్', 'nizamabad'],
@@ -48,53 +48,62 @@ export const DISTRICT_ALIASES: Record<string, string[]> = {
   'మంచిర్యాల': ['మంచిర్యాల', 'mancherial'],
   'సిద్దిపేట': ['సిద్దిపేట', 'siddipet'],
   'సూర్యాపేట': ['సూర్యాపేట', 'suryapet'],
-  'మహబూబ్ నగర్': ['మహబూబ్ నగర్', 'మహబూబ్‌నగర్', 'mahbubnagar', 'mahboobnagar'],
-  'రంగారెడ్డి': ['రంగారెడ్డి', 'rangareddy', 'ranga reddy'],
-  'మేడ్చల్ మల్కాజిగిరి': ['మేడ్చల్', 'మల్కాజిగిరి', 'మేడ్చల్ మల్కాజిగిరి', 'medchal'],
+  'మహబూబ్ నగర్': ['మహబూబ్ నగర్', 'మహబూబ్‌నగర్', 'మహబూబ్నగర్', 'mahbubnagar', 'mahboobnagar', 'mahabubnagar'],
+  'రంగారెడ్డి': ['రంగారెడ్డి', 'రంగా రెడ్డి', 'rangareddy', 'ranga reddy'],
+  'మేడ్చల్ మల్కాజిగిరి': ['మేడ్చల్', 'మల్కాజిగిరి', 'మేడ్చల్ మల్కాజిగిరి', 'medchal', 'medchal malkajgiri', 'malkajgiri'],
   'సంగారెడ్డి': ['సంగారెడ్డి', 'sangareddy'],
   'విజయనగరం': ['విజయనగరం', 'vizianagaram'],
   'శ్రీకాకుళం': ['శ్రీకాకుళం', 'srikakulam'],
-  'అనంతపురం': ['అనంతపురం', 'anantapur', 'ananthapur'],
-  'అనకాపల్లి': ['అనకాపల్లి', 'anakapalli'],
+  'అనంతపురం': ['అనంతపురం', 'anantapur', 'ananthapur', 'anantapuramu'],
+  'అనకాపల్లి': ['అనకాపల్లి', 'anakapalli', 'anakapalle'],
   'కాకినాడ': ['కాకినాడ', 'kakinada'],
-  'తూర్పు గోదావరి': ['తూర్పు గోదావరి', 'రాజమండ్రి', 'రాజమహేంద్రవరం', 'east godavari', 'rajahmundry'],
-  'పశ్చిమ గోదావరి': ['పశ్చిమ గోదావరి', 'భీమవరం', 'west godavari', 'bhimavaram'],
-  'కోనసీమ': ['కోనసీమ', 'అమలాపురం', 'konaseema', 'amalapuram'],
+  'తూర్పు గోదావరి': ['తూర్పు గోదావరి', 'తూర్పుగోదావరి', 'రాజమండ్రి', 'రాజమహేంద్రవరం', 'east godavari', 'rajahmundry', 'rajamahendravaram'],
+  'పశ్చిమ గోదావరి': ['పశ్చిమ గోదావరి', 'పశ్చిమగోదావరి', 'భీమవరం', 'west godavari', 'bhimavaram'],
+  'కోనసీమ': ['కోనసీమ', 'డాక్టర్ బి.ఆర్. అంబేద్కర్ కోనసీమ', 'అమలాపురం', 'konaseema', 'amalapuram', 'dr br ambedkar konaseema'],
   'ఏలూరు': ['ఏలూరు', 'eluru'],
   'కృష్ణా': ['కృష్ణా', 'మచిలీపట్నం', 'krishna', 'machilipatnam'],
   'ప్రకాశం': ['ప్రకాశం', 'ఒంగోలు', 'prakasam', 'ongole'],
-  'మార్కాపురం': ['మార్కాపురం', 'markapur', 'markapuram'],
+  'మార్కాపురం': ['మార్కాపురం', 'మార్కాపూర్', 'markapur', 'markapuram'],
   'పోలవరం': ['పోలవరం', 'polavaram'],
   'మదనపల్లె': ['మదనపల్లె', 'మదనపల్లి', 'madanapalle', 'madanapalli'],
-  'బాపట్ల': ['బాపట్ల', 'చీరాల', 'bapatla'],
-  'పల్నాడు': ['పల్నాడు', 'నరసరావుపేట', 'palnadu'],
-  'శ్రీ సత్యసాయి': ['శ్రీ సత్యసాయి', 'పుట్టపర్తి', 'sri sathya sai', 'puttaparthi'],
-  'అన్నమయ్య': ['అన్నమయ్య', 'రాయచోటి', 'మదనపల్లె', 'annamayya', 'rayachoti'],
+  'బాపట్ల': ['బాపట్ల', 'చీరాల', 'bapatla', 'chirala'],
+  'పల్నాడు': ['పల్నాడు', 'నరసరావుపేట', 'palnadu', 'narasaraopet'],
+  'శ్రీ సత్యసాయి': ['శ్రీ సత్యసాయి', 'సత్యసాయి', 'పుట్టపర్తి', 'హిందూపురం', 'sri sathya sai', 'sathya sai', 'puttaparthi', 'hindupur'],
+  'అన్నమయ్య': ['అన్నమయ్య', 'రాయచోటి', 'annamayya', 'rayachoti'],
   'చిత్తూరు': ['చిత్తూరు', 'chittoor'],
-  'నంద్యాల': ['నంద్యాల', 'nandyal'],
+  'నంద్యాల': ['నంద్యాల', 'nandyal', 'nandyala'],
   'ఆదిలాబాద్': ['ఆదిలాబాద్', 'adilabad'],
-  'భద్రాద్రి కొత్తగూడెం': ['భద్రాద్రి', 'కొత్తగూడెం', 'భద్రాచలం', 'bhadradri', 'kothagudem'],
+  'భద్రాద్రి కొత్తగూడెం': ['భద్రాద్రి కొత్తగూడెం', 'భద్రాద్రి', 'కొత్తగూడెం', 'భద్రాచలం', 'bhadradri', 'bhadradri kothagudem', 'kothagudem'],
   'జగిత్యాల': ['జగిత్యాల', 'jagtial'],
-  'జనగాం': ['జనగాం', 'jangaon'],
-  'జయశంకర్ భూపాలపల్లి': ['జయశంకర్', 'భూపాలపల్లి', 'bhupalpally'],
-  'జోగులాంబ గద్వాల': ['జోగులాంబ', 'గద్వాల', 'gadwal'],
+  'జనగాం': ['జనగాం', 'జనగామ', 'jangaon', 'jangam'],
+  'జయశంకర్ భూపాలపల్లి': ['జయశంకర్ భూపాలపల్లి', 'జయశంకర్', 'భూపాలపల్లి', 'bhupalpally', 'jayashankar bhupalpally'],
+  'జోగులాంబ గద్వాల': ['జోగులాంబ గద్వాల', 'జోగులాంబ', 'గద్వాల', 'gadwal', 'jogulamba gadwal'],
   'కామారెడ్డి': ['కామారెడ్డి', 'kamareddy'],
-  'కుమ్రం భీమ్ ఆసిఫాబాద్': ['కుమ్రం భీమ్', 'ఆసిఫాబాద్', 'asifabad'],
-  'మహబూబాబాద్': ['మహబూబాబాద్', 'mahabubabad'],
+  'కుమ్రం భీమ్ ఆసిఫాబాద్': ['కుమ్రం భీమ్ ఆసిఫాబాద్', 'కుమ్రం భీమ్', 'కొమురం భీమ్', 'ఆసిఫాబాద్', 'asifabad', 'kumram bheem asifabad', 'komaram bheem'],
+  'మహబూబాబాద్': ['మహబూబాబాద్', 'mahabubabad', 'mahabubad'],
   'మెదక్': ['మెదక్', 'medak'],
   'ములుగు': ['ములుగు', 'mulugu'],
-  'నాగర్ కర్నూల్': ['నాగర్ కర్నూల్', 'nagarkurnool'],
-  'నారాయణపేట': ['నారాయణపేట', 'narayanpet'],
+  'నాగర్ కర్నూల్': ['నాగర్ కర్నూల్', 'నాగర్‌కర్నూల్', 'నాగర్కర్నూల్', 'nagarkurnool', 'nagar kurnool'],
+  'నారాయణపేట': ['నారాయణపేట', 'narayanpet', 'narayanapeta'],
   'నిర్మల్': ['నిర్మల్', 'nirmal'],
-  'పెద్దపల్లి': ['పెద్దపల్లి', 'రామగుండం', 'peddapalli'],
-  'రాజన్న సిరిసిల్ల': ['రాజన్న సిరిసిల్ల', 'సిరిసిల్ల', 'sircilla'],
+  'పెద్దపల్లి': ['పెద్దపల్లి', 'రామగుండం', 'గోదావరిఖని', 'peddapalli', 'ramagundam'],
+  'రాజన్న సిరిసిల్ల': ['రాజన్న సిరిసిల్ల', 'సిరిసిల్ల', 'వేములవాడ', 'sircilla', 'rajanna sircilla'],
   'వికారాబాద్': ['వికారాబాద్', 'vikarabad'],
   'వనపర్తి': ['వనపర్తి', 'wanaparthy'],
-  'యాదాద్రి భువనగిరి': ['యాదాద్రి', 'భువనగిరి', 'yadadri', 'bhuvanagiri'],
-  'అల్లూరి సీతారామరాజు': ['అల్లూరి సీతారామరాజు', 'పాడేరు', 'అరకు', 'alluri', 'paderu', 'araku'],
-  'పార్వతీపురం మన్యం': ['పార్వతీపురం మన్యం', 'పార్వతీపురం', 'మన్యం', 'parvathipuram'],
+  'యాదాద్రి భువనగిరి': ['యాదాద్రి భువనగిరి', 'యాదాద్రి', 'భువనగిరి', 'yadadri', 'bhuvanagiri', 'yadadri bhuvanagiri'],
+  'అల్లూరి సీతారామరాజు': ['అల్లూరి సీతారామరాజు', 'పాడేరు', 'అరకు', 'alluri', 'alluri sitharama raju', 'alluri sitarama raju', 'paderu', 'araku'],
+  'పార్వతీపురం మన్యం': ['పార్వతీపురం మన్యం', 'పార్వతీపురం', 'మన్యం', 'parvathipuram', 'parvathipuram manyam', 'manyam'],
   ...getExpansionDistrictAliases(),
 };
+
+function normalizeDistrictToken(val: string): string {
+  return val
+    .toLowerCase()
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/-/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const DISTRICT_ALIAS_EXACT_MAP = new Map<string, string[]>();
 const DISTRICT_ALIAS_KEYS_LOWER: Array<[string, string[]]> = [];
@@ -102,18 +111,26 @@ const DISTRICT_ALIAS_LOWER_BY_LIST = new WeakMap<string[], string[]>();
 
 for (const [key, aliases] of Object.entries(DISTRICT_ALIASES)) {
   const keyLow = key.trim().toLowerCase();
-  const aliasesLow = aliases.map((a) => a.toLowerCase()).filter((a) => a.length >= 3);
+  const keyNorm = normalizeDistrictToken(key);
+  const aliasesLow = aliases.map((a) => normalizeDistrictToken(a)).filter((a) => a.length >= 3);
   DISTRICT_ALIAS_LOWER_BY_LIST.set(aliases, aliasesLow);
   if (!DISTRICT_ALIAS_EXACT_MAP.has(keyLow)) {
     DISTRICT_ALIAS_EXACT_MAP.set(keyLow, aliases);
   }
+  if (keyNorm && !DISTRICT_ALIAS_EXACT_MAP.has(keyNorm)) {
+    DISTRICT_ALIAS_EXACT_MAP.set(keyNorm, aliases);
+  }
   for (const a of aliases) {
     const aLow = a.trim().toLowerCase();
+    const aNorm = normalizeDistrictToken(a);
     if (aLow && !DISTRICT_ALIAS_EXACT_MAP.has(aLow)) {
       DISTRICT_ALIAS_EXACT_MAP.set(aLow, aliases);
     }
+    if (aNorm && !DISTRICT_ALIAS_EXACT_MAP.has(aNorm)) {
+      DISTRICT_ALIAS_EXACT_MAP.set(aNorm, aliases);
+    }
   }
-  DISTRICT_ALIAS_KEYS_LOWER.push([keyLow, aliases]);
+  DISTRICT_ALIAS_KEYS_LOWER.push([keyNorm || keyLow, aliases]);
 }
 
 const DISTRICT_ALIAS_LOOKUP_CACHE = new Map<string, string[]>();
@@ -125,30 +142,69 @@ export function getDistrictAliases(district: string): string[] {
   const exact = DISTRICT_ALIAS_EXACT_MAP.get(clean);
   if (exact) return exact;
 
+  const hyphenNorm = normalizeDistrictToken(clean);
+  if (hyphenNorm !== clean) {
+    const exactNorm = DISTRICT_ALIAS_EXACT_MAP.get(hyphenNorm);
+    if (exactNorm) return exactNorm;
+  }
+
   const cached = DISTRICT_ALIAS_LOOKUP_CACHE.get(clean);
   if (cached) return cached;
 
   let resolved: string[] | null = null;
   for (let i = 0; i < DISTRICT_ALIAS_KEYS_LOWER.length; i++) {
     const [keyLow, aliases] = DISTRICT_ALIAS_KEYS_LOWER[i];
-    if (clean.includes(keyLow) || keyLow.includes(clean)) {
+    if (
+      clean.includes(keyLow) ||
+      keyLow.includes(clean) ||
+      (hyphenNorm !== clean && (hyphenNorm.includes(keyLow) || keyLow.includes(hyphenNorm)))
+    ) {
       resolved = aliases;
       break;
     }
   }
 
-  const finalAliases = resolved || [clean];
+  const finalAliases = resolved || [hyphenNorm || clean];
   if (DISTRICT_ALIAS_LOOKUP_CACHE.size < 2000) {
     DISTRICT_ALIAS_LOOKUP_CACHE.set(clean, finalAliases);
   }
   return finalAliases;
 }
 
+/**
+ * Returns up to 10 deduplicated Firestore query values for a district,
+ * including canonical name, Telugu aliases, lowercase English, and Title-Case English
+ * (because Firestore `where('district', 'in', ...)` is strictly case-sensitive).
+ */
+export function getDistrictFirestoreValues(district: string): string[] {
+  const trimmed = district.trim();
+  if (!trimmed) return [];
+
+  const aliases = getDistrictAliases(trimmed);
+  const out = new Set<string>([trimmed]);
+
+  for (const a of aliases) {
+    const clean = a.trim();
+    if (!clean) continue;
+    out.add(clean);
+    if (/^[a-z0-9\s.-]+$/i.test(clean)) {
+      const titled = clean.replace(/\b([a-z])/g, (ch) => ch.toUpperCase());
+      out.add(titled);
+      if (clean.length <= 4) {
+        out.add(clean.toUpperCase());
+      }
+    }
+    if (out.size >= 10) break;
+  }
+
+  return Array.from(out).slice(0, 10);
+}
+
 function getDistrictAliasesLower(targetDistrict: string): string[] {
   const aliases = getDistrictAliases(targetDistrict);
   let lower = DISTRICT_ALIAS_LOWER_BY_LIST.get(aliases);
   if (!lower) {
-    lower = aliases.map((a) => a.toLowerCase()).filter((a) => a.length >= 3);
+    lower = aliases.map((a) => normalizeDistrictToken(a)).filter((a) => a.length >= 3);
     DISTRICT_ALIAS_LOWER_BY_LIST.set(aliases, lower);
   }
   return lower;
@@ -158,15 +214,22 @@ export function isDistrictMatch(postText: string | undefined | null, targetDistr
   if (!postText || !targetDistrict) return false;
   const pLower = postText.toLowerCase().trim();
   const tLower = targetDistrict.toLowerCase().trim();
+  const pNorm = normalizeDistrictToken(pLower);
+  const tNorm = normalizeDistrictToken(tLower);
 
-  if (pLower === tLower || pLower.includes(tLower) || tLower.includes(pLower)) {
+  if (
+    pLower === tLower ||
+    pLower.includes(tLower) ||
+    tLower.includes(pLower) ||
+    (pNorm.length > 0 && tNorm.length > 0 && (pNorm === tNorm || pNorm.includes(tNorm) || tNorm.includes(pNorm)))
+  ) {
     return true;
   }
 
   const aliasesLower = getDistrictAliasesLower(targetDistrict);
   for (let i = 0; i < aliasesLower.length; i++) {
     const aLow = aliasesLower[i];
-    if (pLower === aLow || pLower.includes(aLow)) return true;
+    if (pLower === aLow || pLower.includes(aLow) || pNorm === aLow || pNorm.includes(aLow)) return true;
   }
   return false;
 }
@@ -181,6 +244,11 @@ function joinLocalizedField(field: any): string {
   ].filter(Boolean).join(' ');
 }
 
+const GENERIC_POST_DISTRICT_LABELS = new Set([
+  '', 'general', 'state', 'national', 'local', 'ap', 'ts', 'andhra pradesh', 'telangana',
+  'ఆంధ్రప్రదేశ్', 'తెలంగాణ', 'జనరల్', 'రాష్ట్రం',
+]);
+
 export function isPostFromDistrict(post: NewsPost, targetDistrict: string): boolean {
   if (!post || !targetDistrict) return false;
 
@@ -192,10 +260,23 @@ export function isPostFromDistrict(post: NewsPost, targetDistrict: string): bool
   const anyPost = post as any;
   if (isDistrictMatch(anyPost.reporterDistrict, targetDistrict)) return true;
 
-  const headline = joinLocalizedField(post.headline).toLowerCase();
-  const aliasesLower = getDistrictAliasesLower(targetDistrict);
-  for (let i = 0; i < aliasesLower.length; i++) {
-    if (headline.includes(aliasesLower[i])) return true;
+  const postDistClean = String(post.district || '').trim().toLowerCase();
+  const hasExplicitDifferentDistrict =
+    postDistClean.length > 0 &&
+    !GENERIC_POST_DISTRICT_LABELS.has(postDistClean) &&
+    !isDistrictMatch(post.district, targetDistrict);
+
+  if (!hasExplicitDifferentDistrict) {
+    if (isDistrictMatch(post.mandal, targetDistrict)) return true;
+    if (isDistrictMatch(anyPost.assignedMandal, targetDistrict)) return true;
+    if (isDistrictMatch(anyPost.constituency, targetDistrict)) return true;
+    if (Array.isArray(post.tags) && post.tags.some((t) => isDistrictMatch(String(t), targetDistrict))) return true;
+
+    const headline = normalizeDistrictToken(joinLocalizedField(post.headline));
+    const aliasesLower = getDistrictAliasesLower(targetDistrict);
+    for (let i = 0; i < aliasesLower.length; i++) {
+      if (headline.includes(aliasesLower[i])) return true;
+    }
   }
   return false;
 }

@@ -1099,13 +1099,15 @@ function resolveSingleStateToken(raw?: string | null): StateCode | null {
     return stateDirect;
   }
 
+  const distNorm = clean.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+
   // Never guess state from an ambiguous district name alone (e.g., Hamirpur, Bilaspur, Pratapgarh)
-  if (AMBIGUOUS_DISTRICTS.has(clean)) {
+  if (AMBIGUOUS_DISTRICTS.has(clean) || (distNorm !== clean && AMBIGUOUS_DISTRICTS.has(distNorm))) {
     if (RESOLVE_STATE_CACHE.size < 3000) RESOLVE_STATE_CACHE.set(clean, null);
     return null;
   }
 
-  const distDirect = DISTRICT_TO_STATE.get(clean);
+  const distDirect = DISTRICT_TO_STATE.get(clean) || (distNorm !== clean ? DISTRICT_TO_STATE.get(distNorm) : undefined);
   if (distDirect) {
     if (RESOLVE_STATE_CACHE.size < 3000) RESOLVE_STATE_CACHE.set(clean, distDirect);
     return distDirect;
@@ -1113,10 +1115,10 @@ function resolveSingleStateToken(raw?: string | null): StateCode | null {
 
   // Safe substring fallback only on non-ambiguous districts
   let matched: StateCode | null = null;
-  if (clean.length >= 3) {
+  if (distNorm.length >= 3) {
     for (let i = 0; i < NON_AMBIGUOUS_DISTRICT_ENTRIES.length; i++) {
       const [alias, code] = NON_AMBIGUOUS_DISTRICT_ENTRIES[i];
-      if (clean.includes(alias) || alias.includes(clean)) {
+      if (clean.includes(alias) || alias.includes(clean) || distNorm.includes(alias) || alias.includes(distNorm)) {
         matched = code;
         break;
       }

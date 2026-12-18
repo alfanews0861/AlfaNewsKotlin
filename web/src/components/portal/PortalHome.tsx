@@ -17,6 +17,7 @@ import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './po
 import {
   filterPostsByCategory,
   ALL_DISTRICTS,
+  getDistrictFirestoreValues,
   isDistrictMatch,
   isPostAllowedForState,
   detectPostStateCode,
@@ -579,6 +580,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         }
 
         setCategoryLoading(true);
+        setHasMoreCategory(true);
         const inferredCatState = resolveStateCode(selectedCategory) || activeEditionState;
         const editionCfg = EDITIONS[inferredCatState] || EDITIONS.AP;
         const effectiveCatLang = validateLanguageForState(
@@ -595,7 +597,10 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           (sc) => sc !== 'AP' && sc !== 'TS' && (selectedCategory === sc || selectedCategory === EDITIONS[sc].name || selectedCategory === EDITIONS[sc].nativeName)
         );
         const isDistGroup = selectedCategory === 'జిల్లా వార్తలు' || selectedCategory === 'districts_menu';
-        const matchedDist = ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
+        const selNormLower = selectedCategory.trim().replace(/-/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+        const matchedDist =
+          ALL_DISTRICTS.find((d) => d.toLowerCase() === selNormLower) ||
+          ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
         const catTags = CATEGORY_QUERY_MAP[selectedCategory];
 
         // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Serve category/state/district slices from CDN first!
@@ -670,13 +675,22 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         } else if (matchedDist) {
           const distState = resolveStateCode(matchedDist) || activeEditionState;
           const distCol = getCollectionForEdition(distState, EDITIONS[distState].primaryLanguage);
-          q = query(
-            collection(db, distCol),
-            where('approved', '==', true),
-            where('district', '==', matchedDist),
-            orderBy('timestamp', 'desc'),
-            limit(20)
-          );
+          const distAliases = getDistrictFirestoreValues(matchedDist);
+          q = distAliases.length > 1
+            ? query(
+                collection(db, distCol),
+                where('approved', '==', true),
+                where('district', 'in', distAliases),
+                orderBy('timestamp', 'desc'),
+                limit(20)
+              )
+            : query(
+                collection(db, distCol),
+                where('approved', '==', true),
+                where('district', '==', matchedDist),
+                orderBy('timestamp', 'desc'),
+                limit(20)
+              );
         } else if (isDistGroup) {
           const tabCol = getCollectionForEdition(districtTab, EDITIONS[districtTab].primaryLanguage);
           q = query(
@@ -715,7 +729,40 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         }
 
         if (q) {
-          const snap = await getDocs(q);
+          let snap = await getDocs(q);
+          if (isMounted && (!snap || snap.empty) && matchedDist) {
+            const distState = resolveStateCode(matchedDist) || activeEditionState;
+            const distCol = getCollectionForEdition(distState, EDITIONS[distState].primaryLanguage);
+            const distAliases = getDistrictFirestoreValues(matchedDist);
+            snap = await getDocs(
+              query(
+                collection(db, distCol),
+                where('approved', '==', true),
+                where('categories', 'array-contains-any', distAliases),
+                orderBy('timestamp', 'desc'),
+                limit(20)
+              )
+            ).catch(() => snap);
+            if (isMounted && (!snap || snap.empty)) {
+              const stAliases = getStateFirestoreAliases(distState).slice(0, 10);
+              snap = await getDocs(
+                stAliases.length > 0
+                  ? query(
+                      collection(db, distCol),
+                      where('approved', '==', true),
+                      where('state', 'in', stAliases),
+                      orderBy('timestamp', 'desc'),
+                      limit(60)
+                    )
+                  : query(
+                      collection(db, distCol),
+                      where('approved', '==', true),
+                      orderBy('timestamp', 'desc'),
+                      limit(60)
+                    )
+              ).catch(() => snap);
+            }
+          }
           if (isMounted && snap && !snap.empty) {
             const fetchedPosts: NewsPost[] = snap.docs.map((d: any) => {
               const data = d.data();
@@ -750,12 +797,11 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   // 5. Filtered Posts for Category View
   const categoryPosts = useMemo(() => {
     const explicitStateSelected = resolveStateCode(selectedCategory);
-    const basePool =
-      explicitStateSelected && isMultiStateStaff
-        ? allPosts
-        : stateFilteredPosts;
+    const basePool = explicitStateSelected
+      ? allPosts.filter((p) => isPostAllowedForState(p, explicitStateSelected))
+      : stateFilteredPosts;
     return filterPostsByCategory(basePool, selectedCategory);
-  }, [allPosts, stateFilteredPosts, selectedCategory, isMultiStateStaff]);
+  }, [allPosts, stateFilteredPosts, selectedCategory]);
 
   // Load More handler for Category View (Pagination through database)
   const handleLoadMoreCategory = useCallback(async () => {
@@ -770,9 +816,13 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
       const isAp = selectedCategory === 'ఆంధ్రప్రదేశ్' || selectedCategory === 'ap';
       const isTs = selectedCategory === 'తెలంగాణ' || selectedCategory === 'ts';
-      const resolvedState = resolveStateCode(selectedCategory);
-      const allKnownDistricts = ALL_STATE_CODES.flatMap((c) => EDITIONS[c].districts);
-      const matchedDist = allKnownDistricts.find((d) => isDistrictMatch(d, selectedCategory)) || ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
+      const isExpansionState = ALL_STATE_CODES.some(
+        (sc) => sc !== 'AP' && sc !== 'TS' && (selectedCategory === sc || selectedCategory === EDITIONS[sc].name || selectedCategory === EDITIONS[sc].nativeName)
+      );
+      const selNormLower = selectedCategory.trim().replace(/-/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+      const matchedDist =
+        ALL_DISTRICTS.find((d) => d.toLowerCase() === selNormLower) ||
+        ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
       const catTags = CATEGORY_QUERY_MAP[selectedCategory];
 
       let fetched: NewsPost[] = [];
@@ -782,8 +832,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         col: targetCol,
         state: isAp ? 'AP' : isTs ? 'TS' : catStateCode,
         district: matchedDist || null,
-        categories: !isAp && !isTs && !matchedDist && catTags?.length ? catTags : null,
-        stateOnly: isAp || isTs || (Boolean(resolvedState) && resolvedState !== 'AP' && resolvedState !== 'TS'),
+        categories: !isAp && !isTs && !isExpansionState && !matchedDist && catTags?.length ? catTags : null,
+        stateOnly: isAp || isTs || isExpansionState,
         beforeMs: oldestTs,
         limit: 30,
       });
@@ -817,12 +867,13 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           )
         );
         fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data(), timestamp: getTs(d.data()) } as NewsPost));
-      } else if (resolvedState && resolvedState !== 'AP' && resolvedState !== 'TS') {
+      } else if (isExpansionState) {
+        const expState = resolveStateCode(selectedCategory) || catStateCode;
         const snap = await getDocs(
           query(
             newsRef,
             where('approved', '==', true),
-            where('stateCode', '==', resolvedState),
+            where('stateCode', '==', expState),
             where('timestamp', '<', oldestTs),
             orderBy('timestamp', 'desc'),
             limit(30)
@@ -830,15 +881,25 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         );
         fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data(), timestamp: getTs(d.data()) } as NewsPost));
       } else if (matchedDist) {
+        const distAliases = getDistrictFirestoreValues(matchedDist);
         const snap = await getDocs(
-          query(
-            newsRef,
-            where('approved', '==', true),
-            where('district', '==', matchedDist),
-            where('timestamp', '<', oldestTs),
-            orderBy('timestamp', 'desc'),
-            limit(30)
-          )
+          distAliases.length > 1
+            ? query(
+                newsRef,
+                where('approved', '==', true),
+                where('district', 'in', distAliases),
+                where('timestamp', '<', oldestTs),
+                orderBy('timestamp', 'desc'),
+                limit(30)
+              )
+            : query(
+                newsRef,
+                where('approved', '==', true),
+                where('district', '==', matchedDist),
+                where('timestamp', '<', oldestTs),
+                orderBy('timestamp', 'desc'),
+                limit(30)
+              )
         );
         fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data(), timestamp: getTs(d.data()) } as NewsPost));
       } else if (catTags && catTags.length > 0) {

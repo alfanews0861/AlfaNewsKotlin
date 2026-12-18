@@ -229,9 +229,10 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     } catch {}
     if (onSelectDistrict) {
       onSelectDistrict(district, state);
+    } else {
+      onSelectCategory(district);
     }
     syncWebDistrictTopic(district);
-    onSelectCategory(district);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

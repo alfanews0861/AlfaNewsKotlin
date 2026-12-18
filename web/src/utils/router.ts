@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ALL_DISTRICTS, isDistrictMatch } from './newsFilter.ts';
+import { ALL_DISTRICTS, getDistrictAliases, isDistrictMatch } from './newsFilter.ts';
 
 export type AppRoute =
   | { type: 'home' }
@@ -182,6 +182,35 @@ export function getCategorySlug(categoryName: string): string {
   return encodeURIComponent(categoryName.trim().replace(/\s+/g, '-').toLowerCase());
 }
 
+function resolveCategoryOrDistrictSlug(rawSlug: string): string {
+  const trimmed = rawSlug.trim();
+  if (!trimmed) return rawSlug;
+
+  const lowerSlug = trimmed.toLowerCase();
+  if (CATEGORY_SLUG_MAP[lowerSlug]) return CATEGORY_SLUG_MAP[lowerSlug];
+
+  const spaceNormalized = trimmed.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  const spaceLower = spaceNormalized.toLowerCase();
+  if (CATEGORY_SLUG_MAP[spaceLower]) return CATEGORY_SLUG_MAP[spaceLower];
+  if (TELUGU_TO_SLUG_MAP[spaceNormalized]) return spaceNormalized;
+
+  const exactDistrict = ALL_DISTRICTS.find((d) => {
+    const dLow = d.toLowerCase();
+    return dLow === lowerSlug || dLow === spaceLower;
+  });
+  if (exactDistrict) return exactDistrict;
+
+  const matchedDistrict = ALL_DISTRICTS.find((d) =>
+    getDistrictAliases(d).some((a) => {
+      const aLow = a.toLowerCase();
+      return aLow === lowerSlug || aLow === spaceLower;
+    })
+  );
+  if (matchedDistrict) return matchedDistrict;
+
+  return rawSlug;
+}
+
 /**
  * Creates a clean, human-readable slug from a news article headline.
  * Preserves Unicode letters (Telugu, English, numbers) while removing punctuation.
@@ -259,7 +288,7 @@ export function parsePath(pathname: string, hash: string): AppRoute {
       if (clean) return { type: 'topic', topic: clean };
     } else if (hashRoute.startsWith('category/')) {
       const rawCat = decodeURIComponent(hashRoute.replace('category/', '').split('?')[0]);
-      const teluguCat = CATEGORY_SLUG_MAP[rawCat.toLowerCase()] || rawCat;
+      const teluguCat = resolveCategoryOrDistrictSlug(rawCat);
       return { type: 'category', category: teluguCat, slug: rawCat };
     } else if (hashRoute === 'classifieds') {
       return { type: 'classifieds' };
@@ -295,8 +324,7 @@ export function parsePath(pathname: string, hash: string): AppRoute {
   // 3. Category
   if (cleanPath.startsWith('/category/')) {
     const rawSlug = decodeURIComponent(cleanPath.replace('/category/', '').split('/')[0].split('?')[0]);
-    const lowerSlug = rawSlug.toLowerCase();
-    const resolvedTelugu = CATEGORY_SLUG_MAP[lowerSlug] || rawSlug;
+    const resolvedTelugu = resolveCategoryOrDistrictSlug(rawSlug);
     return { type: 'category', category: resolvedTelugu, slug: rawSlug };
   }
 

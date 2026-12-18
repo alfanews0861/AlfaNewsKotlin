@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNewsSlug, getNewsUrl, getCategorySlug, getTopicUrl, parsePath } from './router.ts';
-import { isDistrictMatch, ALL_DISTRICTS, filterPostsByCategory } from './newsFilter.ts';
+import {
+  AP_DISTRICTS,
+  TS_DISTRICTS,
+  isDistrictMatch,
+  isPostFromDistrict,
+  getDistrictFirestoreValues,
+  ALL_DISTRICTS,
+  filterPostsByCategory,
+} from './newsFilter.ts';
+import { resolveStateCode } from '../data/editions.ts';
 
 test('SEO Slug Generation - createNewsSlug', () => {
   // Telugu headline slugification
@@ -147,4 +156,109 @@ test('Topic & Entity Filtering - filterPostsByCategory', () => {
   const rainPosts = filterPostsByCategory(dummyPosts, 'వర్షాలు');
   assert.equal(rainPosts.length, 1);
   assert.equal(rainPosts[0].id, 'p3');
+
+  // Match by hyphenated district slug 'శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు'
+  const nelloreHyphenPosts = filterPostsByCategory(dummyPosts, 'శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు');
+  assert.equal(nelloreHyphenPosts.length, 1);
+  assert.equal(nelloreHyphenPosts[0].id, 'p3');
 });
+
+test('Hyphenated District Category URLs - parsePath & isDistrictMatch', () => {
+  const nelloreCatRoute = parsePath('/category/శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు', '');
+  assert.deepEqual(nelloreCatRoute, {
+    type: 'category',
+    category: 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు',
+    slug: 'శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు',
+  });
+
+  const nelloreAliasRoute = parsePath('/category/spsr-nellore', '');
+  assert.deepEqual(nelloreAliasRoute, {
+    type: 'category',
+    category: 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు',
+    slug: 'spsr-nellore',
+  });
+
+  const nelloreDistRoute = parsePath('/district/%E0%B0%B6%E0%B1%8D%E0%B0%B0%E0%B1%80%20%E0%B0%AA%E0%B1%8A%E0%B0%9F%E0%B1%8D%E0%B0%9F%E0%B0%BF%20%E0%B0%B6%E0%B1%8D%E0%B0%B0%E0%B1%80%E0%B0%B0%E0%B0%BE%E0%B0%AE%E0%B1%81%E0%B0%B2%E0%B1%81%20%E0%B0%A8%E0%B1%86%E0%B0%B2%E0%B1%8D%E0%B0%B2%E0%B1%82%E0%B0%B0%E0%B1%81', '');
+  assert.deepEqual(nelloreDistRoute, {
+    type: 'district',
+    district: 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు',
+  });
+
+  assert.ok(isDistrictMatch('శ్రీ పొట్టి శ్రీరాములు నెల్లూరు', 'శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు'));
+  assert.ok(isDistrictMatch('నెల్లూరు', 'శ్రీ-పొట్టి-శ్రీరాములు-నెల్లూరు'));
+});
+
+test('All 29 AP + 33 TS districts resolve cleanly across /category/, /district/, state lookup, and Firestore query aliases', () => {
+  assert.equal(AP_DISTRICTS.length, 29);
+  assert.equal(TS_DISTRICTS.length, 33);
+
+  const checkDistrict = (d: string, expectedState: 'AP' | 'TS') => {
+    const slug = getCategorySlug(d);
+    const decodedSlug = decodeURIComponent(slug);
+
+    const catRoute = parsePath(`/category/${slug}`, '');
+    assert.equal(catRoute.type, 'category', `Expected category route for ${d}`);
+    if (catRoute.type === 'category') {
+      assert.equal(catRoute.category, d, `Slug /category/${decodedSlug} must resolve to ${d}`);
+    }
+
+    const distRoute = parsePath(`/district/${encodeURIComponent(d)}`, '');
+    assert.deepEqual(distRoute, { type: 'district', district: d });
+
+    assert.equal(resolveStateCode(d), expectedState, `Canonical state check failed for ${d}`);
+    assert.equal(resolveStateCode(decodedSlug), expectedState, `Hyphenated slug state check failed for ${decodedSlug}`);
+
+    const fsValues = getDistrictFirestoreValues(d);
+    assert.ok(fsValues.length >= 1 && fsValues.length <= 10, `Firestore values out of bounds for ${d}`);
+    assert.ok(fsValues.includes(d), `Firestore values must include canonical district ${d}`);
+
+    assert.ok(isDistrictMatch(d, d), `Self match failed for ${d}`);
+    assert.ok(isDistrictMatch(d, decodedSlug), `Hyphenated slug match failed for ${d}`);
+  };
+
+  for (const d of AP_DISTRICTS) checkDistrict(d, 'AP');
+  for (const d of TS_DISTRICTS) checkDistrict(d, 'TS');
+});
+
+test('District post matching handles ZWNJ, Title-Case English, generic state fallback, and prevents cross-district mandal bleed', () => {
+  const mahabubZwnjPost: any = {
+    id: 'm1',
+    district: 'మహబూబ్\u200Cనగర్',
+    headline: { telugu: 'మహబూబ్‌నగర్ జిల్లా వార్త' },
+  };
+  assert.ok(isPostFromDistrict(mahabubZwnjPost, 'మహబూబ్ నగర్'));
+
+  const nagarkurnoolZwnjPost: any = {
+    id: 'n1',
+    district: 'నాగర్\u200Cకర్నూల్',
+    headline: { telugu: 'నాగర్‌కర్నూల్ అభివృద్ధి' },
+  };
+  assert.ok(isPostFromDistrict(nagarkurnoolZwnjPost, 'నాగర్ కర్నూల్'));
+
+  const englishTitleCasePost: any = {
+    id: 'g1',
+    district: 'Guntur',
+    headline: { telugu: 'గుంటూరు వార్తలు' },
+  };
+  assert.ok(isPostFromDistrict(englishTitleCasePost, 'గుంటూరు'));
+  assert.ok(getDistrictFirestoreValues('గుంటూరు').includes('Guntur'));
+  assert.ok(getDistrictFirestoreValues('శ్రీ పొట్టి శ్రీరాములు నెల్లూరు').includes('Nellore'));
+
+  const genericStatePolavaramPost: any = {
+    id: 'p_pol',
+    district: 'AP',
+    mandal: 'పోలవరం',
+    headline: { telugu: 'పోలవరం ప్రాజెక్టు పనులు వేగవంతం' },
+  };
+  assert.ok(isPostFromDistrict(genericStatePolavaramPost, 'పోలవరం'));
+
+  // Chittoor's గంగాధర నెల్లూరు mandal must NOT bleed into SPSR Nellore district feed
+  const chittoorMandalPost: any = {
+    id: 'c_gd',
+    district: 'చిత్తూరు',
+    mandal: 'గంగాధర నెల్లూరు',
+    headline: { telugu: 'చిత్తూరు జిల్లా గంగాధర నెల్లూరులో కార్యక్రమం' },
+  };
+  assert.strictEqual(isPostFromDistrict(chittoorMandalPost, 'శ్రీ పొట్టి శ్రీరాములు నెల్లూరు'), false);
+});
+

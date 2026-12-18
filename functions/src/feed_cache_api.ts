@@ -300,21 +300,34 @@ export function getDistrictQueryAliases(rawDistrict?: string | null): string[] {
     const set = new Set<string>();
     set.add(trimmed);
 
-    const canonical = getCanonicalDistrict(trimmed);
+    const spaceNorm = trimmed.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+    const canonical = getCanonicalDistrict(trimmed) || (spaceNorm !== trimmed ? getCanonicalDistrict(spaceNorm) : null);
     if (canonical) set.add(canonical);
 
     const lower = trimmed.toLowerCase();
-    const mappedTelugu = TELUGU_DISTRICT_ALIASES[trimmed] || TELUGU_DISTRICT_ALIASES[lower];
+    const spaceLower = spaceNorm.toLowerCase();
+    const mappedTelugu =
+        TELUGU_DISTRICT_ALIASES[trimmed] ||
+        TELUGU_DISTRICT_ALIASES[lower] ||
+        TELUGU_DISTRICT_ALIASES[spaceNorm] ||
+        TELUGU_DISTRICT_ALIASES[spaceLower];
     if (mappedTelugu) set.add(mappedTelugu);
 
-    const mappedExpansion = EXPANSION_DISTRICT_ALIASES[trimmed] || EXPANSION_DISTRICT_ALIASES[lower];
+    const mappedExpansion =
+        EXPANSION_DISTRICT_ALIASES[trimmed] ||
+        EXPANSION_DISTRICT_ALIASES[lower] ||
+        EXPANSION_DISTRICT_ALIASES[spaceNorm] ||
+        EXPANSION_DISTRICT_ALIASES[spaceLower];
     if (mappedExpansion) set.add(mappedExpansion);
 
-    const targetCanonical = canonical || mappedTelugu || mappedExpansion || trimmed;
-    const targetLower = targetCanonical.toLowerCase();
+    const targetSet = new Set<string>(
+        [canonical, mappedTelugu, mappedExpansion, trimmed, spaceNorm]
+            .filter((v): v is string => Boolean(v && v.trim()))
+            .map((v) => v.trim().toLowerCase())
+    );
 
     for (const [alias, target] of Object.entries(TELUGU_DISTRICT_ALIASES)) {
-        if (target === targetCanonical || target.toLowerCase() === targetLower) {
+        if (targetSet.has(target.toLowerCase())) {
             set.add(alias);
             if (set.size >= 10) break;
         }
@@ -322,7 +335,7 @@ export function getDistrictQueryAliases(rawDistrict?: string | null): string[] {
 
     if (set.size < 10) {
         for (const [alias, target] of Object.entries(EXPANSION_DISTRICT_ALIASES)) {
-            if (target === targetCanonical || target.toLowerCase() === targetLower) {
+            if (targetSet.has(target.toLowerCase())) {
                 set.add(alias);
                 if (set.size >= 10) break;
             }
@@ -986,7 +999,48 @@ export const getCachedFeed = onRequest(
                             ? newsRef.where("approved", "==", true).where("district", "in", districtAliases).orderBy("timestamp", "desc")
                             : newsRef.where("approved", "==", true).where("district", "==", districtAliases[0]).orderBy("timestamp", "desc");
                         const distQuery = (portalStartAfter ? distBase.startAfter(portalStartAfter) : distBase).limit(reqLimit);
-                        const distDocs = await safeQueryDocRecords(distQuery);
+                        let distDocs = await safeQueryDocRecords(distQuery);
+                        if (distDocs.length === 0) {
+                            const catBase = newsRef
+                                .where("approved", "==", true)
+                                .where("categories", "array-contains-any", districtAliases)
+                                .orderBy("timestamp", "desc");
+                            const catFallback = (portalStartAfter ? catBase.startAfter(portalStartAfter) : catBase).limit(reqLimit);
+                            distDocs = await safeQueryDocRecords(catFallback);
+                        }
+                        if (distDocs.length === 0 && !portalStartAfter && stateAliases.length > 0) {
+                            const stateScanSliceKey = `portal_state_scan|${col}|${resolvedState}`;
+                            const statePool = await getOrFetchSharedSlice(stateScanSliceKey, SHARED_SLICE_TTL_MS, () =>
+                                safeQueryDocRecords(
+                                    newsRef
+                                        .where("approved", "==", true)
+                                        .where("state", "in", stateAliases)
+                                        .orderBy("timestamp", "desc")
+                                        .limit(80)
+                                )
+                            );
+                            const aliasLowerList = districtAliases
+                                .map((a) => a.toLowerCase().trim())
+                                .filter((a) => a.length >= 3);
+                            distDocs = statePool.filter((d) => {
+                                const data = d.data || {};
+                                const haystack = [
+                                    data.district,
+                                    data.location,
+                                    data.mandal,
+                                    data.constituency,
+                                    ...(Array.isArray(data.categories) ? data.categories : []),
+                                    ...(Array.isArray(data.tags) ? data.tags : []),
+                                    typeof data.headline === "string"
+                                        ? data.headline
+                                        : [data.headline?.telugu, data.headline?.english, data.headline?.local, data.headline?.hi, data.headline?.pa, data.headline?.gu].filter(Boolean).join(" "),
+                                ]
+                                    .filter(Boolean)
+                                    .join(" ")
+                                    .toLowerCase();
+                                return aliasLowerList.some((tok) => haystack.includes(tok));
+                            }).slice(0, reqLimit);
+                        }
                         const posts = distDocs
                             .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
