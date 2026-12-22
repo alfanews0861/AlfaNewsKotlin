@@ -157,7 +157,8 @@ export async function notifyReporter(
                 senderName: 'ఆల్ఫా న్యూస్ ఎడిటోరియల్ డెస్క్',
                 senderRole: 'ADMIN',
                 text: chatText,
-                type: 'WARNING',
+                type: 'NOTICE',
+                isAutomated: true,
                 read: false,
                 timestamp: admin.firestore.FieldValue.serverTimestamp()
             });
@@ -1581,10 +1582,12 @@ export async function notifyApplicantOfConflict(
         await db.collection('users').doc(userId).collection('messages').add({
             title: locale.conflictTitle,
             body: conflictText,
+            senderId: "SYSTEM_ADMIN",
             senderName: "AlfaNews Editorial Desk",
             senderRole: "ADMIN",
             read: false,
-            importance: "HIGH",
+            isAutomated: true,
+            importance: "NORMAL",
             type: "REPORTER_APP_PENDING",
             timestamp: msgTimestamp
         });
@@ -1881,10 +1884,12 @@ export async function promoteUserToReporter(
         await db.collection('users').doc(userId).collection('messages').add({
             title: locale.welcomePushTitle,
             body: welcomeText,
+            senderId: "SYSTEM_ADMIN",
             senderName: "AlfaNews Editorial Desk",
             senderRole: "ADMIN",
             read: false,
-            importance: "HIGH",
+            isAutomated: true,
+            importance: "NORMAL",
             type: "REPORTER_WELCOME",
             timestamp: msgTimestamp
         });
@@ -1990,10 +1995,12 @@ export async function notifyExistingReporterOfCoAssignment(
         await db.collection('users').doc(existingRep.id).collection('messages').add({
             title,
             body: deskText,
+            senderId: "SYSTEM_ADMIN",
             senderName: "AlfaNews Editorial Desk",
             senderRole: "ADMIN",
             read: false,
-            importance: "HIGH",
+            isAutomated: true,
+            importance: "NORMAL",
             type: "REPORTER_CO_ASSIGNED_NOTICE",
             timestamp: msgTimestamp
         });
@@ -3748,10 +3755,12 @@ export async function executeReactivateFalselyDemotedReporters(dryRun: boolean =
             await db.collection('users').doc(userId).collection('messages').add({
                 title,
                 body,
+                senderId: "SYSTEM_ADMIN",
                 senderName: "AlfaNews Editorial Desk",
                 read: false,
+                isAutomated: true,
                 timestamp: msgTimestamp,
-                importance: "HIGH",
+                importance: "NORMAL",
                 type: "RESTORATION"
             });
 

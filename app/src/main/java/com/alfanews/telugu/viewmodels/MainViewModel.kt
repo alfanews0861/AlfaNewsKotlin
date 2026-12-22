@@ -959,44 +959,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val importance = (data["importance"] as? String ?: "").trim().uppercase()
-        val isExplicitWarning = (data["isWarning"] as? Boolean ?: false) ||
-                rawType == "WARNING" ||
-                importance == "HIGH" ||
-                importance == "CRITICAL"
-
-        // 1. WARNING సందేశాలు తప్పనిసరిగా పాపప్ అవ్వాలి (Warning messages must always popup)
-        if (isExplicitWarning) {
-            // సాధారణ డూప్లికేట్ లేదా ఆర్టికల్-లెవల్ ఎడిటోరియల్ ఫీడ్‌బ్యాక్ డెస్క్ చాట్‌లోనే ఉండాలి, పాపప్ అవ్వకూడదు
-            if (text.contains("మీరు పంపిన వార్త:") && text.contains("ఎడిటోరియల్ డెస్క్ పరిశీలన:")) {
-                return false
-            }
-            return true
-        }
-
-        // 2. Explicit automated flags - ఆటోమేటెడ్ నాన్-వార్నింగ్ మెసేజ్‌లు పాపప్ కాకూడదు
         val isExplicitAutomated = data["isAutomated"] as? Boolean ?: (data["automated"] as? Boolean ?: (data["isAuto"] as? Boolean ?: false))
+        val isExplicitManual = data["isManual"] as? Boolean ?: (data["manual"] as? Boolean ?: false)
+
+        // 1. Automated / system sender checks MUST run BEFORE warning/importance checks
+        // so automated messages with type='WARNING' or importance='HIGH' never pop up as urgent dialogs.
         if (isExplicitAutomated) return false
 
-        // 3. అడ్మిన్ మాన్యువల్‌గా పంపిన సందేశాలు మాత్రమే పాపప్ అవ్వాలి
-        val isExplicitManual = data["isManual"] as? Boolean ?: (data["manual"] as? Boolean ?: false)
-        val senderRole = (data["senderRole"] as? String ?: "").trim().uppercase()
-        val adminRoles = setOf("ADMIN", "SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "NEWS_DESK", "REGIONAL_INCHARGE")
-        val isAdminRole = senderRole in adminRoles || senderRole.isEmpty()
-
-        if (isExplicitManual && isAdminRole) return true
-
-        // 4. Sender ID check - filter out all automated bots and system handlers
         val senderId = (data["senderId"] as? String ?: "").trim().uppercase()
         val systemIdPrefixes = listOf("SYSTEM", "SYS_", "BOT_", "AUTO_", "CRON_", "AI_")
         if (systemIdPrefixes.any { senderId.startsWith(it) }) {
             return false
         }
 
-        // 5. Message Type check - filter out automated system notification types
+        // 2. Message Type check - filter out automated system notification types
         val automatedTypes = setOf(
             "REPORTER_APP_PENDING",
             "REPORTER_APPROVED",
             "REPORTER_REJECTED",
+            "REPORTER_WELCOME",
+            "REPORTER_CO_ASSIGNED_NOTICE",
+            "RESTORATION",
+            "VOICE_FOLLOWUP",
             "AUTO_TIP",
             "DAILY_BEAT_AUTO",
             "DAILY_BEAT",
@@ -1017,10 +1001,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return false
         }
 
-        // 6. Automated text heuristics to prevent legacy auto rejection/approval notifications from popping up
-        if (text.contains("మీరు పంపిన వార్త:") && text.contains("ఎడిటోరియల్ డెస్క్ పరిశీలన:")) return false
+        // 3. Automated text heuristics to prevent legacy auto rejection/approval/error notifications from popping up
+        val isEditorialArticleFeedback =
+            (text.contains("మీరు పంపిన వార్త:") || text.contains("మీరు పంపిన వీడియో వార్త:")) &&
+                (text.contains("ఎడిటోరియల్ డెస్క్ పరిశీలన:") || text.contains("పరిశీలన వివరాలు:"))
+        if (isEditorialArticleFeedback) return false
         if (text.contains("వార్త ప్రచురణ సమాచారం") && text.contains("అంతరాయం ఏర్పడింది")) return false
         if (text.contains("రిథమ్ రిమైండర్") || text.contains("దరఖాస్తు అడ్మిన్ ప్రత్యేక పరిశీలనకు")) return false
+
+        val isExplicitWarning = (data["isWarning"] as? Boolean ?: false) ||
+                rawType == "WARNING" ||
+                importance == "HIGH" ||
+                importance == "CRITICAL"
+
+        // 4. Genuine WARNING / HIGH-importance messages from human admins must popup
+        if (isExplicitWarning) {
+            return true
+        }
+
+        // 5. అడ్మిన్ మాన్యువల్‌గా పంపిన సందేశాలు మాత్రమే పాపప్ అవ్వాలి
+        val senderRole = (data["senderRole"] as? String ?: "").trim().uppercase()
+        val adminRoles = setOf("ADMIN", "SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "NEWS_DESK", "REGIONAL_INCHARGE")
+        val isAdminRole = senderRole in adminRoles || senderRole.isEmpty()
+
+        if (isExplicitManual && isAdminRole) return true
 
         if (isAdminRole && senderId.isNotEmpty()) {
             return true
@@ -1726,20 +1730,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 if (enabled) {
                     prefs.isNotificationsEnabled = true
+                    // Strictly isolate ALL 36 regions (including AP vs TS): match AlfaNewsApplication & NotificationHelper
+                    messaging.unsubscribeFromTopic("all_users").await()
+                    messaging.unsubscribeFromTopic("breaking_news").await()
                     if (isLegacyTelugu) {
-                        messaging.subscribeToTopic("all_users").await()
-                        messaging.subscribeToTopic("breaking_news").await()
                         interests.forEach { category ->
                             val catTopic = categoryTopicMap[category]
                             if (catTopic != null) {
                                 messaging.subscribeToTopic(catTopic).await()
                             }
                         }
-                    } else {
-                        messaging.unsubscribeFromTopic("all_users").await()
-                        messaging.unsubscribeFromTopic("breaking_news").await()
                     }
                     NotificationHelper.syncDistrictTopic(getApplication(), district)
+                    NotificationHelper.syncEditionTopic(getApplication())
                 } else {
                     messaging.unsubscribeFromTopic("all_users").await()
                     messaging.unsubscribeFromTopic("breaking_news").await()
@@ -1836,7 +1839,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "తుది హెచ్చరిక",
                 "షోకాజ్ నోటీసు",
                 "Final Warning",
-                "Show Cause Notice"
+                "Show Cause Notice",
+                "रिपोर्टर से हटा",
+                "रिपोर्टर पद रद्द",
+                "ਰਿਪੋਰਟਰ ਤੋਂ ਹਟਾ",
+                "ਰਿਪੋਰਟਰ ਅਹੁਦਾ ਰੱਦ",
+                "રિપોર્ટર તરીકે હટા",
+                "રિપોર્ટર પદ રદ"
             )
 
             return falsePhrases.any { teluguCombined.contains(it) || combinedLower.contains(it.lowercase()) }

@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
-import { getTopicName, slugify, createAndSaveThumbnail, REGION, isTopTeluguLeaderStatement } from './utils';
+import { getTopicName, slugify, isTopTeluguLeaderStatement } from './utils';
 import {
     ALL_STATE_CODES,
     COLLECTION_TO_DEFAULT_LANG,
@@ -292,12 +292,15 @@ export function getEdgeProxiedImageUrl(imageUrl?: string | null): string | undef
 export function getSlotNotificationTag(
     channelId: string,
     topicOrToken: { topic: string } | { token: string },
-    explicitTag?: string
+    explicitTag?: string,
+    newsId?: string
 ): string {
     if (explicitTag && explicitTag.trim()) return explicitTag.trim();
     const topic = 'topic' in topicOrToken ? (topicOrToken.topic || '') : '';
     if (channelId === 'breaking_news') {
-        return topic.startsWith('district_') ? `alfa_breaking_${topic}` : 'alfa_breaking_state';
+        const base = topic.startsWith('district_') ? `alfa_breaking_${topic}` : `alfa_breaking_${topic || 'state'}`;
+        const idSuffix = newsId ? String(newsId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12) : '';
+        return idSuffix ? `${base}_${idSuffix}` : base;
     }
     if (topic.startsWith('district_')) {
         return `alfa_local_${topic}`;
@@ -309,6 +312,47 @@ export function getSlotNotificationTag(
 }
 
 // ==========================================
+// TRANSIENT FCM SEND WITH EXPONENTIAL BACKOFF RETRY
+// Ensures temporary Google FCM blips never silently drop notifications.
+// Permanent errors (invalid-argument, mismatched-credential, etc.) fail fast.
+// ==========================================
+const NON_RETRYABLE_FCM_CODES = new Set([
+    'messaging/invalid-argument',
+    'messaging/invalid-recipient',
+    'messaging/mismatched-credential',
+    'messaging/invalid-payload',
+    'messaging/payload-size-limit-exceeded',
+    'messaging/registration-token-not-registered',
+    'messaging/invalid-registration-token',
+]);
+
+export async function sendFcmWithRetry(
+    message: admin.messaging.Message,
+    options: { maxAttempts?: number; baseDelayMs?: number } = {}
+): Promise<string> {
+    const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+    const baseDelayMs = Math.max(0, options.baseDelayMs ?? 300);
+    let lastError: any;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            return await admin.messaging().send(message);
+        } catch (err: any) {
+            lastError = err;
+            const code = String(err?.code || err?.errorInfo?.code || '').toLowerCase();
+            if (NON_RETRYABLE_FCM_CODES.has(code) || attempt >= maxAttempts) {
+                throw err;
+            }
+            const delayMs = baseDelayMs * Math.pow(3, attempt - 1);
+            if (delayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
+            }
+        }
+    }
+    throw lastError;
+}
+
+// ==========================================
 // PAUSE WINDOW CHECKER (AUTO-EXPIRES CLEANLY)
 // ==========================================
 export function isPauseActive(pauseUntil: unknown, nowMs: number = Date.now()): boolean {
@@ -317,7 +361,7 @@ export function isPauseActive(pauseUntil: unknown, nowMs: number = Date.now()): 
 }
 
 // ==========================================
-// SHARED: Build High-Priority Data-Only Android FCM + WebPush Payload
+// SHARED: Build HYBRID FCM Message (Android Play Services Tray + Foreground Custom Card + WebPush)
 // ==========================================
 export function buildNewsMessage(
     news: any,
@@ -347,25 +391,43 @@ export function buildNewsMessage(
     const topic = 'topic' in topicOrToken ? (topicOrToken.topic || '') : '';
     const isDistrictTopic = topic.startsWith("district_");
     const canonicalDistrict = getCanonicalDistrict(news.district) || "";
-    const slotTag = getSlotNotificationTag(channelId, topicOrToken, options.slotTag);
+    const slotTag = getSlotNotificationTag(channelId, topicOrToken, options.slotTag, news.id);
     const badgeLabel = (options.badgeLabel || (isDistrictTopic ? canonicalDistrict : '')).trim();
     const colQuery = colName && colName !== 'news' ? `?col=${encodeURIComponent(colName)}` : '';
     const webLink = `https://alfanews.app/news/${news.id}${colQuery}`;
     const actionUrl = `alfanews://news/${news.id}${colQuery}`;
     const ttlSeconds = Math.max(60, Math.floor(ttlMs / 1000));
+    const displayTitle = isBreaking
+        ? (badgeLabel ? `BREAKING • ${badgeLabel}: ${plainTitle}` : `BREAKING: ${plainTitle}`)
+        : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle);
 
-    // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News RemoteViews Architecture) + WebPush:
-    // - Android (Foreground, Background & Killed): Omitting top-level `notification` and `android.notification`
-    //   guarantees Google Play Services delivers the high-priority payload directly to
-    //   MyFirebaseMessagingService.onMessageReceived(), rendering Way2News custom RemoteViews cards
-    //   (left 72dp photo + large 17sp 2-color headline, full hero banner on expand, up to 5 separate unbundled cards)
-    //   and running the client-side District Gatekeeper.
+    // 🌟 HYBRID FCM ARCHITECTURE (Maximum Reach on Xiaomi/Vivo/Oppo/Realme/Samsung + Rich BigPicture + Firebase Reports):
+    // - Background / Killed / Doze: Including top-level `notification` + `android.notification` guarantees
+    //   Google Play Services displays the rich notification immediately without OEM battery killers dropping it,
+    //   AND ensures Firebase Console Messaging Reports accurately track Sends / Received / Impressions / Opens.
+    // - Foreground: MyFirebaseMessagingService.onMessageReceived() renders the custom Way2News 2-color RemoteViews
+    //   card (left 72dp photo, hero image, Read/Share buttons) using the rich `data` payload.
     // - Web: `webpush` delivers native browser notification with `/app_icon.png`, BigPicture image, and direct link.
     return {
+        notification: {
+            title: displayTitle,
+            body,
+            ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
+        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: ttlMs,
             directBootOk: true,
+            notification: {
+                channelId,
+                tag: slotTag,
+                title: displayTitle,
+                body,
+                priority: isSilent ? 'low' : 'high',
+                defaultSound: !isSilent,
+                visibility: 'public',
+                ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
+            }
         },
         webpush: {
             headers: {
@@ -373,7 +435,7 @@ export function buildNewsMessage(
                 TTL: String(ttlSeconds)
             },
             notification: {
-                title: isBreaking ? `BREAKING: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle),
+                title: displayTitle,
                 body,
                 icon: 'https://alfanews.app/app_icon.png',
                 badge: 'https://alfanews.app/app_icon.png',
@@ -404,6 +466,7 @@ export function buildNewsMessage(
             // Always send canonical district name so Android District Gatekeeper never mismatches aliases
             district: canonicalDistrict,
             rawDistrict: String(news.district || ""),
+            stateCode: String(news.stateCode || ""),
             newsType: isDistrictTopic ? "DISTRICT" : "MAIN",
             slotTag,
         },
@@ -778,8 +841,8 @@ export function evaluateBreakingGate(ctx: BreakingGateContext): BreakingGateResu
         return baseFail('not_breaking_eligible', { isLeaderBreaking, tone });
     }
 
-    // Strict quality floor for breaking: protect users from low-substance spam
-    const minBreakingQuality = after?.isBreaking === true ? 70 : 75;
+    // Balanced quality floor for breaking: keeps genuine breaking alerts flowing without spam
+    const minBreakingQuality = after?.isBreaking === true ? 60 : 65;
     if (!isLifeThreatening && quality100 < minBreakingQuality) {
         return baseFail('below_breaking_quality_floor', { isLeaderBreaking, tone });
     }
@@ -1041,7 +1104,9 @@ export const sendPersonalizedNotification = onSchedule({
         }
     };
 
+    const runStartedAt = Date.now();
     let sentTopicsCount = 0;
+    let failedTopicsCount = 0;
     let lastSentHeadline = "";
     let lastSentNewsId = "";
 
@@ -1058,22 +1123,23 @@ export const sendPersonalizedNotification = onSchedule({
     // --- 1. Legacy National/Universal Fallback on `all_users` — 7:30 AM, 10:30 AM, 4:00 PM, 9:00 PM ---
     // Strictly National/Universal ONLY (NEVER AP-only or TS-only state news, protecting older APKs from cross-state leaks)
     if (activeSlot.type === 'GENERAL') {
-        const universalMainPool = candidateMainNews.filter((n: any) => !resolvePostEditionState(n));
-        let topNews = universalMainPool.find((n: any) => !recentGeneralIds.includes(n.id) && isFreshFingerprint(n));
+        const primaryUniversal = candidateMainNews.filter((n: any) => !resolvePostEditionState(n));
+        const fallbackUniversal = primaryUniversal.length > 0
+            ? primaryUniversal
+            : allNews.filter((n: any) => !resolvePostEditionState(n));
+        let topNews = fallbackUniversal.find((n: any) => !recentGeneralIds.includes(n.id) && isFreshFingerprint(n));
         if (!topNews) {
-            topNews = universalMainPool.find((n: any) => !recentGeneralIds.includes(n.id))
-                || universalMainPool.find((n: any) => lastSentMap['general'] !== n.id)
-                || universalMainPool[0];
+            topNews = fallbackUniversal.find((n: any) => !recentGeneralIds.includes(n.id))
+                || fallbackUniversal.find((n: any) => lastSentMap['general'] !== n.id)
+                || fallbackUniversal[0];
         }
 
         if (topNews) {
             const headline = topNews.headline?.telugu || topNews.headline?.english || topNews.headline || "నేటి ముఖ్య వార్తలు";
             const curiosityTitle = topNews.notificationTitle || "";
             const cleanTitle = getCleanNotificationHeadline(headline, curiosityTitle);
-            let imageUrl = topNews.thumbnailUrl || "";
-            if (!imageUrl && topNews.mediaUrl) {
-                imageUrl = (await createAndSaveThumbnail(topNews.mediaUrl, topNews.id)) || topNews.mediaUrl;
-            }
+            // Fast zero-AI path: wsrv.nl resizes mediaUrl at the Cloudflare edge in <50ms at ₹0 Firebase egress
+            const imageUrl = topNews.thumbnailUrl || topNews.mediaUrl || "";
 
             try {
                 const message = buildNewsMessage(
@@ -1086,7 +1152,7 @@ export const sendPersonalizedNotification = onSchedule({
                     { slotTag: `alfa_${activeSlot.id}` }
                 );
 
-                await admin.messaging().send(message);
+                await sendFcmWithRetry(message);
                 updatedMap['general'] = topNews.id;
                 recentGeneralIds.unshift(topNews.id);
                 recordFingerprint(topNews);
@@ -1095,13 +1161,15 @@ export const sendPersonalizedNotification = onSchedule({
                 lastSentNewsId = topNews.id;
                 logger.log(`[NOTIF] Pradhaana Vaartha (${activeSlot.id}) sent: newsId=${topNews.id}, quality=${getNormalizedQualityScore(topNews)}, views=${getEngagementViews(topNews)}`);
             } catch (e: any) {
+                failedTopicsCount++;
                 logger.error(`[NOTIF] General send failed:`, e.message);
             }
         }
     }
 
-    // --- 2. District Notification — 1:00 PM Slot ONLY ---
+    // --- 2. District Notification — 1:00 PM Slot ONLY (Batched parallel dispatch, zero Gemini stall) ---
     if (activeSlot.type === 'DISTRICT') {
+        const pendingDistricts: Array<{ district: string; topicName: string; districtNews: any; cleanTitle: string; message: admin.messaging.Message }> = [];
         for (const district of DISTRICTS) {
             const districtNews = rankedPool.find((n: any) => {
                 const canonicalDist = getCanonicalDistrict(n.district);
@@ -1120,81 +1188,99 @@ export const sendPersonalizedNotification = onSchedule({
 
             const rawNotifTitle = districtNews.notificationTitle || districtNews.headline?.telugu || `${district} తాజా వార్త`;
             const cleanTitle = getCleanNotificationHeadline(rawNotifTitle);
-            let imageUrl = districtNews.thumbnailUrl || "";
-            if (!imageUrl && districtNews.mediaUrl) {
-                imageUrl = (await createAndSaveThumbnail(districtNews.mediaUrl, districtNews.id)) || districtNews.mediaUrl;
-            }
-
+            // Fast zero-AI path: avoids Gemini 429/503 retries stalling the 1 PM slot for 2+ minutes
+            const imageUrl = districtNews.thumbnailUrl || districtNews.mediaUrl || "";
             const topicName = getTopicName("district", district);
+            const message = buildNewsMessage(
+                { ...districtNews, district },
+                cleanTitle,
+                "local_news_v2",
+                imageUrl,
+                activeSlot.ttlMs,
+                { topic: topicName },
+                { badgeLabel: district }
+            );
+            pendingDistricts.push({ district, topicName, districtNews, cleanTitle, message });
+        }
 
-            try {
-                const message = buildNewsMessage(
-                    { ...districtNews, district },
-                    cleanTitle,
-                    "local_news_v2",
-                    imageUrl,
-                    activeSlot.ttlMs,
-                    { topic: topicName },
-                    { badgeLabel: district }
-                );
-
-                await admin.messaging().send(message);
-                updatedMap[district] = districtNews.id;
-                recordFingerprint(districtNews);
-                sentTopicsCount++;
-                if (!lastSentHeadline) {
-                    lastSentHeadline = `${district}: ${cleanTitle}`;
-                    lastSentNewsId = districtNews.id;
-                }
-                logger.log(`[NOTIF] District ${district}: newsId=${districtNews.id}, quality=${getNormalizedQualityScore(districtNews)}, views=${getEngagementViews(districtNews)}`);
-            } catch (e: any) {
-                logger.error(`[NOTIF] Error in district topic ${topicName}:`, e.message);
-            }
+        const DISTRICT_BATCH_SIZE = 10;
+        for (let i = 0; i < pendingDistricts.length; i += DISTRICT_BATCH_SIZE) {
+            const batch = pendingDistricts.slice(i, i + DISTRICT_BATCH_SIZE);
+            await Promise.allSettled(
+                batch.map(async ({ district, topicName, districtNews, cleanTitle, message }) => {
+                    try {
+                        await sendFcmWithRetry(message);
+                        updatedMap[district] = districtNews.id;
+                        recordFingerprint(districtNews);
+                        sentTopicsCount++;
+                        if (!lastSentHeadline) {
+                            lastSentHeadline = `${district}: ${cleanTitle}`;
+                            lastSentNewsId = districtNews.id;
+                        }
+                        logger.log(`[NOTIF] District ${district}: newsId=${districtNews.id}, quality=${getNormalizedQualityScore(districtNews)}, views=${getEngagementViews(districtNews)}`);
+                    } catch (e: any) {
+                        failedTopicsCount++;
+                        logger.error(`[NOTIF] Error in district topic ${topicName}:`, e.message);
+                    }
+                })
+            );
         }
     }
 
-    // --- 3. Category Notification — 6:30 PM Slot ONLY ---
+    // --- 3. Category Notification — 6:30 PM Slot ONLY (Batched parallel dispatch) ---
     if (activeSlot.type === 'CATEGORY') {
+        const pendingCategories: Array<{ teluguCat: string; topicName: string; catKey: string; catNews: any; cleanTitle: string; message: admin.messaging.Message }> = [];
         for (const [teluguCat, topicName] of Object.entries(CATEGORY_TOPICS)) {
             const catKey = topicName;
 
-            const catNews = rankedPool.find((n: any) => {
+            const isMatchingUniversalCat = (n: any) => {
                 const isCat = n.category === teluguCat || (Array.isArray(n.categories) && n.categories.includes(teluguCat));
                 return isCat &&
                        !resolvePostEditionState(n) &&
                        lastSentMap['general'] !== n.id &&
-                       lastSentMap[catKey] !== n.id &&
-                       isFreshFingerprint(n);
-            });
+                       lastSentMap[catKey] !== n.id;
+            };
+            const catNews = rankedPool.find((n: any) => isMatchingUniversalCat(n) && isFreshFingerprint(n))
+                || allNews.find((n: any) => isMatchingUniversalCat(n));
 
             if (!catNews) continue;
 
             const rawNotifTitle = catNews.notificationTitle || catNews.headline?.telugu || catNews.headline?.english || "";
             const cleanTitle = getCleanNotificationHeadline(rawNotifTitle);
             const imageUrl = catNews.thumbnailUrl || catNews.mediaUrl || "";
+            const message = buildNewsMessage(
+                catNews,
+                cleanTitle,
+                "general_news_v2",
+                imageUrl,
+                activeSlot.ttlMs,
+                { topic: topicName },
+                { badgeLabel: teluguCat }
+            );
+            pendingCategories.push({ teluguCat, topicName, catKey, catNews, cleanTitle, message });
+        }
 
-            try {
-                const message = buildNewsMessage(
-                    catNews,
-                    cleanTitle,
-                    "general_news_v2",
-                    imageUrl,
-                    activeSlot.ttlMs,
-                    { topic: topicName },
-                    { badgeLabel: teluguCat }
-                );
-                await admin.messaging().send(message);
-                updatedMap[catKey] = catNews.id;
-                recordFingerprint(catNews);
-                sentTopicsCount++;
-                if (!lastSentHeadline) {
-                    lastSentHeadline = `${teluguCat}: ${cleanTitle}`;
-                    lastSentNewsId = catNews.id;
-                }
-                logger.log(`[NOTIF] Category ${teluguCat}: newsId=${catNews.id}, topic=${topicName}`);
-            } catch (e: any) {
-                logger.error(`[NOTIF] Error in category topic ${topicName}:`, e.message);
-            }
+        const CAT_BATCH_SIZE = 10;
+        for (let i = 0; i < pendingCategories.length; i += CAT_BATCH_SIZE) {
+            const batch = pendingCategories.slice(i, i + CAT_BATCH_SIZE);
+            await Promise.allSettled(
+                batch.map(async ({ teluguCat, topicName, catKey, catNews, cleanTitle, message }) => {
+                    try {
+                        await sendFcmWithRetry(message);
+                        updatedMap[catKey] = catNews.id;
+                        recordFingerprint(catNews);
+                        sentTopicsCount++;
+                        if (!lastSentHeadline) {
+                            lastSentHeadline = `${teluguCat}: ${cleanTitle}`;
+                            lastSentNewsId = catNews.id;
+                        }
+                        logger.log(`[NOTIF] Category ${teluguCat}: newsId=${catNews.id}, topic=${topicName}`);
+                    } catch (e: any) {
+                        failedTopicsCount++;
+                        logger.error(`[NOTIF] Error in category topic ${topicName}:`, e.message);
+                    }
+                })
+            );
         }
     }
 
@@ -1311,10 +1397,10 @@ export const sendPersonalizedNotification = onSchedule({
     const FCM_BATCH_SIZE = 10;
     for (let i = 0; i < pendingEditionDispatches.length; i += FCM_BATCH_SIZE) {
         const batch = pendingEditionDispatches.slice(i, i + FCM_BATCH_SIZE);
-        await Promise.all(
+        await Promise.allSettled(
             batch.map(async (item) => {
                 try {
-                    await admin.messaging().send(item.message);
+                    await sendFcmWithRetry(item.message);
                     updatedMap[item.dedupKey] = item.chosen.id;
                     recordFingerprint(item.chosen);
                     sentTopicsCount++;
@@ -1324,6 +1410,7 @@ export const sendPersonalizedNotification = onSchedule({
                     }
                     logger.log(`[NOTIF_EDITION] Sent ${item.topicName}: newsId=${item.chosen.id}, col=${item.targetCollection}, slot=${activeSlot.id}`);
                 } catch (edErr: any) {
+                    failedTopicsCount++;
                     logger.error(`[NOTIF_EDITION] Failed topic ${item.topicName}:`, edErr?.message);
                 }
             })
@@ -1335,6 +1422,7 @@ export const sendPersonalizedNotification = onSchedule({
         return;
     }
 
+    const runDurationMs = Date.now() - runStartedAt;
     const updatedRecentGeneral = Array.from(new Set(recentGeneralIds)).slice(0, 30);
     const updatedRecentFingerprints = Array.from(new Set(recentFingerprints)).slice(0, 200);
 
@@ -1348,7 +1436,10 @@ export const sendPersonalizedNotification = onSchedule({
             slotMinute: istMinute,
             slotId: activeSlot.id,
             slotLabel: activeSlot.label,
+            deliveryMode: 'HYBRID',
             sentTopicsCount,
+            failedTopicsCount,
+            durationMs: runDurationMs,
             candidateCount: allNews.length,
             headline: lastSentHeadline,
             newsId: lastSentNewsId,
@@ -1362,7 +1453,10 @@ export const sendPersonalizedNotification = onSchedule({
         date: today,
         lastRunHour: istHour,
         lastRunSlotId: activeSlot.id,
+        deliveryMode: 'HYBRID',
         sentTopicsCount,
+        failedTopicsCount,
+        durationMs: runDurationMs,
         lastRunAt: admin.firestore.FieldValue.serverTimestamp()
     }, { merge: true }).catch(() => {});
 });
@@ -1421,10 +1515,12 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
                 badgeLabel: isLegacyDistrict && gate.canonicalDistrict ? gate.canonicalDistrict : ''
             }
         );
-        await admin.messaging().send(message);
+        await sendFcmWithRetry(message);
         if (resolvedTopic === 'news_lang_te') {
             // Backward-compatible delivery for older Telugu APKs still on `all_users` (National/Universal only — never AP/TS state news)
-            await admin.messaging().send({ ...message, topic: 'all_users' }).catch(() => {});
+            await sendFcmWithRetry({ ...message, topic: 'all_users' }).catch((mirrorErr: any) => {
+                logger.warn(`[BREAKING_MIRROR_WARN] Failed legacy all_users mirror for ${postId}:`, mirrorErr?.message);
+            });
         }
 
         const lastSentMap = settingsData?.lastSentNewsIdMap || {};
@@ -1485,7 +1581,7 @@ export async function dispatchBreakingNotification(postId: string, after: any, _
             }
         }, { merge: true });
 
-        logger.log(`[BREAKING] ✅ Sent Way2News Rich FCM to ${resolvedTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
+        logger.log(`[BREAKING] ✅ Sent Hybrid FCM to ${resolvedTopic} for ${postId} (isStatewide=${gate.isStatewide}, tone=${gate.tone}, age=${gate.ageHours.toFixed(1)}h)`);
         return true;
     } catch (err: any) {
         if (quotaReserved) {

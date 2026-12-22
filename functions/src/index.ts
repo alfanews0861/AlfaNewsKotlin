@@ -7,7 +7,7 @@ import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import * as nodemailer from "nodemailer";
 import * as https from "https";
 import { REGION } from "./utils";
-import { getCanonicalDistrict, formatWay2NewsStyleTitle } from "./notification_engine";
+import { getCanonicalDistrict, formatWay2NewsStyleTitle, sendFcmWithRetry } from "./notification_engine";
 import {
     ALL_NEWS_COLLECTIONS,
     COLLECTION_TO_DEFAULT_LANG,
@@ -200,12 +200,30 @@ export const triggerPushBroadcast = onCall(async (request) => {
     const isBreaking = resolvedChannel === 'breaking_news';
     const badgeLabel = resolvedTopic.startsWith('district_') ? resolvedDistrict : '';
     const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(String(title));
+    const displayTitle = isBreaking
+        ? (badgeLabel ? `BREAKING • ${badgeLabel}: ${plainTitle}` : `BREAKING: ${plainTitle}`)
+        : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle);
 
     const message: admin.messaging.Message = {
+        notification: {
+            title: displayTitle,
+            body,
+            ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
+        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: 2 * 60 * 60 * 1000,
             directBootOk: true,
+            notification: {
+                channelId: resolvedChannel,
+                tag: slotTag,
+                title: displayTitle,
+                body,
+                priority: isSilent ? 'low' : 'high',
+                defaultSound: !isSilent,
+                visibility: 'public',
+                ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
+            }
         },
         webpush: {
             headers: {
@@ -213,7 +231,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
                 TTL: '7200'
             },
             notification: {
-                title: isBreaking ? `BREAKING: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle),
+                title: displayTitle,
                 body,
                 icon: 'https://alfanews.app/app_icon.png',
                 badge: 'https://alfanews.app/app_icon.png',
@@ -247,19 +265,20 @@ export const triggerPushBroadcast = onCall(async (request) => {
     };
 
     try {
-        const response = await admin.messaging().send(message);
+        const response = await sendFcmWithRetry(message);
         await db.collection('settings').doc('notifications').set({
             lastManualBroadcastSummary: {
                 title,
                 newsId: resolvedNewsId,
                 topic: resolvedTopic,
                 channelId: resolvedChannel,
+                deliveryMode: 'HYBRID',
                 silent: isSilent,
                 sentAt: admin.firestore.FieldValue.serverTimestamp(),
                 sentBy: auth.uid
             }
         }, { merge: true }).catch(() => {});
-        return { success: true, messageId: response, topic: resolvedTopic };
+        return { success: true, messageId: response, topic: resolvedTopic, deliveryMode: 'HYBRID' };
     } catch (error: any) {
         throw new HttpsError('internal', error.message || 'Failed to send notification');
     }

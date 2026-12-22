@@ -11,10 +11,12 @@ import {
     getEdgeProxiedImageUrl,
     getEngagementViews,
     getNormalizedQualityScore,
+    getSlotNotificationTag,
     isMainNews,
     isPauseActive,
     isStatewideOrBroadBreaking,
     resolveScheduledSlot,
+    sendFcmWithRetry,
 } from './notification_engine';
 
 jest.mock('firebase-admin', () => {
@@ -108,13 +110,14 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
         expect(getEdgeProxiedImageUrl('')).toBeUndefined();
     });
 
-    test('buildNewsMessage constructs a High-Priority Data-Only Android FCM payload (Way2News Rich Text) with WebPush, wsrv.nl proxy, and canonical district', () => {
+    test('buildNewsMessage constructs a HYBRID FCM payload (Android Play Services Tray + Foreground Way2News Card + WebPush) with wsrv.nl proxy and canonical district', () => {
         const fbUrl = 'https://firebasestorage.googleapis.com/v0/b/alfa.appspot.com/o/pic.jpg?alt=media';
         const msg: any = buildNewsMessage(
             {
                 id: 'news_123',
                 headline: { telugu: 'విజయవాడలో భారీ వర్ష సూచన' },
                 district: 'విజయవాడ',
+                stateCode: 'AP',
             },
             '📍 ఎన్టీఆర్: భారీ వర్ష సూచన',
             'local_news_v2',
@@ -123,9 +126,17 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
             { topic: 'district_ntr' }
         );
 
-        // Data-only for Android: omit top-level notification & android.notification so MyFirebaseMessagingService.onMessageReceived always runs
-        expect(msg.notification).toBeUndefined();
-        expect(msg.android.notification).toBeUndefined();
+        // Hybrid FCM for Android: top-level notification + android.notification ensure 100% delivery
+        // on OEM battery savers (Xiaomi/Vivo/Oppo/Realme/Samsung Doze) AND Firebase Messaging Reports tracking.
+        expect(msg.notification).toBeDefined();
+        expect(msg.notification.title).toContain('ఎన్టీఆర్');
+        expect(msg.notification.imageUrl).toContain('https://wsrv.nl/?url=');
+        expect(msg.android.notification).toBeDefined();
+        expect(msg.android.notification.channelId).toBe('local_news_v2');
+        expect(msg.android.notification.tag).toBe('alfa_local_district_ntr');
+        expect(msg.android.notification.defaultSound).toBe(true);
+        expect(msg.android.notification.visibility).toBe('public');
+        expect(msg.android.notification.imageUrl).toContain('https://wsrv.nl/?url=');
         expect(msg.android.priority).toBe('high');
         expect(msg.android.directBootOk).toBe(true);
 
@@ -146,12 +157,38 @@ describe('Notification Engine — Quality, Hybrid FCM & Gate Pipeline', () => {
         expect(msg.webpush.notification.image).toContain('https://wsrv.nl/?url=');
         expect(msg.webpush.fcmOptions.link).toBe('https://alfanews.app/news/news_123');
 
-        // Canonical district in data payload prevents Android self-unsubscribe bug
+        // Canonical district & stateCode in data payload prevent Android self-unsubscribe / cross-state leaks
         expect(msg.data.district).toBe('ఎన్టీఆర్');
         expect(msg.data.rawDistrict).toBe('విజయవాడ');
+        expect(msg.data.stateCode).toBe('AP');
         expect(msg.data.newsId).toBe('news_123');
         expect(msg.data.actionUrl).toBe('alfanews://news/news_123');
         expect(msg.data.newsType).toBe('DISTRICT');
+    });
+
+    test('sendFcmWithRetry retries transient FCM errors and fails fast on non-retryable errors', async () => {
+        const msg: any = { topic: 'edition_te_ap', data: { newsId: 'n1' } };
+
+        // Transient error followed by success
+        messaging.send
+            .mockRejectedValueOnce(Object.assign(new Error('Internal error'), { code: 'messaging/internal-error' }))
+            .mockResolvedValueOnce('msg-ok-2');
+        const id = await sendFcmWithRetry(msg, { maxAttempts: 3, baseDelayMs: 0 });
+        expect(id).toBe('msg-ok-2');
+        expect(messaging.send).toHaveBeenCalledTimes(2);
+
+        // Permanent error fails immediately without retry
+        messaging.send.mockClear();
+        messaging.send.mockRejectedValueOnce(Object.assign(new Error('Bad payload'), { code: 'messaging/invalid-argument' }));
+        await expect(sendFcmWithRetry(msg, { maxAttempts: 3, baseDelayMs: 0 })).rejects.toThrow('Bad payload');
+        expect(messaging.send).toHaveBeenCalledTimes(1);
+    });
+
+    test('getSlotNotificationTag isolates breaking stories by newsId so distinct alerts do not overwrite each other', () => {
+        const tagA = getSlotNotificationTag('breaking_news', { topic: 'edition_te_ap' }, undefined, 'storyAAA111222333');
+        const tagB = getSlotNotificationTag('breaking_news', { topic: 'edition_te_ap' }, undefined, 'storyBBB444555666');
+        expect(tagA).not.toBe(tagB);
+        expect(tagA).toContain('alfa_breaking_edition_te_ap_');
     });
 
     test('Quiet Hours and Duplicates block breaking alerts WITHOUT touching daily quota transaction', async () => {

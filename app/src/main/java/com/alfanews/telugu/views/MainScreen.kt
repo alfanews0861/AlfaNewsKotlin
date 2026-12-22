@@ -1084,6 +1084,7 @@ fun MainScreen(
                 },
                 onDismiss = {
                     isNoticeDismissed = true
+                    mainViewModel.markAllAdminMessagesRead()
                 }
             )
         }

@@ -76,7 +76,8 @@ describe('notifyReporter Notification & Desk Chat Integration Tests', () => {
         const addedMsg = mockAdd.mock.calls[0][0] as any;
         expect(addedMsg.senderName).toBe('ఆల్ఫా న్యూస్ ఎడిటోరియల్ డెస్క్');
         expect(addedMsg.senderRole).toBe('ADMIN');
-        expect(addedMsg.type).toBe('WARNING');
+        expect(addedMsg.type).toBe('NOTICE');
+        expect(addedMsg.isAutomated).toBe(true);
         expect(addedMsg.text).toContain('నమస్కారం Ravi Reporter గారు');
         expect(addedMsg.text).toContain('ఎస్పీని కలిసిన ట్రాఫిక్ సీఐ');
         expect(addedMsg.text).toContain('ఎడిటోరియల్ డెస్క్ పరిశీలన');
