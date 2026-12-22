@@ -361,7 +361,22 @@ export function isPauseActive(pauseUntil: unknown, nowMs: number = Date.now()): 
 }
 
 // ==========================================
-// SHARED: Build HYBRID FCM Message (Android Play Services Tray + Foreground Custom Card + WebPush)
+// VIDEO POST DETECTOR (for Way2News-style inline VIDEO: prefix)
+// ==========================================
+export function isVideoNews(news: any): boolean {
+    if (!news || typeof news !== 'object') return false;
+    if (news.isVideo === true) return true;
+    const mediaType = String(news.mediaType || news.type || news.postType || '').trim().toLowerCase();
+    if (mediaType === 'video' || mediaType === 'youtube' || mediaType === 'short_video') return true;
+    return Boolean(
+        (typeof news.videoUrl === 'string' && news.videoUrl.trim()) ||
+        (typeof news.youtubeUrl === 'string' && news.youtubeUrl.trim()) ||
+        (typeof news.youtubeId === 'string' && news.youtubeId.trim())
+    );
+}
+
+// ==========================================
+// SHARED: Build High-Priority Data-Only Android FCM + WebPush Payload
 // ==========================================
 export function buildNewsMessage(
     news: any,
@@ -370,10 +385,11 @@ export function buildNewsMessage(
     imageUrl: string,
     ttlMs: number,
     topicOrToken: { topic: string } | { token: string },
-    options: { silent?: boolean; slotTag?: string; badgeLabel?: string; isBreaking?: boolean } = {}
+    options: { silent?: boolean; slotTag?: string; badgeLabel?: string; isBreaking?: boolean; isVideo?: boolean } = {}
 ): admin.messaging.Message {
     const isSilent = !!options.silent;
     const isBreaking = options.isBreaking === true || channelId === 'breaking_news';
+    const isVideo = options.isVideo === true || isVideoNews(news);
     const rawCol = String(news._collection || news.collectionName || '').trim();
     const docLang = String(
         news.language ||
@@ -399,35 +415,19 @@ export function buildNewsMessage(
     const ttlSeconds = Math.max(60, Math.floor(ttlMs / 1000));
     const displayTitle = isBreaking
         ? (badgeLabel ? `BREAKING • ${badgeLabel}: ${plainTitle}` : `BREAKING: ${plainTitle}`)
-        : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle);
+        : (isVideo ? `VIDEO: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle));
 
-    // 🌟 HYBRID FCM ARCHITECTURE (Maximum Reach on Xiaomi/Vivo/Oppo/Realme/Samsung + Rich BigPicture + Firebase Reports):
-    // - Background / Killed / Doze: Including top-level `notification` + `android.notification` guarantees
-    //   Google Play Services displays the rich notification immediately without OEM battery killers dropping it,
-    //   AND ensures Firebase Console Messaging Reports accurately track Sends / Received / Impressions / Opens.
-    // - Foreground: MyFirebaseMessagingService.onMessageReceived() renders the custom Way2News 2-color RemoteViews
-    //   card (left 72dp photo, hero image, Read/Share buttons) using the rich `data` payload.
+    // 🌟 HIGH-PRIORITY DATA-ONLY FCM FOR ANDROID (Way2News RemoteViews Architecture) + WebPush:
+    // - Android (Foreground, Background & Killed): Omitting top-level `notification` and `android.notification`
+    //   guarantees Google Play Services delivers the payload directly to MyFirebaseMessagingService.onMessageReceived(),
+    //   rendering Way2News custom RemoteViews cards (left 64dp photo/logo + inline 16.5sp 2-color headline, max 3 cards)
+    //   and running the client-side District & State Edition Gatekeepers.
     // - Web: `webpush` delivers native browser notification with `/app_icon.png`, BigPicture image, and direct link.
     return {
-        notification: {
-            title: displayTitle,
-            body,
-            ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
-        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: ttlMs,
             directBootOk: true,
-            notification: {
-                channelId,
-                tag: slotTag,
-                title: displayTitle,
-                body,
-                priority: isSilent ? 'low' : 'high',
-                defaultSound: !isSilent,
-                visibility: 'public',
-                ...(safeDrawerImageUrl ? { imageUrl: safeDrawerImageUrl } : {})
-            }
         },
         webpush: {
             headers: {
@@ -461,6 +461,7 @@ export function buildNewsMessage(
             htmlTitle,
             badgeLabel,
             isBreaking: isBreaking ? "true" : "false",
+            isVideo: isVideo ? "true" : "false",
             body,
             silent: isSilent ? "true" : "false",
             // Always send canonical district name so Android District Gatekeeper never mismatches aliases

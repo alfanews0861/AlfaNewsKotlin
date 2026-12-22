@@ -995,15 +995,15 @@ class PreferenceManager(context: Context) {
         set(value) = prefs.edit().putLong("key_last_fcm_synced_time_ms", value).apply()
 
     /**
-     * 5-card rotating notification ID ring (2001..2005).
-     * Keeps up to 5 separate big Way2News-style cards visible independently without bundling;
-     * the 6th card cleanly replaces the oldest one.
+     * 3-card rotating notification ID ring (2001..2003).
+     * Keeps up to 3 separate big Way2News-style cards visible independently without OS auto-bundling;
+     * the 4th card cleanly replaces the oldest one.
      */
     @Synchronized
     fun nextNotificationCardId(): Int {
         val currentIdx = prefs.getInt("key_notif_card_ring_idx", 0)
-        val safeIdx = ((currentIdx % 5) + 5) % 5
-        val nextIdx = (safeIdx + 1) % 5
+        val safeIdx = ((currentIdx % 3) + 3) % 3
+        val nextIdx = (safeIdx + 1) % 3
         prefs.edit().putInt("key_notif_card_ring_idx", nextIdx).apply()
         return 2001 + safeIdx
     }

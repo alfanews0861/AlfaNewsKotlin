@@ -930,26 +930,24 @@ export const checkSevereWeatherAlerts = onSchedule({
                     break;
                 }
 
-                // ✅ 1 FCM topic send → all users in this 10km cell receive it (free)
+                // ✅ 1 High-Priority Data-Only FCM topic send → renders rich custom card in MyFirebaseMessagingService (free)
                 const fcmMsg: admin.messaging.TopicMessage = {
-                    notification: { title: alert.title, body: alert.body },
                     data: {
                         type: "WEATHER_ALERT",
                         gridKey,
                         title: alert.title,
+                        cleanHeadline: alert.title,
                         body: alert.body,
                         channelId: "weather_alerts",
                         severity: alert.severity,
                         alertType: alert.type,
                         forecastHour: String(offset),
+                        isBreaking: alert.severity === "SEVERE" ? "true" : "false",
+                        isVideo: "false",
                     },
                     android: {
-                        notification: {
-                            channelId: "weather_alerts",
-                            priority: alert.severity === "SEVERE" ? "max" : "high",
-                            defaultSound: true,
-                        },
-                        priority: "high"
+                        priority: "high",
+                        directBootOk: true,
                     },
                     topic: gridKey
                 };
@@ -985,24 +983,22 @@ export const checkSevereWeatherAlerts = onSchedule({
 
                     if (canSendHeat) {
                         const fcmMsg: admin.messaging.TopicMessage = {
-                            notification: { title: alert.title, body: alert.body },
                             data: {
                                 type: "WEATHER_ALERT",
                                 gridKey,
                                 title: alert.title,
+                                cleanHeadline: alert.title,
                                 body: alert.body,
                                 channelId: "weather_alerts",
                                 severity: alert.severity,
                                 alertType: alert.type,
-                                forecastHour: "0"
+                                forecastHour: "0",
+                                isBreaking: alert.severity === "SEVERE" ? "true" : "false",
+                                isVideo: "false",
                             },
                             android: {
-                                notification: {
-                                    channelId: "weather_alerts",
-                                    priority: "max",
-                                    defaultSound: true
-                                },
-                                priority: "high"
+                                priority: "high",
+                                directBootOk: true,
                             },
                             topic: gridKey
                         };

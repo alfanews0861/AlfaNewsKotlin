@@ -9,66 +9,27 @@
 
     <ImageView
         android:id="@+id/notif_thumb"
-        android:layout_width="72dp"
-        android:layout_height="72dp"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
         android:background="@drawable/bg_notif_thumb_frame"
         android:contentDescription="@string/app_name"
-        android:scaleType="centerCrop" />
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg_notif_brand_logo" />
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/notif_headline"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:includeFontPadding="true"
+        android:lineSpacingMultiplier="1.10"
+        android:maxLines="3"
         android:paddingStart="12dp"
-        android:paddingEnd="4dp">
-
-        <LinearLayout
-            android:id="@+id/notif_badge_row"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/notif_breaking_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_notif_breaking_badge"
-                android:text="BREAKING"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/notif_meta_tag"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_notif_tag_chip"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/notif_tag_text"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/notif_headline"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="true"
-            android:lineSpacingMultiplier="1.12"
-            android:maxLines="3"
-            android:textColor="@color/notif_text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-    </LinearLayout>
+        android:paddingEnd="4dp"
+        android:textColor="@color/notif_text_primary"
+        android:textSize="16.5sp"
+        android:textStyle="bold" />
 
 </LinearLayout>

@@ -167,7 +167,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
         throw new HttpsError('permission-denied', 'పుష్ నోటిఫికేషన్లు పంపే అనుమతి కేవలం అడ్మిన్లకు మాత్రమే ఉంది.');
     }
 
-    const { title, body, actionUrl, topic, imageUrl, newsId, channelId, silent, district } = request.data;
+    const { title, body, actionUrl, topic, imageUrl, newsId, channelId, silent, district, isVideo } = request.data;
     if (!title || !body) throw new HttpsError('invalid-argument', 'Title and Body are required.');
 
     const resolvedTopic = (topic && typeof topic === 'string' && topic.trim()) ? topic.trim() : 'all_users';
@@ -198,32 +198,18 @@ export const triggerPushBroadcast = onCall(async (request) => {
         : (resolvedTopic.startsWith('district_') ? `alfa_district_${resolvedTopic}` : 'alfa_manual_broadcast');
 
     const isBreaking = resolvedChannel === 'breaking_news';
+    const isVideoFlag = isVideo === true || String(isVideo || '').toLowerCase() === 'true';
     const badgeLabel = resolvedTopic.startsWith('district_') ? resolvedDistrict : '';
     const { plainTitle, cleanHeadline, highlightText, htmlTitle } = formatWay2NewsStyleTitle(String(title));
     const displayTitle = isBreaking
         ? (badgeLabel ? `BREAKING • ${badgeLabel}: ${plainTitle}` : `BREAKING: ${plainTitle}`)
-        : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle);
+        : (isVideoFlag ? `VIDEO: ${plainTitle}` : (badgeLabel ? `${badgeLabel}: ${plainTitle}` : plainTitle));
 
     const message: admin.messaging.Message = {
-        notification: {
-            title: displayTitle,
-            body,
-            ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-        },
         android: {
             priority: isSilent ? 'normal' : 'high',
             ttl: 2 * 60 * 60 * 1000,
             directBootOk: true,
-            notification: {
-                channelId: resolvedChannel,
-                tag: slotTag,
-                title: displayTitle,
-                body,
-                priority: isSilent ? 'low' : 'high',
-                defaultSound: !isSilent,
-                visibility: 'public',
-                ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-            }
         },
         webpush: {
             headers: {
@@ -254,6 +240,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
             htmlTitle,
             badgeLabel,
             isBreaking: isBreaking ? 'true' : 'false',
+            isVideo: isVideoFlag ? 'true' : 'false',
             body,
             silent: isSilent ? 'true' : 'false',
             district: resolvedDistrict,
@@ -272,7 +259,7 @@ export const triggerPushBroadcast = onCall(async (request) => {
                 newsId: resolvedNewsId,
                 topic: resolvedTopic,
                 channelId: resolvedChannel,
-                deliveryMode: 'HYBRID',
+                deliveryMode: 'DATA_ONLY',
                 silent: isSilent,
                 sentAt: admin.firestore.FieldValue.serverTimestamp(),
                 sentBy: auth.uid
