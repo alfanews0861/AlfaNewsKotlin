@@ -1,10 +1,14 @@
 import { EDITIONS } from "./editions";
 import {
     buildAnalysisDocId,
+    buildCrossCheckRssSpecs,
     buildIdempotencyKey,
+    buildStateDiscoveryRssSpecs,
+    cleanSectionHeading,
     countWords,
     estimateReadingTimeMinutes,
     getTargetPublishAtMsIst,
+    hasUsableFreshCandidates,
     INDIAN_STATE_CODES_28,
     isSafeExternalHttpUrl,
     isSimilarHeadline,
@@ -81,6 +85,16 @@ describe("web_analysis_sources — 28-state registry & safeguards", () => {
         expect(teClean).not.toContain("ఆటోమేటిక్");
     });
 
+    test("strips English and Indic section prefixes/numbers while keeping genuine numeric titles", () => {
+        expect(cleanSectionHeading("Section 1: Context and Core Developments", "en")).toBe("Context and Core Developments");
+        expect(cleanSectionHeading("Section 3 - Editorial Analysis", "en")).toBe("Editorial Analysis");
+        expect(cleanSectionHeading("విభాగం 2: వాస్తవ గణాంకాలు", "te")).toBe("వాస్తవ గణాంకాలు");
+        expect(cleanSectionHeading("1. అసలు కారణం ఇదే", "te")).toBe("అసలు కారణం ఇదే");
+        expect(cleanSectionHeading("02) ప్రభుత్వ వాదనలో లోపాలు", "te")).toBe("ప్రభుత్వ వాదనలో లోపాలు");
+        expect(cleanSectionHeading("100 రోజుల్లో పూర్తికాని పనులు", "te")).toBe("100 రోజుల్లో పూర్తికాని పనులు");
+        expect(cleanSectionHeading("2026 బడ్జెట్ లెక్కలు", "te")).toBe("2026 బడ్జెట్ లెక్కలు");
+    });
+
     test("counts words across Telugu and English and estimates reading time", () => {
         expect(countWords("Andhra Pradesh infrastructure budget rises sharply")).toBe(6);
         expect(countWords("ఆంధ్రప్రదేశ్ బడ్జెట్ పై పూర్తి లోతైన విశ్లేషణ")).toBe(6);
@@ -125,6 +139,68 @@ describe("web_analysis_sources — 28-state registry & safeguards", () => {
         expect(cfg.states.AP.enabled).toBe(false);
         expect(cfg.states.AP.outlets).toHaveLength(3);
         expect(cfg.states.AP.outlets[0].domain).toBe("eenadu.net");
+    });
+
+    test("builds native + English OR discovery RSS queries without AND-stacking generic topic words", () => {
+        const apSpec = STATE_ANALYSIS_REGISTRY.AP;
+        const specs = buildStateDiscoveryRssSpecs(apSpec, apSpec.outlets, []);
+        // 1 EN broad + 1 Telugu broad + 3 curated outlet site queries
+        expect(specs).toHaveLength(5);
+        expect(decodeURIComponent(specs[0].url)).toContain('"Andhra Pradesh"');
+        expect(decodeURIComponent(specs[0].url)).not.toContain("government policy budget infrastructure");
+        expect(decodeURIComponent(specs[1].url)).toContain('"ఆంధ్రప్రదేశ్"');
+        expect(specs[1].url).toContain("hl=te-IN");
+        expect(decodeURIComponent(specs[2].url)).toContain('site:eenadu.net ("ఆంధ్రప్రదేశ్" OR "Andhra Pradesh")');
+        expect(decodeURIComponent(specs[3].url)).toContain('site:sakshi.com ("ఆంధ్రప్రదేశ్" OR "Andhra Pradesh")');
+        expect(decodeURIComponent(specs[4].url)).toContain('site:andhrajyothy.com ("ఆంధ్రప్రదేశ్" OR "Andhra Pradesh")');
+    });
+
+    test("blocks generic evergreen fallback when no valid fresh candidates exist", () => {
+        const now = Date.parse("2026-12-23T15:00:00Z");
+        expect(hasUsableFreshCandidates([], now)).toBe(false);
+        expect(
+            hasUsableFreshCandidates(
+                [
+                    {
+                        title: "Very old AP budget story from last week",
+                        url: "https://www.eenadu.net/old-story",
+                        snippet: "Old snippet",
+                        sourceName: "Eenadu",
+                        sourceDomain: "eenadu.net",
+                        publishedAtMs: now - 80 * 60 * 60 * 1000,
+                    },
+                ],
+                now
+            )
+        ).toBe(false);
+        expect(
+            hasUsableFreshCandidates(
+                [
+                    {
+                        title: "CM inaugurates Action Tesa industrial plant in Andhra Pradesh",
+                        url: "https://www.eenadu.net/ap/action-tesa",
+                        snippet: "Today's inauguration details",
+                        sourceName: "Eenadu",
+                        sourceDomain: "eenadu.net",
+                        publishedAtMs: now - 4 * 60 * 60 * 1000,
+                    },
+                ],
+                now
+            )
+        ).toBe(true);
+    });
+
+    test("builds cross-spectrum verification RSS queries across national, fact-check, and all regional sources", () => {
+        const apSpec = STATE_ANALYSIS_REGISTRY.AP;
+        const specs = buildCrossCheckRssSpecs(apSpec, ["action", "tesa", "plant"], "CM inaugurates Action Tesa plant");
+        expect(specs).toHaveLength(3);
+        expect(specs[0].bucket).toBe("independent");
+        expect(decodeURIComponent(specs[0].url)).toContain("site:thehindu.com");
+        expect(specs[1].bucket).toBe("factcheck");
+        expect(decodeURIComponent(specs[1].url)).toContain("site:factly.in");
+        expect(specs[2].bucket).toBe("all_outlets_regional");
+        expect(decodeURIComponent(specs[2].url)).toContain('"ఆంధ్రప్రదేశ్"');
+        expect(specs[2].url).toContain("hl=te-IN");
     });
 });
 

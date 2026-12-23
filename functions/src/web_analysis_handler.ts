@@ -22,13 +22,17 @@ import {
 } from "./editions";
 import {
     buildAnalysisDocId,
+    buildCrossCheckRssSpecs,
     buildIdempotencyKey,
+    buildStateDiscoveryRssSpecs,
+    cleanSectionHeading,
     countWords,
     DEFAULT_EDITORIAL_AUTOMATION_CONFIG,
     estimateReadingTimeMinutes,
     getIstDateParts,
     getStanceLabels,
     getTargetPublishAtMsIst,
+    hasUsableFreshCandidates,
     INDIAN_STATE_CODES_28,
     isSafeExternalHttpUrl,
     isSimilarHeadline,
@@ -464,10 +468,6 @@ function extractDomain(rawUrl: string): string {
     }
 }
 
-function buildGoogleNewsRssUrl(query: string, spec: StateAnalysisSourceSpec): string {
-    const encoded = encodeURIComponent(query);
-    return `https://news.google.com/rss/search?q=${encoded}+when:1d&hl=${encodeURIComponent(spec.googleNewsHl)}&gl=${encodeURIComponent(spec.googleNewsGl)}&ceid=${encodeURIComponent(spec.googleNewsCeid)}`;
-}
 
 async function fetchRssCandidates(
     rssUrl: string,
@@ -487,13 +487,31 @@ async function fetchRssCandidates(
             const cleanTitle = rawTitle.replace(/\s+-\s+[^-]{2,40}$/, "").trim() || rawTitle;
             const snippet = stripHtmlTags(item?.contentSnippet || item?.content || "").slice(0, 320);
             const pubMs = item?.pubDate ? Date.parse(item.pubDate) : Date.now();
-            const sourceName = String((item as any)?.source || defaultSourceName || "").trim().slice(0, 60) || defaultSourceName;
+            const rawSource = (item as any)?.source;
+            const parsedSourceName = typeof rawSource === "string"
+                ? rawSource.trim()
+                : typeof rawSource === "object" && rawSource !== null
+                    ? String(rawSource._ || rawSource.title || rawSource.name || "").trim()
+                    : "";
+            const parsedSourceUrl = typeof rawSource === "object" && rawSource !== null
+                ? String(rawSource.$?.url || rawSource.url || "").trim()
+                : "";
+            const titleTailSource = rawTitle.match(/\s+-\s+([^-]{2,40})$/)?.[1]?.trim() || "";
+            const sourceName = (
+                parsedSourceName && !parsedSourceName.includes("[object")
+                    ? parsedSourceName
+                    : titleTailSource || defaultSourceName || ""
+            ).trim().slice(0, 60) || defaultSourceName;
+            const sourceDomain =
+                (parsedSourceUrl && isSafeExternalHttpUrl(parsedSourceUrl) ? extractDomain(parsedSourceUrl) : "") ||
+                (defaultDomain && defaultDomain !== "news.google.com" ? defaultDomain : "") ||
+                extractDomain(link);
             results.push({
                 title: cleanTitle,
                 url: link,
                 snippet,
                 sourceName,
-                sourceDomain: defaultDomain || extractDomain(link),
+                sourceDomain,
                 publishedAtMs: Number.isFinite(pubMs) ? pubMs : Date.now(),
             });
         }
@@ -578,27 +596,25 @@ async function researchStateCandidates(
     candidates: CandidateStory[];
     topCluster: EventCluster | null;
     officialDocs: CandidateStory[];
+    crossCheckSources: CandidateStory[];
+    primaryEventTitle: string;
 }> {
-    const topicBoost = customTopics.length > 0 ? ` ${customTopics.slice(0, 3).join(" OR ")}` : "";
-    const broadQuery = `${spec.nameEn} ${topicBoost || "government policy budget infrastructure agriculture education health welfare"}`;
-    const broadRssUrl = buildGoogleNewsRssUrl(broadQuery, spec);
+    const discoverySpecs = buildStateDiscoveryRssSpecs(spec, outlets, customTopics);
+    const tasks: Promise<CandidateStory[]>[] = discoverySpecs.map((ds) =>
+        fetchRssCandidates(ds.url, ds.sourceName, ds.domain, ds.maxItems)
+    );
 
-    const tasks: Promise<CandidateStory[]>[] = [
-        fetchRssCandidates(broadRssUrl, "Google News India", "news.google.com", 14),
-    ];
-
-    for (const outlet of outlets.slice(0, 3)) {
-        const outletRss = outlet.rssUrl && isSafeExternalHttpUrl(outlet.rssUrl)
-            ? outlet.rssUrl
-            : buildGoogleNewsRssUrl(`site:${outlet.domain} ${spec.nameEn}`, spec);
-        tasks.push(fetchRssCandidates(outletRss, outlet.name, outlet.domain, 8));
-    }
-
+    const maxAgeMs = 48 * 60 * 60 * 1000;
+    const freshCutoffMs = Date.now() - maxAgeMs;
     const settled = await Promise.allSettled(tasks);
     const allFresh: CandidateStory[] = [];
     for (const res of settled) {
         if (res.status !== "fulfilled") continue;
         for (const item of res.value) {
+            // Strictly drop stale evergreen stories older than 48 hours
+            if (item.publishedAtMs && item.publishedAtMs < freshCutoffMs) {
+                continue;
+            }
             if (recentHeadlines.some((rh) => isSimilarHeadline(rh, item.title, 0.42))) {
                 continue;
             }
@@ -626,11 +642,17 @@ async function researchStateCandidates(
         if (cl.articles[0]) addUnique(cl.articles[0]);
     }
     const top = prioritized.slice(0, 10);
+    const primaryEventTitle = String(topCluster?.representativeTitle || top[0]?.title || "").trim();
 
-    // Free official Central & State government document lookup (PIB / .gov.in / .nic.in) — ₹0 cost, max 2 RSS queries
-    const officialDocs = await fetchOfficialGovDocsForCluster(spec, topCluster);
+    // Parallel zero-cost cross-verification:
+    // 1) Official Central/State government, court, CAG, RBI & Parliament records
+    // 2) Independent/national outlets, fact-checkers, and all-outlet regional spectrum (countering party-line media polarization)
+    const [officialDocs, crossCheckSources] = await Promise.all([
+        fetchOfficialGovDocsForCluster(spec, topCluster),
+        fetchCrossCheckSpectrumForCluster(spec, topCluster, primaryEventTitle),
+    ]);
 
-    // Enrich top 3 cluster candidates + top 1 official doc with OG image/snippet (bounded timeout, non-blocking)
+    // Enrich top 3 cluster candidates + top 1 official doc + top 1 independent source with OG image/snippet
     await Promise.allSettled([
         ...top.slice(0, 3).map(async (c) => {
             const meta = await extractOgImageAndSnippet(c.url);
@@ -641,9 +663,57 @@ async function researchStateCandidates(
             const meta = await extractOgImageAndSnippet(doc.url);
             if (meta.snippet && meta.snippet.length > doc.snippet.length) doc.snippet = meta.snippet;
         }),
+        ...crossCheckSources.slice(0, 2).map(async (xc) => {
+            const meta = await extractOgImageAndSnippet(xc.url);
+            if (meta.imageUrl && !xc.imageUrl) xc.imageUrl = meta.imageUrl;
+            if (meta.snippet && meta.snippet.length > xc.snippet.length) xc.snippet = meta.snippet;
+        }),
     ]);
 
-    return { candidates: top, topCluster, officialDocs };
+    return { candidates: top, topCluster, officialDocs, crossCheckSources, primaryEventTitle };
+}
+
+async function fetchCrossCheckSpectrumForCluster(
+    spec: StateAnalysisSourceSpec,
+    cluster: EventCluster | null,
+    primaryEventTitle: string
+): Promise<CandidateStory[]> {
+    const crossSpecs = buildCrossCheckRssSpecs(spec, cluster?.sharedKeywords || [], primaryEventTitle);
+    if (crossSpecs.length === 0) return [];
+    const settled = await Promise.allSettled(
+        crossSpecs.map((cs) => fetchRssCandidates(cs.url, cs.sourceName, cs.domain, cs.maxItems))
+    );
+    const out: CandidateStory[] = [];
+    const seenUrls = new Set<string>();
+    const seenDomainCount = new Map<string, number>();
+
+    for (let i = 0; i < settled.length; i++) {
+        const res = settled[i];
+        if (res.status !== "fulfilled") continue;
+        const bucketLabel = crossSpecs[i].bucket === "factcheck"
+            ? "Fact-Check"
+            : crossSpecs[i].bucket === "independent"
+                ? "Independent"
+                : "Regional";
+        for (const item of res.value) {
+            if (seenUrls.has(item.url)) continue;
+            const dom = (item.sourceDomain || extractDomain(item.url)).toLowerCase();
+            const count = seenDomainCount.get(dom) || 0;
+            if (count >= 2) continue; // Ensure broad diversity across outlets instead of repeating 1 outlet
+            seenUrls.add(item.url);
+            seenDomainCount.set(dom, count + 1);
+            const cleanName = item.sourceName && !item.sourceName.includes(bucketLabel)
+                ? `${item.sourceName} (${bucketLabel})`
+                : item.sourceName;
+            out.push({
+                ...item,
+                sourceName: cleanName,
+                sourceDomain: dom,
+            });
+            if (out.length >= 10) return out;
+        }
+    }
+    return out;
 }
 
 async function fetchOfficialGovDocsForCluster(
@@ -653,9 +723,9 @@ async function fetchOfficialGovDocsForCluster(
     const keywords = (cluster?.sharedKeywords || []).slice(0, 4).join(" ");
     const queries: string[] = [];
     if (keywords) {
-        queries.push(`(${keywords}) "${spec.nameEn}" (site:pib.gov.in OR site:gov.in OR site:nic.in)`);
+        queries.push(`(${keywords}) "${spec.nameEn}" (site:pib.gov.in OR site:gov.in OR site:nic.in OR site:cag.gov.in OR site:rbi.org.in OR site:sansad.in)`);
     }
-    queries.push(`"${spec.nameEn}" (site:pib.gov.in OR site:gov.in OR site:nic.in) (policy OR scheme OR budget OR cabinet OR notification OR report)`);
+    queries.push(`"${spec.nameEn}" (site:pib.gov.in OR site:gov.in OR site:nic.in OR site:cag.gov.in OR site:rbi.org.in) (policy OR scheme OR budget OR cabinet OR notification OR order OR report)`);
 
     const results: CandidateStory[] = [];
     const seenUrls = new Set<string>();
@@ -664,14 +734,17 @@ async function fetchOfficialGovDocsForCluster(
         const items = await fetchRssCandidates(rssUrl, "Official Government Source", "gov.in", 4);
         for (const it of items) {
             if (seenUrls.has(it.url)) continue;
-            const host = extractDomain(it.url);
-            const looksGov = /(?:^|\.)(?:gov\.in|nic\.in|pib\.gov\.in)$/.test(host) || /\b(pib|ministry|government|department|gazette|nic)\b/i.test(`${it.sourceName} ${it.title}`);
+            const urlHost = extractDomain(it.url);
+            const resolvedHost = (it.sourceDomain && it.sourceDomain !== "news.google.com" ? it.sourceDomain : urlHost).toLowerCase();
+            const looksGov =
+                /(?:^|\.)(?:gov\.in|nic\.in|pib\.gov\.in|rbi\.org\.in|sansad\.in|cag\.gov\.in)$/.test(resolvedHost) ||
+                /\b(pib|ministry|government|department|gazette|nic|cag|rbi|high court|supreme court|sansad)\b/i.test(`${it.sourceName} ${it.title}`);
             if (!looksGov) continue;
             seenUrls.add(it.url);
             results.push({
                 ...it,
                 isOfficialGov: true,
-                sourceDomain: host || it.sourceDomain,
+                sourceDomain: resolvedHost || it.sourceDomain,
             });
             if (results.length >= 4) return results;
         }
@@ -691,47 +764,71 @@ async function gatherGroundedFactsBrief(
     candidates: CandidateStory[],
     topCluster: EventCluster | null,
     officialDocs: CandidateStory[],
+    crossCheckSources: CandidateStory[],
+    primaryEventTitle: string,
+    dateKey: string,
     budget: AiCallBudget
 ): Promise<{ brief: string; groundedSources: DeepAnalysisSource[]; selectedHeadlineHint: string }> {
     const clusterLines = topCluster && topCluster.articles.length > 0
-        ? topCluster.articles.slice(0, 5).map((c, i) =>
+        ? topCluster.articles.slice(0, 6).map((c, i) =>
             `${i + 1}. [${c.sourceName} | ${c.sourceDomain}] ${c.title}${c.snippet ? ` — ${c.snippet}` : ""}`
         ).join("\n")
         : candidates.slice(0, 6).map((c, i) =>
             `${i + 1}. [${c.sourceName}] ${c.title}${c.snippet ? ` — ${c.snippet}` : ""}`
         ).join("\n");
 
+    const crossLines = crossCheckSources.length > 0
+        ? crossCheckSources.slice(0, 8).map((c, i) =>
+            `${i + 1}. [${c.sourceName} | ${c.sourceDomain}] ${c.title}${c.snippet ? ` — ${c.snippet}` : ""}`
+        ).join("\n")
+        : "No extra independent/fact-check RSS hits returned — actively search national newspapers, rival regional outlets, and fact-checkers via Google Search.";
+
     const officialLines = officialDocs.length > 0
         ? officialDocs.map((d, i) =>
             `${i + 1}. [OFFICIAL: ${d.sourceName} | ${d.sourceDomain}] ${d.title}${d.snippet ? ` — ${d.snippet}` : ""}`
         ).join("\n")
-        : "No direct .gov.in/.nic.in/pib.gov.in RSS hits returned — actively search official Central and State government press releases, budgets, PIB notes, ministry dashboards, Assembly/Parliament replies, or CAG/court records via Google Search.";
+        : "No direct .gov.in/.nic.in/pib.gov.in RSS hits returned — actively verify primary official press releases, GOs, budgets, RBI/CAG data, or court orders via Google Search.";
 
     const outletNames = outlets.map((o) => `${o.name} (${o.domain})`).join(", ");
     const clusterNote = topCluster && topCluster.distinctDomains.length >= 2
-        ? `MULTI-OUTLET CLUSTER CONFIRMED (${topCluster.distinctDomains.length} distinct outlets covering the same event: ${topCluster.distinctDomains.join(", ")}). Focus strictly on this event unless official verification shows it is false/trivial.`
-        : `Focus on today's highest-impact public-interest event from morning onwards in ${spec.nameEn}, cross-checking across ${outletNames}.`;
+        ? `MULTI-OUTLET TODAY'S EVENT CONFIRMED (${topCluster.distinctDomains.length} distinct outlets covering the same story on ${dateKey}: ${topCluster.distinctDomains.join(", ")}).`
+        : `ANCHOR TODAY'S LEAD REPORT (${dateKey}) strictly to this fetched story from ${outletNames}.`;
 
-    const prompt = `You are a senior bureau chief conducting a multi-source investigative brief for ${spec.nameEn}, India.
+    const prompt = `You are an independent senior bureau chief compiling an unbiased, fact-verified reporting dossier for ${spec.nameEn}, India on ${dateKey}.
 ${clusterNote}
 
-Media reports covering this event (morning to now):
-${clusterLines || `Identify today's most important public-interest news event in ${spec.nameEn}, India.`}
+CRITICAL ANTI-BIAS RULE (MEDIA POLARIZATION CHECK):
+Regional media outlets are frequently polarized along party lines (ruling-party aligned vs opposition aligned).
+NEVER treat any single outlet's framing as objective truth. Cross-verify EVERY major claim across ALL sides: ruling-aligned media, opposition-aligned media, independent/national outlets, fact-checkers, and primary official documents (GOs, PIB, budget sheets, CAG, RBI, court orders, Assembly/Parliament replies).
 
-Official Central/State Government Documents found:
+MANDATORY TODAY'S NEWS ANCHOR (DO NOT DRIFT TO GENERIC TOPICS):
+"${primaryEventTitle}"
+
+Primary state media reports covering this event today (${dateKey}):
+${clusterLines}
+
+Cross-check reports (National / Independent / Fact-Check / Rival Regional Outlets):
+${crossLines}
+
+Official Government / Court / Audit Documents found:
 ${officialLines}
 
-Task:
-1. Verify this ONE major public-interest story in ${spec.nameEn} (NO celebrity gossip, NO trivial crime blurbs, NO unverified rumors).
-2. Use Google Search to locate additional verified facts, Central/State official documents (PIB, ministry releases, state gazettes, budget numbers, CAG/audit reports, court orders), exact dates, amounts, percentages, and government vs opposition statements.
-3. Explicitly map OUTLET CLAIMS vs OFFICIAL FACTS: note what each named outlet emphasized/claimed AND how official government figures confirm, add nuance to, or contradict those claims.
-4. Decide whether verified evidence warrants a STRONG POSITIVE (measurable delivery/progress) stance or a STRONG NEGATIVE (verified delay/failure/policy flaw/public hardship) stance.
-5. Respond with a crisp factual research dossier in English (450–600 words):
-   - SELECTED TOPIC
-   - MULTI-SOURCE COVERAGE SUMMARY (Outlet A vs Outlet B vs Outlet C)
-   - OFFICIAL CENTRAL/STATE GOVERNMENT DATA & DOCUMENTS (with exact numbers/dates)
-   - CLAIMS VS VERIFIED FACTS (direct comparison points)
-   - STANCE (positive or negative) + WHY
+STRICT TASK:
+1. Stick STRICTLY to this ONE specific news event from ${dateKey} ("${primaryEventTitle}"). DO NOT drift into vague evergreen essays.
+2. Use Google Search to check BOTH ruling-side statements AND opposition-side counter-claims, plus independent/national coverage and primary official records for this exact event.
+3. Explicitly separate:
+   - What ruling-party / pro-government sources claimed
+   - What opposition / critical outlets claimed
+   - What independent / national outlets & fact-checkers verified
+   - What primary official records/documents actually state (numbers, dates, orders)
+   - Any omissions, exaggerations, or spin detected on ANY side!
+4. Recommend the most honest factual stance (positive, negative, or critical_balanced) strictly justified by independently verified facts.
+5. Respond with a crisp factual dossier in English (500–700 words):
+   - SELECTED TODAY'S EVENT (exact event + date ${dateKey})
+   - KEY VERIFIED NEWS FACTS (who, what, where, when, exact numbers)
+   - POLARIZED MEDIA CHECK (Ruling-side vs Opposition-side vs Independent/National vs Fact-Checkers)
+   - OFFICIAL DOCUMENTS & PRIMARY RECORDS (with exact numbers/dates)
+   - CLAIMS VS VERIFIED FACTS (flagging spin/omissions from all sides)
    - STAKEHOLDER IMPACT`;
 
     try {
@@ -788,7 +885,7 @@ function normalizeSections(rawSections: any, lang: string): DeepAnalysisSection[
     if (!Array.isArray(rawSections)) return [];
     return rawSections
         .map((s, idx) => {
-            const heading = sanitizePublicEditorialText(String(s?.heading || s?.title || "").trim(), lang);
+            const heading = cleanSectionHeading(String(s?.heading || s?.title || "").trim(), lang);
             const rawParas = Array.isArray(s?.paragraphs)
                 ? s.paragraphs
                 : typeof s?.body === "string"
@@ -898,46 +995,59 @@ function finalizeLanguageContent(draft: GeneratedLanguageDraft, lang: string): D
     };
 }
 
-function buildAnalysisJsonSchemaDescription(minWords: number, maxWords: number): string {
+function buildAnalysisJsonSchemaDescription(
+    minWords: number,
+    maxWords: number,
+    targetLangNameEn: string = "English",
+    isNativeNonEnglish: boolean = false
+): string {
+    const langHeadingRule = isNativeNonEnglish
+        ? `STRICT ${targetLangNameEn} SUBHEADING RULE: Write EVERY "heading" strictly in natural, punchy ${targetLangNameEn} script (3-6 words). NEVER use English words, NEVER write "Section 1", "Part 1", or ANY leading numbers/prefixes.`
+        : `STRICT SUBHEADING RULE: Write EVERY "heading" as a vivid, curiosity-sparking editorial subheading (3-7 words). NEVER write "Section 1", "Part 1", or ANY leading numbers/prefixes.`;
+
+    const bulletFormatRule = isNativeNonEnglish
+        ? `Format each bullet item as "కీలక అంశం: స్పష్టమైన వివరణ" in ${targetLangNameEn} (short 2-4 word lead phrase before colon + crisp factual detail).`
+        : `Format each bullet item as "Lead Phrase: crisp factual detail" (short 2-4 word boldable lead phrase before colon + concrete fact).`;
+
     return `Return ONLY a valid JSON object (no markdown fences) with this exact schema:
 {
-  "headline": "Sharp broadsheet editorial headline (10-16 words)",
-  "deck": "2-sentence compelling analytical summary deck (35-55 words)",
+  "headline": "Punchy, unforgettable front-page headline (7-11 words, active voice, sharp contrast or human stakes — NO stiff bureaucratic phrasing)",
+  "deck": "Gripping 1-2 sentence hook summary explaining what is really at stake for ordinary citizens (28-45 words)",
   "topicCategory": "One of: Politics, Economy, Infrastructure, Agriculture, Education, Healthcare, Governance, Environment, Business",
-  "stance": "positive" | "negative",
-  "keyTakeaways": ["4 to 5 sharp factual takeaways (15-22 words each)"],
+  "stance": "positive" | "negative" | "critical_balanced",
+  "keyTakeaways": ["4 to 5 sharp scannable takeaways in 'Lead Phrase: detail' format (14-22 words each)"],
   "sections": [
     {
-      "heading": "Section 1: Context and Core Developments",
-      "paragraphs": ["3 substantial, well-researched paragraphs (~75-95 words each)"],
-      "subpoints": ["2-3 concise supporting bullet points"]
+      "heading": "<Evocative unnumbered ${targetLangNameEn} subheading capturing the core tension or hook>",
+      "paragraphs": ["3 to 4 crisp, engaging paragraphs (2-3 punchy sentences each, ~60-80 words). Paragraph 1 MUST open with a vivid scene, stark paradox, or arresting number — NEVER a boring summary recap."],
+      "subpoints": ["2-3 concise highlight-box bullets — ${bulletFormatRule}"]
     },
     {
-      "heading": "Section 2: Verified Numbers and Ground Reality",
-      "paragraphs": ["3 substantial paragraphs unpacking figures, timelines, and budgets (~75-95 words each)"],
-      "subpoints": ["2-3 concise bullet points"]
+      "heading": "<Evocative unnumbered ${targetLangNameEn} subheading on verified figures vs public claims>",
+      "paragraphs": ["3 to 4 sharp paragraphs contrasting outlet reports against official records (~60-85 words each)"],
+      "subpoints": ["2-3 crisp data/fact bullets — ${bulletFormatRule}"]
     },
     {
-      "heading": "Section 3: Editorial Analysis — The Core Case",
-      "paragraphs": ["3 bold, decisive analytical paragraphs arguing strongly positive or strongly negative strictly based on verified evidence (~85-100 words each)"],
+      "heading": "<Evocative unnumbered ${targetLangNameEn} subheading delivering the senior editor's core argument>",
+      "paragraphs": ["3 to 4 fearless, memorable analytical paragraphs backed by evidence (~65-90 words each)"],
       "subpoints": []
     },
     {
-      "heading": "Section 4: Who Gains, Who Pays — Stakeholder & Public Impact",
-      "paragraphs": ["2-3 rich paragraphs examining citizens, taxpayers, districts, businesses, and vulnerable groups (~80-95 words each)"],
-      "subpoints": ["2-3 concise stakeholder bullet points"]
+      "heading": "<Evocative unnumbered ${targetLangNameEn} subheading on who gains and who pays>",
+      "paragraphs": ["3 engaging paragraphs tracing real impact on households, farmers, students, taxpayers, and businesses (~60-85 words each)"],
+      "subpoints": ["2-3 stakeholder bullets — ${bulletFormatRule}"]
     },
     {
-      "heading": "Section 5: The Road Ahead and Key Watchpoints",
-      "paragraphs": ["2-3 forward-looking paragraphs outlining policy fixes, accountability milestones, and next 90 days (~75-95 words each)"],
-      "subpoints": ["2-3 measurable watchpoints"]
+      "heading": "<Evocative unnumbered ${targetLangNameEn} subheading on what happens next and key watchpoints>",
+      "paragraphs": ["2 to 3 forward-looking paragraphs with concrete accountability milestones (~60-85 words each)"],
+      "subpoints": ["2-3 measurable watchpoints — ${bulletFormatRule}"]
     }
   ],
   "dataPoints": [
     { "label": "Short metric title", "value": "Exact figure / % / Rs value", "context": "Brief explanation", "source": "Source name" }
   ],
-  "editorialVerdict": "Powerful 2-3 sentence closing verdict summarizing the firm editorial stance anchored in facts (55-80 words)",
-  "stakeholderImpact": ["3 concise bullets on citizen/policy impact"],
+  "editorialVerdict": "Powerful, quotable 2-3 sentence closing verdict written with senior-editor authority and grounded in facts (45-70 words)",
+  "stakeholderImpact": ["3 to 4 crisp citizen/policy impact bullets — ${bulletFormatRule}"],
   "tags": ["5-7 clean SEO topic tags without #"],
   "entities": {
     "people": ["Key public officials/leaders mentioned"],
@@ -945,6 +1055,8 @@ function buildAnalysisJsonSchemaDescription(minWords: number, maxWords: number):
     "locations": ["State name and key cities/districts mentioned"]
   }
 }
+${langHeadingRule}
+DO NOT copy placeholder angle-bracket descriptions into the output.
 TARGET TOTAL WORD COUNT across all fields: strictly between ${minWords} and ${maxWords} words. Provide 5 to 6 rich dataPoints. NEVER invent fake statistics; mark approximations clearly as reported estimates. NEVER mention AI, Gemini, ChatGPT, bots, or automation anywhere.`;
 }
 
@@ -955,7 +1067,7 @@ function parseDraftFromAI(rawText: string, lang: string): GeneratedLanguageDraft
     const deck = String(parsed.deck || "").trim();
     const sections = normalizeSections(parsed.sections, lang);
     if (!headline || sections.length < 3) return null;
-    const rawStance = String(parsed.stance || "negative").toLowerCase();
+    const rawStance = String(parsed.stance || "critical_balanced").toLowerCase();
     const stance: DeepAnalysisStance = rawStance === "positive" ? "positive" : rawStance === "negative" ? "negative" : "critical_balanced";
     return {
         headline,
@@ -1011,8 +1123,14 @@ async function expandDraftIfShort(
     if (currentWc >= Math.floor(minWords * 0.85)) return draft;
     if (budget.used >= budget.max) return draft;
 
-    const expandPrompt = `You are a senior editor expanding a long-form ${langNameEn} editorial analysis to meet broadsheet depth (${minWords}-${maxWords} words).
-Current draft is only ~${currentWc} words — expand EVERY section with deeper historical context, explicit media-report vs official-government-data comparison, concrete citizen impact examples, and institutional accountability details.
+    const expandPrompt = `You are a veteran Chief Editor expanding a flagship ${langNameEn} analytical feature to meet broadsheet depth (${minWords}-${maxWords} words).
+Current draft is only ~${currentWc} words — enrich EVERY section with sharper storytelling, deeper historical context, explicit media-report vs official-government-data comparison, and vivid citizen-impact examples while keeping paragraphs crisp (2-3 sentences each) and punchy to read.
+
+STYLE LOCK:
+- Keep the headline sharp, punchy, and memorable (NO bureaucratic stiffening).
+- Keep the opening paragraph gripping and immediate (NO dull recap lead).
+- Keep EVERY section heading strictly in natural ${langNameEn} with ZERO numbers and ZERO "Section N:" prefixes.
+- Keep bullets in crisp "Lead Phrase: Detail" format.
 
 Verified research brief:
 ${dossier.slice(0, 3500)}
@@ -1039,6 +1157,8 @@ async function generateBilingualAnalysisDrafts(
     spec: StateAnalysisSourceSpec,
     outlets: StateNewsOutlet[],
     dossier: string,
+    primaryEventTitle: string,
+    dateKey: string,
     minWords: number,
     maxWords: number,
     budget: AiCallBudget
@@ -1051,23 +1171,31 @@ async function generateBilingualAnalysisDrafts(
     entities: { people: string[]; organizations: string[]; locations: string[] };
 }> {
     const outletList = outlets.map((o) => o.name).join(", ");
-    const englishPrompt = `You are the Chief Editorial Writer at Alfa News writing a flagship long-form analytical article exclusively for web readers covering ${spec.nameEn}, India.
-Editorial Desk Rule: Synthesize reporting from ${outletList} AND official Central/State government documents/records. Write completely ORIGINAL, deeply analytical journalism — never copy sentences verbatim.
+    const englishPrompt = `You are a veteran Chief News Editor at Alfa News writing today's (${dateKey}) flagship news-anchored Special Story for web readers covering ${spec.nameEn}, India.
 
-MANDATORY INLINE CROSS-SOURCE STYLE:
-- Do NOT only list links at the end. Inside the article prose itself, explicitly cite and contrast what specific outlets reported against verified official Central/State government documents/data (for example: "While [Outlet A] highlighted X and [Outlet B] focused on Y, official [State/Central Department or PIB] figures show Z...").
-- Clearly distinguish verified government figures from claims, political rhetoric, or projections.
+MANDATORY TODAY'S NEWS ANCHOR (STRICT — NO GENERIC EDITORIALS):
+"${primaryEventTitle}"
+This MUST be a concrete, news-driven Special Report about TODAY'S specific event above — NOT a generic evergreen opinion piece about general state finances or vague governance complaints!
+
+Editorial Desk Rule: Synthesize reporting from ${outletList} AND verified official records for this exact event. Write completely ORIGINAL, gripping newsroom journalism — never copy sentences verbatim.
+
+SENIOR EDITOR NEWS-FIRST CRAFT (NON-NEGOTIABLE):
+- SPECIFIC & PUNCHY HEADLINE: Write a razor-sharp 7-11 word front-page headline that NAMES the actual event/subject/leader/decision from today's news (never a vague abstract slogan).
+- GRIPPING NEWS OPENING: Paragraph 1 MUST break straight into what happened today (${dateKey}) — naming the concrete event, place, leader, decision, or striking figure — hooking readers immediately. BANNED boring openings like "In recent developments...", "Over the past few years...", or vague essay intros.
+- REPORT FIRST, ANALYZE SECOND: Establish all verified news facts clearly first (who, what, where, when, exact numbers), then unpack deeper meaning, policy context, and impact on ordinary citizens.
+- VIVID, READABLE RHYTHM: Keep paragraphs brisk (2-3 crisp sentences each) so readers glide effortlessly from start to verdict.
+- UNNUMBERED SUBHEADINGS: Every section heading must read like a compelling magazine subhead (3-7 words) — strictly NO "Section 1:", NO numbers, NO generic boilerplate labels.
+- ANTI-BIAS CROSS-SOURCE CONTRAST: Because regional media is often polarized along party lines, explicitly show how different sides framed today's event (ruling-aligned claims vs opposition-aligned claims vs independent/national & fact-check reporting vs primary official documents/data). Flag spin or omissions calmly using verified evidence — never parrot one partisan outlet as gospel.
 
 TONE & ADSENSE SAFETY RULES:
-- Take a STRONG, UNAPOLOGETIC editorial stance: if the verified facts show real success/progress, write a forceful, well-evidenced POSITIVE analysis. If facts show failure, delay, policy flaw, or public hardship, write a sharp, fearless, evidence-backed NEGATIVE critique.
-- Anchor EVERY strong criticism or praise in verified facts, official statistics, policy timelines, and attributed reporting.
-- STRICT AdSense & Legal Safety: NO hate speech, NO communal incitement, NO defamation, NO unverified criminal accusations against private individuals, NO sensational clickbait.
+- Ground every claim strictly in verified facts of TODAY'S event (${dateKey}). Let the facts determine the tone — positive, negative, or balanced critical analysis (do NOT invent outrage or force a generic political rant).
+- STRICT AdSense & Legal Safety: NO hate speech, NO communal incitement, NO defamation, NO unverified accusations, NO cheap clickbait.
 - STRICT Human Framing: ZERO mention of AI, Gemini, ChatGPT, algorithms, bots, or automation. Write as Alfa News Editorial Desk.
 
-Research Dossier for ${spec.nameEn}:
+Research Dossier for ${spec.nameEn} (${dateKey}):
 ${dossier}
 
-${buildAnalysisJsonSchemaDescription(minWords, maxWords)}`;
+${buildAnalysisJsonSchemaDescription(minWords, maxWords, "English", false)}`;
 
     const rawEn = await callFreeJsonWriter(englishPrompt, 8192, budget);
     if (!rawEn) throw new Error(`English editorial draft generation returned empty output for ${spec.stateCode}`);
@@ -1086,7 +1214,7 @@ ${buildAnalysisJsonSchemaDescription(minWords, maxWords)}`;
             englishContent,
             stance,
             topicCategory,
-            tags: enDraft.tags || [spec.nameEn, topicCategory, "Deep Analysis"],
+            tags: enDraft.tags || [spec.nameEn, topicCategory, "Special Report"],
             entities: {
                 people: enDraft.entities?.people || [],
                 organizations: enDraft.entities?.organizations || [],
@@ -1096,31 +1224,41 @@ ${buildAnalysisJsonSchemaDescription(minWords, maxWords)}`;
     }
 
     const stanceInstruction = stance === "positive"
-        ? "Maintain the same STRONG POSITIVE, progress-focused, evidence-backed editorial stance."
-        : "Maintain the same STRONG NEGATIVE, accountability-focused, sharply critical yet fact-backed editorial stance.";
+        ? "Maintain the same fact-backed positive news-analysis tone focused strictly on today's event."
+        : stance === "negative"
+            ? "Maintain the same sharp, evidence-backed accountability tone focused strictly on today's event."
+            : "Maintain a sharp, fair, fact-first investigative news-analysis tone anchored strictly to today's event.";
 
-    const nativePrompt = `You are the Chief ${spec.primaryLanguageNameEn} Editorial Writer at Alfa News writing a flagship long-form analytical article for ${spec.nameEn} (${spec.nameNative}) readers.
-Write NATURALLY, powerfully, and idiomatically in ${spec.primaryLanguageNameEn} script (broadsheet newspaper quality — NOT robotic literal translation).
+    const nativePrompt = `You are a legendary Senior ${spec.primaryLanguageNameEn} News Editor at Alfa News writing today's (${dateKey}) flagship news-anchored Special Story for ${spec.nameEn} (${spec.nameNative}) readers.
+
+MANDATORY TODAY'S NEWS ANCHOR (DO NOT TURN INTO A GENERIC EDITORIAL):
+"${primaryEventTitle}"
+Write directly about TODAY'S specific news event above (${dateKey}) — NOT a generic essay about state economy or broad politics!
+Think and write originally like a master ${spec.primaryLanguageNameEn} front-page editor — natural cadence, sharp idioms, gripping storytelling, and vivid clarity. NEVER write stiff, robotic, sentence-by-sentence translations from English!
 ${stanceInstruction}
 
-Use this verified English editorial blueprint and preserve EVERY data point, number, source attribution, and logical argument, expanding smoothly to ${minWords}-${maxWords} words in ${spec.primaryLanguageNameEn}:
+Use the verified facts, numbers, source attributions, and outline below to craft an unforgettable ${minWords}-${maxWords} word Special Story in ${spec.primaryLanguageNameEn}:
 
-English Blueprint:
-Headline: ${englishContent.headline}
-Deck: ${englishContent.deck}
-Takeaways: ${englishContent.keyTakeaways.join(" | ")}
-Data Points: ${JSON.stringify(englishContent.dataPoints)}
-Sections: ${JSON.stringify(englishContent.sections)}
-Verdict: ${englishContent.editorialVerdict}
+Today's Event Facts Blueprint (${dateKey}):
+Headline Idea: ${englishContent.headline}
+Deck Idea: ${englishContent.deck}
+Key Facts: ${englishContent.keyTakeaways.join(" | ")}
+Verified Data Points: ${JSON.stringify(englishContent.dataPoints)}
+Research Notes & Outline: ${JSON.stringify(englishContent.sections)}
+Core Verdict: ${englishContent.editorialVerdict}
 
-RULES:
-- Output ALL reader-facing text (headline, deck, keyTakeaways, sections, dataPoints labels/context, editorialVerdict, stakeholderImpact) strictly in natural ${spec.primaryLanguageNameEn} (standard numerals or short proper names/source names allowed where clear).
-- Set "stance" to "${stance}".
-- Set "topicCategory" to "${topicCategory}".
-- STRICT Human Framing: ZERO mention of AI, Gemini, ChatGPT, bots, or automation.
-- AdSense & Legal Safety: Evidence-backed, non-defamatory, no hate speech.
+SENIOR ${spec.primaryLanguageNameEn.toUpperCase()} EDITOR RULES (STRICT):
+1. SPECIFIC, PUNCHY FRONT-PAGE HEADLINE: Craft a razor-sharp ${spec.primaryLanguageNameEn} headline (7-11 words) that clearly NAMES today's real event/leader/scheme/decision and stops readers mid-scroll. NO vague evergreen slogans!
+2. GRIPPING NEWS-FIRST OPENING: Opening paragraph MUST lead straight with today's concrete event (${dateKey}) — what happened, who acted, where, and why it matters right now. NEVER open with dry background lines like "ఇటీవల రాష్ట్రంలో..." / "ప్రభుత్వం తాజాగా...".
+3. SUBHEADINGS STRICTLY IN ${spec.primaryLanguageNameEn} WITH ZERO NUMBERS: Every section "heading" MUST be crisp, bold, evocative ${spec.primaryLanguageNameEn} (3-6 words). NEVER put English headings, NEVER write "Section 1", NEVER put "1.", "2.", "విభాగం 1:" or ANY number prefix!
+4. SCANNABLE, ENGAGING PROSE: Write brisk 2-3 sentence paragraphs. Clearly separate today's factual news developments from deeper analytical insight and real citizen impact.
+5. HIGHLIGHT-BOX BULLETS: Write every item in "keyTakeaways", "subpoints", and "stakeholderImpact" in scannable "కీలక పదం: స్పష్టమైన వివరణ" style (short boldable phrase before colon + crisp insight).
+6. Output ALL reader-facing text strictly in natural ${spec.primaryLanguageNameEn} script (standard numerals or essential proper names/source names allowed where natural).
+7. Set "stance" to "${stance}" and "topicCategory" to "${topicCategory}".
+8. STRICT Human Framing: ZERO mention of AI, Gemini, ChatGPT, bots, or automation.
+9. AdSense & Legal Safety: Evidence-backed, non-defamatory, no hate speech.
 
-${buildAnalysisJsonSchemaDescription(minWords, maxWords)}`;
+${buildAnalysisJsonSchemaDescription(minWords, maxWords, spec.primaryLanguageNameEn, true)}`;
 
     const rawNative = await callFreeJsonWriter(nativePrompt, 8192, budget);
     if (!rawNative) throw new Error(`${spec.primaryLanguageNameEn} editorial draft generation returned empty output for ${spec.stateCode}`);
@@ -1160,29 +1298,35 @@ function pickCleanSources(
     candidates: CandidateStory[],
     topCluster: EventCluster | null,
     officialDocs: CandidateStory[],
+    crossCheckSources: CandidateStory[],
     groundedSources: DeepAnalysisSource[],
     outlets: StateNewsOutlet[]
 ): DeepAnalysisSource[] {
     const list: DeepAnalysisSource[] = [];
     const seenUrls = new Set<string>();
+    const seenDomainCount = new Map<string, number>();
 
-    const pushSafe = (s: DeepAnalysisSource) => {
+    const pushSafe = (s: DeepAnalysisSource, maxPerDomain = 2) => {
         if (!isSafeExternalHttpUrl(s.url)) return;
         if (seenUrls.has(s.url)) return;
+        const dom = (s.domain || extractDomain(s.url)).toLowerCase();
+        const used = seenDomainCount.get(dom) || 0;
+        if (dom && dom !== "news.google.com" && used >= maxPerDomain) return;
         seenUrls.add(s.url);
+        if (dom) seenDomainCount.set(dom, used + 1);
         list.push(s);
     };
 
-    // 1. Official Central/State government docs first for transparent verification
+    // 1. Official Central/State government, court, audit & RBI docs first
     for (const doc of officialDocs.slice(0, 3)) {
         pushSafe({
             name: `${doc.sourceName} (Official)`,
             domain: doc.sourceDomain || extractDomain(doc.url),
             url: doc.url,
             title: doc.title,
-        });
+        }, 1);
     }
-    // 2. Actual articles from the winning multi-outlet event cluster
+    // 2. Diverse multi-outlet articles from the winning today's event cluster
     const primaryStories = topCluster && topCluster.articles.length > 0 ? topCluster.articles : candidates;
     for (const c of primaryStories.slice(0, 4)) {
         pushSafe({
@@ -1190,25 +1334,36 @@ function pickCleanSources(
             domain: c.sourceDomain || extractDomain(c.url),
             url: c.url,
             title: c.title,
-        });
+        }, 1);
     }
-    // 3. Google Search grounded web verification URLs
+    // 3. Cross-verification sources: independent/national outlets, fact-checkers, and rival regional papers
+    for (const xc of crossCheckSources.slice(0, 5)) {
+        pushSafe({
+            name: xc.sourceName,
+            domain: xc.sourceDomain || extractDomain(xc.url),
+            url: xc.url,
+            title: xc.title,
+        }, 1);
+    }
+    // 4. Google Search grounded web verification URLs
     for (const gs of groundedSources) {
-        pushSafe(gs);
+        pushSafe(gs, 1);
     }
-    // 4. Fill with configured prominent state outlets if needed
-    for (const outlet of outlets.slice(0, 3)) {
-        const alreadyHaveDomain = list.some((s) => s.domain.toLowerCase().includes(outlet.domain.toLowerCase()));
-        if (!alreadyHaveDomain) {
-            pushSafe({
-                name: outlet.name,
-                domain: outlet.domain,
-                url: `https://${outlet.domain}`,
-                title: `${outlet.name} — Regional Desk`,
-            });
+    // 5. Only add configured outlet roots if fewer than 2 verified article/official links were collected
+    if (list.length < 2) {
+        for (const outlet of outlets.slice(0, 3)) {
+            const alreadyHaveDomain = list.some((s) => s.domain.toLowerCase().includes(outlet.domain.toLowerCase()));
+            if (!alreadyHaveDomain) {
+                pushSafe({
+                    name: outlet.name,
+                    domain: outlet.domain,
+                    url: `https://${outlet.domain}`,
+                    title: `${outlet.name}`,
+                });
+            }
         }
     }
-    return list.slice(0, 8);
+    return list.slice(0, 10);
 }
 
 async function writeRunLog(log: EditorialAutomationRunLog): Promise<void> {
@@ -1288,10 +1443,10 @@ export async function generateAndPublishStateAnalysis(params: {
             createdAt: Date.now(),
         });
 
-        // 2. Research top morning-to-now news, cluster SAME event across 2–3 outlets, and fetch official gov docs
+        // 2. Research top today's news across native + English + curated outlet feeds, cluster SAME event, and fetch official gov docs
         const budget: AiCallBudget = { used: 0, max: MAX_AI_CALLS_PER_STATE };
         const recentHeadlines = await loadRecentStateHeadlines(spec.stateCode, spec.firestoreCollection);
-        const { candidates, topCluster, officialDocs } = await researchStateCandidates(
+        const { candidates, topCluster, officialDocs, crossCheckSources, primaryEventTitle } = await researchStateCandidates(
             spec,
             outlets,
             customTopics,
@@ -1299,17 +1454,27 @@ export async function generateAndPublishStateAnalysis(params: {
             dateKey
         );
 
-        // 3. Gather verified factual dossier with grounded web search + official government data (1 budgeted call)
+        // Hard Fresh-News Gate: never fabricate a generic evergreen editorial when today's real stories are missing
+        if (!hasUsableFreshCandidates(candidates) || !primaryEventTitle) {
+            throw new Error(
+                `No verified fresh news articles found for ${spec.nameEn} on ${dateKey}; aborted to prevent generating a generic editorial.`
+            );
+        }
+
+        // 3. Gather verified factual dossier strictly anchored to primaryEventTitle across all source sides (1 budgeted call)
         const { brief, groundedSources } = await gatherGroundedFactsBrief(
             spec,
             outlets,
             candidates,
             topCluster,
             officialDocs,
+            crossCheckSources,
+            primaryEventTitle,
+            dateKey,
             budget
         );
 
-        // 4. Write deep bilingual analytical article (1000–1500 words per language) with inline source contrast
+        // 4. Write deep bilingual news-anchored Special Story (1000–1500 words per language) locked to today's event
         const {
             nativeContent,
             englishContent,
@@ -1321,12 +1486,14 @@ export async function generateAndPublishStateAnalysis(params: {
             spec,
             outlets,
             brief,
+            primaryEventTitle,
+            dateKey,
             config.minWordsPerLang,
             config.maxWordsPerLang,
             budget
         );
 
-        const sources = pickCleanSources(candidates, topCluster, officialDocs, groundedSources, outlets);
+        const sources = pickCleanSources(candidates, topCluster, officialDocs, crossCheckSources, groundedSources, outlets);
         const stanceLabels = getStanceLabels(spec.primaryLanguage, stance);
         const targetPublishAtMs = getTargetPublishAtMsIst(dateKey, params.slot);
         // Align timestamp to slot mark (1 PM or 8 PM IST) when prepared before slot, or now when triggered later

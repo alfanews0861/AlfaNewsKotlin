@@ -418,6 +418,185 @@ export function sanitizePublicEditorialText(input?: string | null, lang: string 
     return out;
 }
 
+/**
+ * Strips leading section labels and numbering prefixes (e.g. "Section 1:", "విభాగం 2 -", "1.")
+ * while keeping meaningful leading quantities such as "100 రోజుల్లో..." or "2026 బడ్జెట్...".
+ */
+export function cleanSectionHeading(input?: string | null, lang: string = "en"): string {
+    let out = sanitizePublicEditorialText(input, lang);
+    if (!out) return "";
+
+    // Strip explicit English or Indic section/chapter/part labels with optional numerals
+    const labeledPrefixRe = /^(?:section|part|chapter|point|విభాగం|అధ్యాయం|భాగం|అంశం|విషయం|खंड|भाग|अध्याय|बिंदु|ਅਧਿਆਇ|ਭਾਗ|ਵਿਭਾਗ|વિભાગ|અધ્યાય|ભાગ|பகுதி|அத்தியாயம்|ವಿಭಾಗ|ಅಧ್ಯಾಯ|വിഭാഗം|അധ്യായം|অধ্যায়|বিভাগ|ଅଧ୍ୟାୟ|ବିଭାଗ|অধ্যায়)\s*[0-9౦-౯०-९০-৯੦-੯૦-૯௦-௯೦-೯൦-൯୦-୯ivxlcdm]*\s*[:\-–—./|]+\s*/i;
+    out = out.replace(labeledPrefixRe, "");
+
+    // Strip bare numeric prefixes only when immediately followed by punctuation separator (so "100 రోజుల్లో..." stays intact)
+    const bareNumberPrefixRe = /^\s*(?:\(?[0-9౦-౯०-९০-৯੦-੯૦-૯௦-௯೦-೯൦-൯୦-୯]{1,2}\s*[.):\-–—/|]+)\s*/;
+    out = out.replace(bareNumberPrefixRe, "");
+
+    // Clean any leftover leading separator punctuation or surrounding quotes
+    out = out.replace(/^[:\-–—.|/]+\s*/, "").replace(/\s{2,}/g, " ").trim();
+
+    return out;
+}
+
+export interface DiscoveryRssSpec {
+    url: string;
+    sourceName: string;
+    domain: string;
+    maxItems: number;
+}
+
+export function buildGoogleNewsRssUrl(
+    query: string,
+    spec: StateAnalysisSourceSpec,
+    useEnglishLocale: boolean = false
+): string {
+    const encoded = encodeURIComponent(query);
+    const hl = useEnglishLocale ? "en-IN" : spec.googleNewsHl;
+    const gl = useEnglishLocale ? "IN" : spec.googleNewsGl;
+    const ceid = useEnglishLocale ? "IN:en" : spec.googleNewsCeid;
+    return `https://news.google.com/rss/search?q=${encoded}+when:1d&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
+}
+
+/**
+ * Builds today-focused RSS discovery queries without AND-stacking unrelated topic keywords.
+ * Combines native-language state headlines, English state headlines, and per-outlet queries
+ * matching both native and English state names so regional outlets (e.g. Eenadu/Sakshi) never return empty.
+ */
+export function buildStateDiscoveryRssSpecs(
+    spec: StateAnalysisSourceSpec,
+    outlets: StateNewsOutlet[],
+    customTopics: string[] = []
+): DiscoveryRssSpec[] {
+    const cleanTopics = customTopics.map((t) => String(t || "").trim()).filter(Boolean).slice(0, 3);
+    const topicClause = cleanTopics.length > 0 ? ` (${cleanTopics.map((t) => `"${t}"`).join(" OR ")})` : "";
+    const isNonEnglish = spec.primaryLanguage !== "en" && Boolean(spec.nameNative?.trim()) && spec.nameNative.trim() !== spec.nameEn.trim();
+
+    const specs: DiscoveryRssSpec[] = [
+        {
+            url: buildGoogleNewsRssUrl(`"${spec.nameEn}"${topicClause}`, spec, true),
+            sourceName: "Google News India",
+            domain: "news.google.com",
+            maxItems: 14,
+        },
+    ];
+
+    if (isNonEnglish) {
+        specs.push({
+            url: buildGoogleNewsRssUrl(`"${spec.nameNative}"${topicClause}`, spec, false),
+            sourceName: `Google News ${spec.primaryLanguageNameEn}`,
+            domain: "news.google.com",
+            maxItems: 14,
+        });
+    }
+
+    for (const outlet of outlets.slice(0, 3)) {
+        if (outlet.rssUrl && isSafeExternalHttpUrl(outlet.rssUrl)) {
+            specs.push({
+                url: outlet.rssUrl,
+                sourceName: outlet.name,
+                domain: outlet.domain,
+                maxItems: 10,
+            });
+            continue;
+        }
+        const siteQuery = isNonEnglish
+            ? `site:${outlet.domain} ("${spec.nameNative}" OR "${spec.nameEn}")`
+            : `site:${outlet.domain} "${spec.nameEn}"`;
+        specs.push({
+            url: buildGoogleNewsRssUrl(siteQuery, spec, !isNonEnglish),
+            sourceName: outlet.name,
+            domain: outlet.domain,
+            maxItems: 10,
+        });
+    }
+
+    return specs;
+}
+
+/**
+ * Ensures the pipeline never invents generic evergreen editorials when today's real news is missing.
+ */
+export function hasUsableFreshCandidates(
+    candidates: Array<{ title?: string; url?: string; publishedAtMs?: number }>,
+    nowMs: number = Date.now(),
+    maxAgeHours: number = 48
+): boolean {
+    if (!Array.isArray(candidates) || candidates.length === 0) return false;
+    const cutoffMs = nowMs - maxAgeHours * 60 * 60 * 1000;
+    return candidates.some((c) => {
+        const title = String(c?.title || "").trim();
+        const url = String(c?.url || "").trim();
+        const ts = Number(c?.publishedAtMs || 0);
+        return title.length >= 12 && isSafeExternalHttpUrl(url) && ts >= cutoffMs;
+    });
+}
+
+export interface CrossCheckRssSpec {
+    url: string;
+    sourceName: string;
+    domain: string;
+    bucket: "independent" | "factcheck" | "all_outlets_regional";
+    maxItems: number;
+}
+
+/**
+ * Builds targeted cross-verification RSS queries for the winning event across:
+ * 1) Independent & national English outlets (outside partisan regional silos)
+ * 2) Independent fact-checkers (AltNews, BoomLive, Factly, NewsChecker, VishvasNews)
+ * 3) All regional outlets (native + English) without restricting to only 3 configured papers
+ */
+export function buildCrossCheckRssSpecs(
+    spec: StateAnalysisSourceSpec,
+    eventKeywords: string[],
+    primaryEventTitle: string
+): CrossCheckRssSpec[] {
+    const cleanKw = eventKeywords.map((k) => String(k || "").trim()).filter((k) => k.length >= 3).slice(0, 4);
+    const fallbackTitle = String(primaryEventTitle || "").replace(/[^\p{L}\p{N}\s]+/gu, " ").trim().split(/\s+/).slice(0, 5).join(" ");
+    const kwClause = cleanKw.length >= 2 ? cleanKw.join(" ") : fallbackTitle;
+    if (!kwClause) return [];
+
+    const specs: CrossCheckRssSpec[] = [
+        {
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(`(${kwClause}) "${spec.nameEn}" (site:thehindu.com OR site:indianexpress.com OR site:timesofindia.indiatimes.com OR site:deccanchronicle.com OR site:thenewsminute.com OR site:ndtv.com OR site:scroll.in)`)}+when:7d&hl=en-IN&gl=IN&ceid=IN:en`,
+            sourceName: "National / Independent Media",
+            domain: "news.google.com",
+            bucket: "independent",
+            maxItems: 6,
+        },
+        {
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(`(${kwClause}) "${spec.nameEn}" (site:altnews.in OR site:boomlive.in OR site:factly.in OR site:newschecker.in OR site:vishvasnews.com)`)}+when:30d&hl=en-IN&gl=IN&ceid=IN:en`,
+            sourceName: "Fact-Check Desk",
+            domain: "news.google.com",
+            bucket: "factcheck",
+            maxItems: 4,
+        },
+    ];
+
+    if (spec.primaryLanguage !== "en" && spec.nameNative && spec.nameNative !== spec.nameEn) {
+        specs.push({
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(`${kwClause} "${spec.nameNative}"`)}+when:3d&hl=${encodeURIComponent(spec.googleNewsHl)}&gl=${encodeURIComponent(spec.googleNewsGl)}&ceid=${encodeURIComponent(spec.googleNewsCeid)}`,
+            sourceName: `All ${spec.primaryLanguageNameEn} Sources`,
+            domain: "news.google.com",
+            bucket: "all_outlets_regional",
+            maxItems: 8,
+        });
+    } else {
+        specs.push({
+            url: `https://news.google.com/rss/search?q=${encodeURIComponent(`(${kwClause}) "${spec.nameEn}"`)}+when:3d&hl=en-IN&gl=IN&ceid=IN:en`,
+            sourceName: "All Regional Sources",
+            domain: "news.google.com",
+            bucket: "all_outlets_regional",
+            maxItems: 8,
+        });
+    }
+
+    return specs;
+}
+
+
+
 export function countWords(text?: string | null): number {
     if (!text || typeof text !== "string") return 0;
     return text
