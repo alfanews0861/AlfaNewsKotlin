@@ -36,9 +36,9 @@ const AdCard: React.FC<AdCardProps> = () => {
     >
       {/* Subtle Top Sponsored Header */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between z-10">
-        <div className="flex items-center gap-1.5 opacity-60" dir="ltr">
-          <span className="font-poppins font-bold text-lg text-white">alfa</span>
-          <span className="font-poppins font-semibold text-lg text-red-600">news</span>
+        <div className="inline-flex items-baseline opacity-60 whitespace-nowrap lowercase" dir="ltr">
+          <span className="brand-logo-alfa text-lg text-white tracking-tight">alfa</span>
+          <span className="brand-logo-news text-lg text-red-600 tracking-tight">news</span>
         </div>
         <span className={`px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[11px] font-bold text-gray-200 ${bodyFontClass} tracking-wide`}>
           {strings.sponsoredBadge}

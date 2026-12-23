@@ -103,6 +103,116 @@ export interface LocalizedTextMap {
   hi?: string;
   pa?: string;
   gu?: string;
+  ta?: string;
+  kn?: string;
+  ml?: string;
+  mr?: string;
+  bn?: string;
+  or?: string;
+  as?: string;
+  ur?: string;
+}
+
+export type DeepAnalysisSlot = 'afternoon_1pm' | 'evening_8pm';
+export type DeepAnalysisStance = 'positive' | 'negative' | 'critical_balanced';
+
+export interface DeepAnalysisSource {
+  name: string;
+  domain: string;
+  url: string;
+  title?: string;
+}
+
+export interface DeepAnalysisDataPoint {
+  label: string;
+  value: string;
+  context: string;
+  source?: string;
+}
+
+export interface DeepAnalysisSection {
+  id: string;
+  heading: string;
+  paragraphs: string[];
+  subpoints?: string[];
+}
+
+export interface DeepAnalysisLanguageContent {
+  lang: string;
+  headline: string;
+  deck: string;
+  keyTakeaways: string[];
+  sections: DeepAnalysisSection[];
+  dataPoints: DeepAnalysisDataPoint[];
+  editorialVerdict: string;
+  stakeholderImpact?: string[];
+  wordCount: number;
+  readingTimeMinutes: number;
+}
+
+export interface DeepAnalysisMeta {
+  format: 'deep_analysis';
+  editionSlot: DeepAnalysisSlot;
+  editionDateKey: string;
+  primaryLanguage: string;
+  stance: DeepAnalysisStance;
+  stanceLabelNative: string;
+  stanceLabelEn: string;
+  deskBylineNative: string;
+  deskBylineEn: string;
+  native: DeepAnalysisLanguageContent;
+  english: DeepAnalysisLanguageContent;
+  sources: DeepAnalysisSource[];
+  wordCountTotal: number;
+  readingTimeMinutes: number;
+  targetPublishAtMs: number;
+}
+
+export interface StateNewsOutlet {
+  name: string;
+  domain: string;
+  rssUrl?: string;
+}
+
+export interface StateEditorialConfig {
+  stateCode: string;
+  enabled: boolean;
+  outlets: StateNewsOutlet[];
+  customTopics?: string[];
+}
+
+export interface EditorialAutomationConfig {
+  globalEnabled: boolean;
+  afternoonEnabled: boolean;
+  eveningEnabled: boolean;
+  waveBatchSize: number;
+  minWordsPerLang: number;
+  maxWordsPerLang: number;
+  states: Record<string, StateEditorialConfig>;
+  updatedAt?: any;
+  updatedBy?: string;
+}
+
+export interface EditorialAutomationRunLog {
+  id?: string;
+  stateCode: string;
+  stateNameEn: string;
+  collectionName: string;
+  editionDateKey: string;
+  editionSlot: DeepAnalysisSlot;
+  status: 'published' | 'skipped_duplicate' | 'failed' | 'running';
+  postId?: string;
+  headlineEn?: string;
+  headlineNative?: string;
+  stance?: DeepAnalysisStance;
+  wordCountNative?: number;
+  wordCountEn?: number;
+  sourcesConsulted?: string[];
+  attemptCount: number;
+  durationMs: number;
+  error?: string;
+  triggeredBy: 'SCHEDULED' | 'MANUAL_ADMIN';
+  createdAt: number;
 }
 
 export interface NewsPost {
@@ -114,6 +224,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   content: {
     telugu: string;
@@ -122,6 +240,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   fullStory?: {
     telugu: string;
@@ -130,6 +256,14 @@ export interface NewsPost {
     hi?: string;
     pa?: string;
     gu?: string;
+    ta?: string;
+    kn?: string;
+    ml?: string;
+    mr?: string;
+    bn?: string;
+    or?: string;
+    as?: string;
+    ur?: string;
   };
   mediaUrl: string;
   mediaType: 'image' | 'video';
@@ -161,6 +295,19 @@ export interface NewsPost {
   isSpecialStory?: boolean;
   qualityScore?: number;
   webOnly?: boolean;
+  articleFormat?: 'deep_analysis';
+  editionSlot?: DeepAnalysisSlot;
+  editionDateKey?: string;
+  readingTimeMinutes?: number;
+  wordCount?: number;
+  stance?: DeepAnalysisStance;
+  analysis?: DeepAnalysisMeta;
+  sources?: DeepAnalysisSource[];
+  idempotencyKey?: string;
+  pipelineHandled?: boolean;
+  notificationHandled?: boolean;
+  socialAutoPosted?: boolean;
+  activityCounted?: boolean;
   surveyQuestions?: SurveyQuestion[];
   isMultiPage?: boolean;
   votes?: Record<string, number>;

@@ -20,6 +20,8 @@ import SocialMediaFeedsPage from './SocialMediaFeedsPage';
 import WhatsappManagerPage from './WhatsappManagerPage';
 import SocialAutoPostPage from './SocialAutoPostPage';
 import VoiceAgentAdminPage from './VoiceAgentAdminPage';
+import WebAnalysisAdminPage from './WebAnalysisAdminPage';
+import SpecialStoryAdminPage from './SpecialStoryAdminPage';
 import { navigateTo, getNewsUrl } from '../utils/router';
 
 interface AdminPanelProps {
@@ -77,12 +79,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   }, [initialPage]);
 
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
+  }, [activePage]);
+
+  const isViewportLockedPage = activePage === 'messages' || activePage === 'whatsapp';
+
   const navSections: NavSection[] = [
     {
       title: 'వార్తా విభాగం (Content & News)',
       items: [
         { id: 'profile', label: 'ప్రొఫైల్ (Profile)', icon: '👤', roles: [UserRole.GUEST, UserRole.SUBSCRIBER, UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
         { id: 'post', label: 'వార్తను పోస్ట్ చేయండి', icon: '✍️', roles: [UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
+        { id: 'specialStory', label: 'స్పెషల్ స్టోరీలు (Special Stories)', icon: '✨', roles: [UserRole.ADMIN, ...(user.canPostSpecialStory === true ? [UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE] : [])] },
         { id: 'manage', label: 'వార్తల నిర్వహణ (Manage News)', icon: '📑', roles: [UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
         { id: 'manageSurveys', label: 'సర్వేల నిర్వహణ (Surveys & Polls)', icon: '📊', roles: [UserRole.REPORTER, UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
         { id: 'dailyReport', label: 'డైలీ రిపోర్ట్ (Daily Report)', icon: '📈', roles: [UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
@@ -115,6 +126,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
       title: 'ఆటోమేషన్ & AI వాయిస్ (Voice AI & Automation)',
       items: [
         { id: 'voiceAgent', label: 'తెలుగు AI వాయిస్ డెస్క్ (Voice Agent)', icon: '🎙️', badge: 'AI', roles: [UserRole.STAFF_REPORTER, UserRole.REGIONAL_INCHARGE, UserRole.ADMIN] },
+        { id: 'webAnalysis', label: '28 రాష్ట్రాల విశ్లేషణ (Web Analysis)', icon: '📰', badge: 'NEW', roles: [UserRole.ADMIN] },
         { id: 'socialAutoPost', label: 'డిస్ట్రిక్ట్ సోషల్ ఆటో-పోస్ట్ (FB & Insta)', icon: '🚀', badge: 'NEW', roles: [UserRole.ADMIN] },
         { id: 'webScraping', label: 'వెబ్ స్క్రాపర్ (Web Scraper)', icon: '🌐', badge: 'RESTORED', roles: [UserRole.ADMIN] },
         { id: 'rssFeeds', label: 'RSS ఫీడ్స్ (RSS Feeds)', icon: '📡', roles: [UserRole.ADMIN] },
@@ -238,6 +250,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         return <SocialAutoPostPage currentUser={user} />;
       case 'voiceAgent':
         return <VoiceAgentAdminPage currentUser={user} language={language} />;
+      case 'webAnalysis':
+        return <WebAnalysisAdminPage onClosePortal={onClose} />;
+      case 'specialStory':
+        return <SpecialStoryAdminPage currentUser={user} onClosePortal={onClose} />;
       case 'webScraping':
         return <WebScrapingPage />;
       case 'rssFeeds':
@@ -259,12 +275,16 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   return (
-    <div className="w-full h-full bg-white flex font-mallanna text-black overflow-hidden relative">
+    <div
+      className={`w-full flex font-mallanna text-black relative ${
+        isViewportLockedPage ? 'h-screen bg-white overflow-hidden' : 'min-h-screen bg-gray-50'
+      }`}
+    >
       {/* Sidebar Navigation */}
       <div
-        className={`absolute inset-y-0 left-0 bg-gray-900 text-white w-72 md:w-80 transform ${
+        className={`fixed inset-y-0 left-0 bg-gray-900 text-white w-72 md:w-80 transform ${
           isMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        } transition-transform duration-300 ease-in-out md:relative md:translate-x-0 z-30 shadow-2xl flex flex-col`}
+        } transition-transform duration-300 ease-in-out md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 z-40 md:z-30 shadow-2xl flex flex-col`}
       >
         {/* Header Logo */}
         <div className="p-5 font-bold text-2xl border-b border-gray-800 flex items-center justify-between">
@@ -353,8 +373,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full min-w-0 bg-gray-50">
-        <header className="bg-white p-4 flex items-center justify-between z-10 shrink-0 shadow-sm border-b border-gray-200">
+      <div
+        className={`flex-1 flex flex-col min-w-0 bg-gray-50 ${
+          isViewportLockedPage ? 'h-screen overflow-hidden' : 'min-h-screen'
+        }`}
+      >
+        <header className="bg-white p-4 flex items-center justify-between sticky top-0 z-20 shrink-0 shadow-sm border-b border-gray-200">
           <div className="flex items-center gap-3 overflow-hidden">
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -377,8 +401,20 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           </button>
         </header>
 
-        <main className={`flex-1 min-h-0 flex flex-col ${activePage === 'messages' ? 'overflow-hidden p-2 md:p-3 bg-gray-100/70' : 'overflow-y-auto p-2 md:p-6 pb-20 bg-gray-50'}`}>
-          <div className="w-full h-full flex flex-col min-h-0">
+        <main
+          className={`flex-1 flex flex-col ${
+            activePage === 'messages'
+              ? 'min-h-0 overflow-hidden p-2 md:p-3 bg-gray-100/70'
+              : activePage === 'whatsapp'
+              ? 'min-h-0 overflow-hidden p-2 md:p-6 bg-gray-50'
+              : 'p-2 md:p-6 pb-20 bg-gray-50'
+          }`}
+        >
+          <div
+            className={`w-full flex flex-col ${
+              isViewportLockedPage ? 'h-full min-h-0' : 'flex-1'
+            }`}
+          >
             {renderActivePage()}
           </div>
         </main>

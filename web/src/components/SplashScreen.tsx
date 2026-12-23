@@ -38,8 +38,9 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinished }) => {
         </div>
 
         <div className="text-center">
-            <h1 className="font-poppins font-black text-4xl text-white tracking-tighter mb-2">
-                alfa<span className="text-red-600">news</span>
+            <h1 className="text-4xl tracking-tight leading-none mb-2 lowercase whitespace-nowrap" dir="ltr">
+                <span className="brand-logo-alfa text-white">alfa</span>
+                <span className="brand-logo-news text-red-600">news</span>
             </h1>
             <div className="h-8 flex items-center justify-center gap-3">
                 {taglines.map((text, i) => (

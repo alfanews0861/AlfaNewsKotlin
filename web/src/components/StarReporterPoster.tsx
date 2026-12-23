@@ -159,7 +159,10 @@ export const StarReporterCard: React.FC<StarReporterCardProps> = ({ data }) => {
               A
             </div>
             <div className={rtl ? 'text-right' : 'text-left'}>
-              <span className={`block ${headlineFontClass} text-amber-400 font-bold text-base leading-none`}>{strings.brandName}</span>
+              <span className="block text-base tracking-tight leading-none lowercase whitespace-nowrap" dir="ltr">
+                <span className="brand-logo-alfa text-white">alfa</span>
+                <span className="brand-logo-news text-amber-400">news</span>
+              </span>
               <span className="text-[10px] text-gray-400 tracking-wider uppercase font-sans">{strings.brandSubtitle}</span>
             </div>
           </div>

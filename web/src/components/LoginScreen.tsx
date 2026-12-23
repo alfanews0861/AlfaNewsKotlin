@@ -174,9 +174,9 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onClose }) =>
 
       {/* Custom Header */}
       <div className="flex justify-between items-center p-4 border-b border-gray-100">
-        <div className="flex items-center gap-1" dir="ltr">
-          <span className="font-poppins font-bold text-2xl text-blue-600">alfa</span>
-          <span className="font-poppins font-bold text-2xl text-red-600">news</span>
+        <div className="inline-flex items-baseline whitespace-nowrap lowercase" dir="ltr">
+          <span className="brand-logo-alfa text-2xl text-blue-600 tracking-tight">alfa</span>
+          <span className="brand-logo-news text-2xl text-red-600 tracking-tight">news</span>
         </div>
         <button
           onClick={onClose}

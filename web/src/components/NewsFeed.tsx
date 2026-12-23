@@ -563,9 +563,9 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
     <div className="relative h-full w-full bg-black overflow-hidden flex flex-col">
       {!hideHeader && (
         <div className="absolute top-0 left-0 right-0 p-3 z-30 flex items-center justify-between drop-shadow-md bg-gradient-to-b from-black/60 to-transparent">
-            <div className="flex items-center pointer-events-none whitespace-nowrap shrink-0">
-                <span className="font-poppins font-bold text-2xl text-white">alfa</span>
-                <span className="font-poppins font-semibold text-2xl text-red-600">news</span>
+            <div className="inline-flex items-baseline pointer-events-none whitespace-nowrap shrink-0 lowercase" dir="ltr">
+                <span className="brand-logo-alfa text-2xl text-white tracking-tight">alfa</span>
+                <span className="brand-logo-news text-2xl text-red-600 tracking-tight">news</span>
             </div>
             <button 
                 onClick={() => setShowPreferences(true)}

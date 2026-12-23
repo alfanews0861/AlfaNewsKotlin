@@ -23,9 +23,9 @@ const MobileHeader: React.FC<MobileHeaderProps> = ({
   return (
     <header className="h-14 w-full bg-[#0B192C] border-b border-white/10 flex items-center justify-between px-3.5 z-40 shrink-0 select-none shadow-md">
       {/* Left: Brand Logo */}
-      <div className="flex items-center gap-1 cursor-pointer" onClick={() => window.location.reload()}>
-        <span className="font-poppins font-black text-2xl text-white tracking-tight">alfa</span>
-        <span className="font-poppins font-bold text-2xl text-red-600 tracking-tight">news</span>
+      <div className="inline-flex items-baseline cursor-pointer whitespace-nowrap lowercase" dir="ltr" onClick={() => window.location.reload()}>
+        <span className="brand-logo-alfa text-2xl text-white tracking-tight">alfa</span>
+        <span className="brand-logo-news text-2xl text-red-600 tracking-tight">news</span>
       </div>
 
       {/* Right: District Selector & Actions */}

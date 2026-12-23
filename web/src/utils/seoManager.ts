@@ -11,6 +11,7 @@ export interface SeoProps {
   url?: string;
   type?: 'website' | 'article';
   publishedTime?: string;
+  modifiedTime?: string;
   author?: string;
   category?: string;
   breadcrumbs?: Array<{ name: string; url: string }>;
@@ -19,6 +20,8 @@ export interface SeoProps {
   locations?: string[];
   organizations?: string[];
   language?: string;
+  wordCount?: number;
+  isAccessibleForFree?: boolean;
 }
 
 import { t } from './translations';
@@ -137,6 +140,7 @@ export function updatePageSeo(props: SeoProps) {
   }
 
   if (props.type === 'article') {
+    const publisherName = htmlLang === 'te' ? 'Alfa News Telugu' : 'Alfa News';
     const articleSchema: any = {
       '@context': 'https://schema.org',
       '@type': 'NewsArticle',
@@ -144,17 +148,17 @@ export function updatePageSeo(props: SeoProps) {
         '@type': 'WebPage',
         '@id': finalUrl,
       },
-      headline: props.title || 'Alfa News Telugu',
+      headline: props.title || publisherName,
       image: [finalImage],
       datePublished: props.publishedTime || new Date().toISOString(),
-      dateModified: props.publishedTime || new Date().toISOString(),
+      dateModified: props.modifiedTime || props.publishedTime || new Date().toISOString(),
       author: {
-        '@type': 'Person',
+        '@type': 'Organization',
         name: props.author || 'ఆల్ఫా న్యూస్ డెస్క్',
       },
       publisher: {
         '@type': 'NewsMediaOrganization',
-        name: 'Alfa News Telugu',
+        name: publisherName,
         url: 'https://alfanews.app',
         logo: {
           '@type': 'ImageObject',
@@ -165,6 +169,8 @@ export function updatePageSeo(props: SeoProps) {
       articleSection: props.category || 'వార్తలు',
       keywords: finalKeywords,
       inLanguage,
+      isAccessibleForFree: props.isAccessibleForFree !== false,
+      ...(typeof props.wordCount === 'number' && props.wordCount > 0 ? { wordCount: props.wordCount } : {}),
     };
 
     // Google Knowledge Graph & Discovery Entity Enrichment

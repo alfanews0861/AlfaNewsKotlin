@@ -57,6 +57,11 @@ service cloud.firestore {
       ));
     }
 
+    // Selected reporters explicitly granted Special Story publishing permission by an Admin
+    function canPostSpecialStory() {
+      return isEditorOrAdmin() || (hasUserRole() && ('canPostSpecialStory' in getUserData()) && getUserData().canPostSpecialStory == true);
+    }
+
     // 2 = REPORTER, 3 = REGIONAL_INCHARGE, 4 = EDITOR, 5 = ADMIN, 6 = NEWS_DESK, 7 = SUPER_ADMIN
     function isStaffOrAdmin() {
       return isSuperAdminAuth() || (hasUserRole() && (
@@ -93,7 +98,7 @@ service cloud.firestore {
           isEditorOrAdmin() ||
           (request.auth.uid == userId &&
            !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['role', 'points', 'badges', 'assignedState', 'assignedDistricts', 'warningLevel', 'inProbation', 'suspended', 'previouslyDowngraded', 'reporterActivity', 'totalNewsCount', 'exemptFromInactivity']))
+             .hasAny(['role', 'points', 'badges', 'assignedState', 'assignedDistricts', 'warningLevel', 'inProbation', 'suspended', 'previouslyDowngraded', 'reporterActivity', 'totalNewsCount', 'exemptFromInactivity', 'canPostSpecialStory']))
         );
 
       allow delete: if isAdmin() || isSuperAdminAuth();
@@ -133,11 +138,14 @@ service cloud.firestore {
       // Allow reporters/admins/regional_incharge to create posts OR
       // any citizen to submit an UNAPPROVED citizen post for editorial review (never directly approved).
       allow create: if isNewsCollection(newsCol) && isAuthed() && (
-                      isStaffOrAdmin() ||
+                      ((!('isSpecialStory' in request.resource.data) || request.resource.data.isSpecialStory != true) && isStaffOrAdmin()) ||
+                      (('isSpecialStory' in request.resource.data) && request.resource.data.isSpecialStory == true && canPostSpecialStory()) ||
                       (request.resource.data.isCitizen == true &&
-                        (!('approved' in request.resource.data) || request.resource.data.approved == false))
+                        (!('approved' in request.resource.data) || request.resource.data.approved == false) &&
+                        (!('isSpecialStory' in request.resource.data) || request.resource.data.isSpecialStory != true))
                     );
-      allow update, delete: if isNewsCollection(newsCol) && isAuthed() && (
+      allow update: if isNewsCollection(newsCol) && isAuthed() &&
+        (!('isSpecialStory' in request.resource.data) || request.resource.data.isSpecialStory != true || resource.data.isSpecialStory == true || canPostSpecialStory()) && (
         isEditorOrAdmin() ||
         (hasUserRole() && getUserData().role in ['REPORTER', 'reporter', 2, 2.0, '2', 'STAFF_REPORTER', 'staff_reporter'] && (('reporter' in resource.data && 'id' in resource.data.reporter && resource.data.reporter.id == request.auth.uid) || ('originalReporterId' in resource.data && resource.data.originalReporterId == request.auth.uid))) ||
         (hasUserRole() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && (
@@ -158,7 +166,32 @@ service cloud.firestore {
             (getUserData().assignedState == 'OD' && newsCol == 'news_or') ||
             (getUserData().assignedState == 'AS' && newsCol == 'news_as') ||
             (getUserData().assignedState in ['JK', 'LA', 'BR', 'DL'] && newsCol == 'news_ur') ||
-            (newsCol == 'news_en')
+            newsCol == 'news_en'
+          ))
+        ))
+      );
+      allow delete: if isNewsCollection(newsCol) && isAuthed() && (
+        isEditorOrAdmin() ||
+        (hasUserRole() && getUserData().role in ['REPORTER', 'reporter', 2, 2.0, '2', 'STAFF_REPORTER', 'staff_reporter'] && (('reporter' in resource.data && 'id' in resource.data.reporter && resource.data.reporter.id == request.auth.uid) || ('originalReporterId' in resource.data && resource.data.originalReporterId == request.auth.uid))) ||
+        (hasUserRole() && getUserData().role in ['REGIONAL_INCHARGE', 'regional_incharge', 3, 3.0, '3'] && (
+          (('assignedDistricts' in getUserData()) && ('district' in resource.data) && resource.data.district in getUserData().assignedDistricts) ||
+          (('assignedState' in getUserData()) && getUserData().assignedState is string && getUserData().assignedState != '' && (
+            getUserData().assignedState == 'ALL' ||
+            (('stateCode' in resource.data) && resource.data.stateCode == getUserData().assignedState) ||
+            (('state' in resource.data) && resource.data.state == getUserData().assignedState) ||
+            (getUserData().assignedState in ['AP', 'TS'] && newsCol == 'news') ||
+            (getUserData().assignedState in ['UP', 'UK', 'HP', 'RJ', 'MP', 'BR', 'HR', 'JH', 'CG', 'DL', 'CH', 'JK', 'LA', 'DN', 'GA', 'MN', 'AR', 'ML', 'MZ', 'NL', 'SK', 'AN', 'MH', 'PB', 'WB'] && newsCol == 'news_hi') ||
+            (getUserData().assignedState in ['PB', 'CH', 'DL'] && newsCol == 'news_pa') ||
+            (getUserData().assignedState in ['GJ', 'DN'] && newsCol == 'news_gu') ||
+            (getUserData().assignedState in ['TN', 'PY', 'AN'] && newsCol == 'news_ta') ||
+            (getUserData().assignedState == 'KA' && newsCol == 'news_kn') ||
+            (getUserData().assignedState in ['KL', 'LD'] && newsCol == 'news_ml') ||
+            (getUserData().assignedState in ['MH', 'GA'] && newsCol == 'news_mr') ||
+            (getUserData().assignedState in ['WB', 'TR', 'AS', 'AN'] && newsCol == 'news_bn') ||
+            (getUserData().assignedState == 'OD' && newsCol == 'news_or') ||
+            (getUserData().assignedState == 'AS' && newsCol == 'news_as') ||
+            (getUserData().assignedState in ['JK', 'LA', 'BR', 'DL'] && newsCol == 'news_ur') ||
+            newsCol == 'news_en'
           ))
         ))
       );
@@ -324,6 +357,12 @@ service cloud.firestore {
     // Reporter Automated Reminder Audit Logs (Admin/Regional Incharge can read, Cloud Functions write)
     match /reporter_reminder_logs/{logId} {
       allow read: if isRegionalInchargeOrAdmin();
+      allow write: if false;
+    }
+
+    // Web-Only Deep Analysis Editorial Run Logs (Admin/Editor can read, Cloud Functions write)
+    match /web_analysis_logs/{logId} {
+      allow read: if isEditorOrAdmin();
       allow write: if false;
     }
   }

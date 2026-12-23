@@ -13,6 +13,7 @@ import { getPreferredPlayStoreUrl, openNativePlayStore } from '../../utils/playS
 import { getLocalizedText, getBodyFontClass, getHeadlineFontClass, getCollectionForEdition, resolveStateCode, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
 import PortalAdBanner from './PortalAdBanner';
+import DeepAnalysisArticleView from './DeepAnalysisArticleView';
 
 interface ArticleViewPageProps {
   post: NewsPost;
@@ -23,7 +24,7 @@ interface ArticleViewPageProps {
   relatedPosts: NewsPost[];
 }
 
-export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
+const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
   post,
   language,
   onBack,
@@ -875,6 +876,21 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = ({
       )}
     </article>
   );
+};
+
+export const ArticleViewPage: React.FC<ArticleViewPageProps> = (props) => {
+  if (props.post.articleFormat === 'deep_analysis' && props.post.analysis) {
+    return (
+      <DeepAnalysisArticleView
+        post={props.post}
+        currentUser={props.currentUser}
+        onBack={props.onBack}
+        onSelectRelatedPost={props.onSelectRelatedPost}
+        relatedPosts={props.relatedPosts}
+      />
+    );
+  }
+  return <StandardArticleViewPage {...props} />;
 };
 
 export default ArticleViewPage;

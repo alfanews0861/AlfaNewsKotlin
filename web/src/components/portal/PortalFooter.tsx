@@ -34,15 +34,15 @@ export const PortalFooter: React.FC<PortalFooterProps> = ({
   const headlineFont = getHeadlineFontClass(langCode);
   const bodyFont = getBodyFontClass(langCode);
 
-  const brandPair = langCode === 'te'
-    ? { first: 'ఆల్ఫా', second: 'న్యూస్', sub: 'ALFA NEWS TELUGU' }
+  const brandSub = langCode === 'te'
+    ? 'ALFA NEWS TELUGU'
     : langCode === 'hi'
-      ? { first: 'अल्फा', second: 'न्यूज़', sub: 'ALFA NEWS HINDI' }
+      ? 'ALFA NEWS HINDI'
       : langCode === 'pa'
-        ? { first: 'ਅਲਫ਼ਾ', second: 'ਨਿਊਜ਼', sub: 'ALFA NEWS PUNJABI' }
+        ? 'ALFA NEWS PUNJABI'
         : langCode === 'gu'
-          ? { first: 'આલ્ફા', second: 'ન્યૂઝ', sub: 'ALFA NEWS GUJARATI' }
-          : { first: 'Alfa', second: 'News', sub: 'ALFA NEWS INDIA' };
+          ? 'ALFA NEWS GUJARATI'
+          : 'ALFA NEWS INDIA';
 
   const aboutDesc = langCode === 'te'
     ? 'ఆల్ఫా న్యూస్ - తెలుగు ప్రజల కోసం నిరంతరం శ్రమించే స్వతంత్ర వార్తా మాధ్యమం. తాజా వార్తలు, వాస్తవ నివేదికలు, లోతైన విశ్లేషణలను ప్రజలకు నిష్పాక్షికంగా అందించడమే మా ధ్యేయం.'
@@ -74,15 +74,16 @@ export const PortalFooter: React.FC<PortalFooterProps> = ({
             <div className="flex items-center gap-3">
               <img
                 src="/app_icon.png"
-                alt={brandPair.sub}
+                alt={brandSub}
                 className="w-11 h-11 rounded-2xl object-cover shadow-md border border-slate-700"
               />
               <div>
-                <span className={`${headlineFont} text-2xl text-white tracking-tight`}>
-                  {brandPair.first} <span className="text-red-500">{brandPair.second}</span>
+                <span className="inline-block text-2xl tracking-tight leading-none lowercase whitespace-nowrap" dir="ltr">
+                  <span className="brand-logo-alfa text-white">alfa</span>
+                  <span className="brand-logo-news text-red-500">news</span>
                 </span>
                 <p className="text-[10px] text-gray-400 font-poppins tracking-widest uppercase">
-                  {brandPair.sub}
+                  {brandSub}
                 </p>
               </div>
             </div>
@@ -297,7 +298,7 @@ export const PortalFooter: React.FC<PortalFooterProps> = ({
 
         {/* Bottom Copyright & Disclaimer */}
         <div className="pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-gray-500">
-          <p>© 2026 {brandPair.sub}. {colHeaders.rights}</p>
+          <p>© 2026 {brandSub}. {colHeaders.rights}</p>
           <p className="flex items-center gap-1">
             {colHeaders.madeFor} <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" />
           </p>

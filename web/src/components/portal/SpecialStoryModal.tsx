@@ -59,8 +59,19 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
     }
   };
 
+  const canPublishSpecial =
+    Boolean(currentUser) &&
+    (currentUser?.role === 'ADMIN' ||
+      String(currentUser?.role || '').toUpperCase() === 'SUPER_ADMIN' ||
+      currentUser?.canPostSpecialStory === true);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!canPublishSpecial) {
+      alert('స్పెషల్ స్టోరీలు ప్రచురించే అనుమతి కేవలం అడ్మిన్లు మరియు ఎంపిక చేసిన రిపోర్టర్లకు మాత్రమే ఉంది.');
+      return;
+    }
 
     if (!headline.trim()) {
       alert('దయచేసి శీర్షిక (Headline) నమోదు చేయండి.');
@@ -97,8 +108,12 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
         });
       }
 
-      // Prepare Firestore payload
-      // "ee special story select chesukunte AI process kaakunda manamu edi raste ade vastundi , kevalam website lo maatrame prachurithamavvali , android app lo raadu"
+      // Zero-Egress policy: serve media via Cloudflare-backed wsrv.nl WebP edge proxy
+      if (finalMediaUrl && /^https?:\/\//i.test(finalMediaUrl) && !finalMediaUrl.includes('wsrv.nl')) {
+        finalMediaUrl = `https://wsrv.nl/?url=${encodeURIComponent(finalMediaUrl)}&w=960&output=webp&q=75`;
+      }
+
+      // Prepare Firestore payload (Web exclusive — no Android feed, no editorial rewrite)
       const now = Date.now();
       const targetEd = EDITIONS[selectedState] || EDITIONS.AP;
       const targetLang = targetEd.primaryLanguage;
@@ -138,7 +153,11 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
         },
         approved: true,
         status: 'published',
-        aiProcessed: true, // Prevents Cloud Functions from editorial rewriting
+        aiProcessed: true,
+        pipelineHandled: true,
+        notificationHandled: true,
+        socialAutoPosted: true,
+        activityCounted: true,
         isSpecialStory: true,
         webOnly: webOnlyChecked, // Excluded from Android App!
         notificationWorthy: false, // Excluded from push notifications
@@ -393,7 +412,7 @@ export const SpecialStoryModal: React.FC<SpecialStoryModalProps> = ({
                 వెబ్‌సైట్ ప్రత్యేకం (Web Exclusive)
               </p>
               <p className="font-mallanna text-xs text-gray-600">
-                ఈ కథనం AI ప్రాసెస్ కాకుండా నేరుగా వెబ్‌సైట్‌లో మాత్రమే కనిపిస్తుంది. ఆండ్రాయిడ్ యాప్‌లో రాదు.
+                ఈ కథనం ఎడిటోరియల్ మార్పు లేకుండా నేరుగా వెబ్‌సైట్‌లో మాత్రమే కనిపిస్తుంది. ఆండ్రాయిడ్ యాప్‌లో రాదు.
               </p>
             </div>
             <input

@@ -164,9 +164,9 @@ const ReporterRecruitmentAdCard: React.FC<ReporterRecruitmentAdCardProps> = ({
 
       {/* Top Editorial Header Bar */}
       <header className="relative z-10 px-6 pt-5 pb-3 flex items-center justify-between">
-        <div className="flex items-baseline whitespace-nowrap shrink-0">
-          <span className="font-poppins text-xl tracking-tight text-white">alfa</span>
-          <span className="font-poppins text-xl tracking-tight text-white/85">news</span>
+        <div className="inline-flex items-baseline whitespace-nowrap shrink-0 lowercase" dir="ltr">
+          <span className="brand-logo-alfa text-xl tracking-tight text-white">alfa</span>
+          <span className="brand-logo-news text-xl tracking-tight text-white/85">news</span>
         </div>
         <span className={`${bodyFontClass} text-xs text-white/80 tracking-wide whitespace-nowrap shrink-0`}>
           {copy.topTag}

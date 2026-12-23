@@ -16,6 +16,7 @@ import {
     resolveStateCode,
     EDITIONS
 } from "./editions";
+import { isSafeExternalHttpUrl } from "./web_analysis_sources";
 
 if (admin.apps.length === 0) {
     admin.initializeApp();
@@ -142,6 +143,15 @@ export {
 export {
     getCachedFeed
 } from './feed_cache_api';
+
+// 11. Export Web-Only 28-State Deep Analytical News Automation
+export {
+    scheduleWebAnalysisAfternoon,
+    scheduleWebAnalysisEvening,
+    triggerWebAnalysisState,
+    triggerWebAnalysisWave,
+    saveWebAnalysisConfig
+} from './web_analysis_handler';
 
 
 
@@ -1126,6 +1136,12 @@ export const shareNews = onRequest({
                 hydratedHtml = hydratedHtml.replace(/<meta property="og:url" content=".*?"\s*\/?>/i, `<meta property="og:url" content="${postUrl}">`);
                 hydratedHtml = hydratedHtml.replace(/<link rel="canonical" href=".*?"\s*\/?>/i, `<link rel="canonical" href="${postUrl}">`);
 
+                const isDeepAnalysis = data.articleFormat === 'deep_analysis' && data.analysis;
+                const analysisObj = isDeepAnalysis ? data.analysis : null;
+                const primaryWordCount = isDeepAnalysis
+                    ? Number(analysisObj?.native?.wordCount || data.wordCount || 0)
+                    : 0;
+
                 const schemaJson = JSON.stringify({
                     '@context': 'https://schema.org',
                     '@type': 'NewsArticle',
@@ -1138,7 +1154,7 @@ export const shareNews = onRequest({
                     datePublished: publishedIso,
                     dateModified: publishedIso,
                     author: {
-                        '@type': 'Person',
+                        '@type': 'Organization',
                         name: reporterName || ssrCopy.desk
                     },
                     publisher: {
@@ -1154,16 +1170,67 @@ export const shareNews = onRequest({
                     },
                     description: descRaw,
                     articleSection: category,
-                    inLanguage: `${docLang}-IN`
+                    inLanguage: `${docLang}-IN`,
+                    isAccessibleForFree: true,
+                    ...(primaryWordCount > 0 ? { wordCount: primaryWordCount } : {})
                 });
                 hydratedHtml = hydratedHtml.replace('</head>', `<script type="application/ld+json">${schemaJson}</script></head>`);
 
                 // Pre-render semantic article content inside <div id="root">
-                // Search engines (Googlebot, Bing) index the full article text immediately without waiting for JS execution!
-                const bodyParagraphs = fullDesc.split(/\r?\n\r?\n|\n/).map((p: string) => p.trim()).filter(Boolean);
-                const bodyParagraphsHtml = bodyParagraphs.length > 0
-                    ? bodyParagraphs.map((p: string) => `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${escapeHtml(p)}</p>`).join('\n')
-                    : `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${safeDesc}</p>`;
+                // Search engines (Googlebot, Bing, Mediapartners-Google, AdsBot-Google) index the full article text immediately without waiting for JS execution!
+                let bodyParagraphsHtml = '';
+                if (isDeepAnalysis && analysisObj) {
+                    const renderLangBlock = (langBlock: any, headingLabel: string, langAttr: string) => {
+                        if (!langBlock || !Array.isArray(langBlock.sections)) return '';
+                        const takeawaysHtml = Array.isArray(langBlock.keyTakeaways) && langBlock.keyTakeaways.length > 0
+                            ? `<section style="background:#f8fafc;border:1px solid #e2e8f0;padding:16px 20px;margin:20px 0;">
+  <h2 style="font-size:18px;margin:0 0 10px 0;color:#0f172a;">Key Takeaways</h2>
+  <ul style="margin:0;padding-left:20px;line-height:1.7;">${langBlock.keyTakeaways.map((kt: string) => `<li>${escapeHtml(String(kt))}</li>`).join('')}</ul>
+</section>`
+                            : '';
+                        const sectionsHtml = langBlock.sections.map((sec: any) => {
+                            const paras = Array.isArray(sec.paragraphs)
+                                ? sec.paragraphs.map((p: string) => `<p style="margin-bottom:16px;font-size:18px;line-height:1.85;">${escapeHtml(String(p))}</p>`).join('\n')
+                                : '';
+                            const sub = Array.isArray(sec.subpoints) && sec.subpoints.length > 0
+                                ? `<ul style="margin:0 0 18px 0;padding-left:20px;line-height:1.75;">${sec.subpoints.map((pt: string) => `<li>${escapeHtml(String(pt))}</li>`).join('')}</ul>`
+                                : '';
+                            return `<section style="margin-top:26px;"><h2 style="font-size:22px;line-height:1.35;color:#0f172a;margin:0 0 12px 0;border-bottom:1px solid #e2e8f0;padding-bottom:6px;">${escapeHtml(String(sec.heading || ''))}</h2>${paras}${sub}</section>`;
+                        }).join('\n');
+                        const dpHtml = Array.isArray(langBlock.dataPoints) && langBlock.dataPoints.length > 0
+                            ? `<section style="margin:26px 0;"><h2 style="font-size:20px;color:#0f172a;margin:0 0 10px 0;">Key Data Points</h2><table style="width:100%;border-collapse:collapse;font-size:15px;"><tbody>${langBlock.dataPoints.map((dp: any) => `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:10px 8px;font-weight:600;color:#0f172a;">${escapeHtml(String(dp.label || ''))}</td><td style="padding:10px 8px;font-weight:700;color:#991b1b;">${escapeHtml(String(dp.value || ''))}</td><td style="padding:10px 8px;color:#475569;">${escapeHtml(String(dp.context || ''))}</td></tr>`).join('')}</tbody></table></section>`
+                            : '';
+                        const verdictHtml = langBlock.editorialVerdict
+                            ? `<section style="margin:26px 0;padding:18px 20px;background:#fef2f2;border:1px solid #fecaca;"><h2 style="font-size:18px;color:#7f1d1d;margin:0 0 8px 0;">Editorial Verdict</h2><p style="margin:0;font-size:17px;line-height:1.75;color:#1e293b;">${escapeHtml(String(langBlock.editorialVerdict))}</p></section>`
+                            : '';
+                        return `<div lang="${escapeHtml(langAttr)}" style="margin-bottom:36px;">
+  ${headingLabel ? `<h2 style="font-size:24px;color:#0f172a;margin:24px 0 8px 0;">${escapeHtml(headingLabel)}</h2>` : ''}
+  ${langBlock.deck ? `<p style="font-size:19px;line-height:1.7;color:#334155;font-weight:500;margin-bottom:16px;">${escapeHtml(String(langBlock.deck))}</p>` : ''}
+  ${takeawaysHtml}
+  ${sectionsHtml}
+  ${dpHtml}
+  ${verdictHtml}
+</div>`;
+                    };
+
+                    const nativeBlockHtml = renderLangBlock(analysisObj.native, '', docLang);
+                    const hasSeparateEnglish = analysisObj.primaryLanguage && analysisObj.primaryLanguage !== 'en' && analysisObj.english;
+                    const englishBlockHtml = hasSeparateEnglish
+                        ? `<hr style="margin:36px 0;border:none;border-top:2px solid #e2e8f0;" />${renderLangBlock(analysisObj.english, String(analysisObj.english.headline || 'English Edition'), 'en')}`
+                        : '';
+                    const safeSourcesList = Array.isArray(analysisObj.sources)
+                        ? analysisObj.sources.filter((s: any) => isSafeExternalHttpUrl(s?.url))
+                        : [];
+                    const sourcesHtml = safeSourcesList.length > 0
+                        ? `<section style="margin-top:28px;border-top:1px solid #e2e8f0;padding-top:16px;"><h2 style="font-size:17px;color:#0f172a;margin:0 0 10px 0;">Sources Reviewed</h2><ul style="margin:0;padding-left:20px;line-height:1.7;">${safeSourcesList.map((s: any) => `<li><a href="${escapeHtml(String(s.url))}" rel="noopener noreferrer" style="color:#b91c1c;">${escapeHtml(String(s.name || s.domain || s.url))}</a></li>`).join('')}</ul></section>`
+                        : '';
+                    bodyParagraphsHtml = `${nativeBlockHtml}${englishBlockHtml}${sourcesHtml}`;
+                } else {
+                    const bodyParagraphs = fullDesc.split(/\r?\n\r?\n|\n/).map((p: string) => p.trim()).filter(Boolean);
+                    bodyParagraphsHtml = bodyParagraphs.length > 0
+                        ? bodyParagraphs.map((p: string) => `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${escapeHtml(p)}</p>`).join('\n')
+                        : `<p style="margin-bottom: 16px; font-size: 18px; line-height: 1.8;">${safeDesc}</p>`;
+                }
 
                 const preRenderedArticle = `<div id="root"><article dir="${dirAttr}" style="max-width: 800px; margin: 0 auto; padding: 24px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b;">
     <nav style="font-size: 14px; margin-bottom: 16px; color: #64748b;">
@@ -1175,6 +1242,7 @@ export const shareNews = onRequest({
       <span>${escapeHtml(ssrCopy.reporter)}: <strong>${escapeHtml(reporterName)}</strong></span>
       <span>${escapeHtml(ssrCopy.location)}: <strong>${escapeHtml(location)}</strong></span>
       <time datetime="${publishedIso}">${publishedIso.split('T')[0]}</time>
+      ${primaryWordCount > 0 ? `<span>${primaryWordCount} words</span>` : ''}
     </div>
     <div style="font-size: 18px; color: #334155;">
       ${bodyParagraphsHtml}

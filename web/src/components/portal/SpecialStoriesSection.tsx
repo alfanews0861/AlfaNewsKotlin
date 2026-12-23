@@ -64,6 +64,25 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
           const story = getLocalizedText(post.fullStory, langCode) || getLocalizedText(post.content, langCode);
           const image = getPortalImageUrl(post.mediaUrl || post.mediaUrls?.[0], 640, FALLBACK_SPECIAL_IMAGE);
           const author = post.reporter?.name || 'Alfa News Desk';
+          const mins = typeof post.readingTimeMinutes === 'number' && post.readingTimeMinutes > 0
+            ? post.readingTimeMinutes
+            : null;
+          const cardReadTime = mins
+            ? (langCode === 'te'
+              ? `${mins} నిమిషాల పఠనం`
+              : langCode === 'hi'
+                ? `${mins} मिनट का पठन`
+                : langCode === 'pa'
+                  ? `${mins} ਮਿੰਟ ਦੀ ਪੜ੍ਹਤ`
+                  : langCode === 'gu'
+                    ? `${mins} મિનિટનું વાંચન`
+                    : `${mins} min read`)
+            : readTimeLabel;
+          const editionLabel = post.editionSlot === 'afternoon_1pm'
+            ? (langCode === 'te' ? '1:00 PM ఎడిషన్' : '1 PM Edition')
+            : post.editionSlot === 'evening_8pm'
+              ? (langCode === 'te' ? '8:00 PM ఎడిషన్' : '8 PM Edition')
+              : '';
 
           return (
             <div
@@ -87,8 +106,8 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
                   {/* Author Byline */}
                   <div className={`absolute bottom-2 left-3 right-3 flex items-center justify-between text-white text-xs ${bodyFont}`}>
                     <span className="flex items-center gap-1 text-yellow-300 truncate">
-                      <ShieldCheck className="w-3.5 h-3.5 text-yellow-300" />
-                      {author}
+                      <ShieldCheck className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+                      <span className="truncate">{author}</span>
                     </span>
                     <span className="text-gray-300 shrink-0">
                       {formatRelativeTime(post.timestamp, langCode)}
@@ -98,6 +117,11 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
 
                 {/* Body Content */}
                 <div className="p-4">
+                  {(post.articleFormat === 'deep_analysis' && (post.state || editionLabel)) && (
+                    <div className={`text-[11px] text-red-700 font-semibold tracking-wide mb-1.5 ${bodyFont}`}>
+                      {[post.state, editionLabel].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
                   <h3 className={`${headlineFont} text-base sm:text-lg text-gray-900 group-hover:text-red-700 transition-colors line-clamp-2 leading-snug mb-1.5`}>
                     {headline}
                   </h3>
@@ -109,8 +133,8 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
 
               {/* Footer read link */}
               <div className={`px-4 pb-3 pt-2 border-t border-gray-100 flex items-center justify-between text-xs ${bodyFont} text-red-700 group-hover:text-red-800`}>
-                <span className="flex items-center gap-1 text-gray-400">
-                  <Clock className="w-3.5 h-3.5" /> {readTimeLabel}
+                <span className="flex items-center gap-1 text-gray-500 tabular-nums">
+                  <Clock className="w-3.5 h-3.5" /> {cardReadTime}
                 </span>
                 <span className={`flex items-center gap-1 ${headlineFont}`}>
                   {t(langCode, 'read_full_story')} <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />

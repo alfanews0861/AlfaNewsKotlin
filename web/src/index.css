@@ -14,7 +14,6 @@
 html {
   min-height: 100%;
   background-color: #f8fafc;
-  scrollbar-width: thin;
 }
 
 body {
@@ -26,8 +25,7 @@ body {
   padding-bottom: var(--sab);
   background-color: #f8fafc;
   margin: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
 }
 
 /* User requirement: "web app lo anni fonts ki anni daggarla bold teesiveyyi" */
@@ -207,6 +205,17 @@ b, strong, th, button, input, optgroup, select, textarea {
 .font-black,
 .font-medium {
   font-weight: 400 !important;
+}
+
+/* Unified English wordmark logo ("alfanews") across all languages: alfa bold (700), news semibold (600) */
+.brand-logo-alfa {
+  font-family: 'Poppins', sans-serif !important;
+  font-weight: 700 !important;
+}
+
+.brand-logo-news {
+  font-family: 'Poppins', sans-serif !important;
+  font-weight: 600 !important;
 }
 
 .no-scrollbar::-webkit-scrollbar {

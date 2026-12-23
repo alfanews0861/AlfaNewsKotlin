@@ -254,15 +254,15 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
           { tag: `#${t(langCode, 'cinema')}`, cat: 'సినిమా' },
         ];
 
-  const brandName = langCode === 'te'
-    ? { first: 'ఆల్ఫా', second: 'న్యూస్', sub: 'ALFA NEWS TELUGU' }
+  const brandSub = langCode === 'te'
+    ? 'ALFA NEWS TELUGU'
     : langCode === 'hi'
-      ? { first: 'अल्फा', second: 'न्यूज़', sub: 'ALFA NEWS HINDI' }
+      ? 'ALFA NEWS HINDI'
       : langCode === 'pa'
-        ? { first: 'ਅਲਫ਼ਾ', second: 'ਨਿਊਜ਼', sub: 'ALFA NEWS PUNJABI' }
+        ? 'ALFA NEWS PUNJABI'
         : langCode === 'gu'
-          ? { first: 'આલ્ફા', second: 'ન્યૂઝ', sub: 'ALFA NEWS GUJARATI' }
-          : { first: 'Alfa', second: 'News', sub: 'ALFA NEWS INDIA' };
+          ? 'ALFA NEWS GUJARATI'
+          : 'ALFA NEWS INDIA';
 
   return (
     <header className={`w-full bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40 transition-all ${bodyFont}`}>
@@ -335,23 +335,19 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
             {/* App Icon */}
             <img
               src="/app_icon.png"
-              alt={brandName.sub}
+              alt={brandSub}
               className="w-12 h-12 md:w-14 md:h-14 rounded-2xl object-cover shadow-sm group-hover:scale-105 transition-transform border border-red-100"
             />
 
             {/* Logo Text */}
             <div className="flex flex-col">
-              <div className="flex items-baseline gap-2">
-                <span className={`${headlineFont} text-3xl md:text-4xl text-red-600 tracking-tight leading-none`}>
-                  {brandName.first}
-                </span>
-                <span className={`${headlineFont} text-2xl md:text-3xl text-slate-800 leading-none`}>
-                  {brandName.second}
-                </span>
-              </div>
+              <span className="inline-block text-3xl md:text-4xl tracking-tight leading-none lowercase whitespace-nowrap" dir="ltr">
+                <span className="brand-logo-alfa text-red-600">alfa</span>
+                <span className="brand-logo-news text-slate-800">news</span>
+              </span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="text-[10px] md:text-xs tracking-widest text-slate-500 uppercase font-poppins">
-                  {brandName.sub}
+                  {brandSub}
                 </span>
                 <span className={`text-[10px] text-red-600 ${bodyFont} bg-red-50 px-1.5 py-0.2 rounded border border-red-200`}>
                   {t(langCode, 'tagline')}

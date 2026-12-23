@@ -349,10 +349,18 @@ export function getDistrictQueryAliases(rawDistrict?: string | null): string[] {
  * Slim serializer returning ONLY fields needed by Android & Web NewsCard / ArticleView / FeedBlender.
  * Strips heavy internal/scraper/AI debug fields and optionally trims localized maps to active language.
  */
+/**
+ * Excludes web-only long-form analytical articles from mobile app home/local feeds.
+ */
+export function isPostAllowedForMobileFeed(data: Record<string, any> | null | undefined): boolean {
+    return data?.webOnly !== true;
+}
+
 export function serializeSlimNewsPost(
     id: string,
     data: Record<string, any>,
-    preferredLang: SupportedFeedLang | null = null
+    preferredLang: SupportedFeedLang | null = null,
+    includeAnalysisMeta: boolean = false
 ): Record<string, any> {
     const out: Record<string, any> = {
         id,
@@ -402,6 +410,14 @@ export function serializeSlimNewsPost(
     if (typeof data.qualityScore === "number") out.qualityScore = data.qualityScore;
     if (data.originalReporterId) out.originalReporterId = data.originalReporterId;
     if (data.processingType) out.processingType = data.processingType;
+    if (includeAnalysisMeta && data.articleFormat === "deep_analysis") {
+        out.articleFormat = "deep_analysis";
+        if (data.editionSlot) out.editionSlot = data.editionSlot;
+        if (data.editionDateKey) out.editionDateKey = data.editionDateKey;
+        if (typeof data.readingTimeMinutes === "number") out.readingTimeMinutes = data.readingTimeMinutes;
+        if (typeof data.wordCount === "number") out.wordCount = data.wordCount;
+        if (data.stance) out.stance = data.stance;
+    }
 
     // Preserve survey interactive fields when serializing survey posts
     if (data.type === "survey") {
@@ -862,7 +878,7 @@ export const getCachedFeed = onRequest(
                         ]);
 
                         const main = mainDocs
-                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .filter((d) => isPostAllowedForMobileFeed(d.data) && isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         const mainIdSet = new Set(main.map((p) => p.id));
 
@@ -877,18 +893,18 @@ export const getCachedFeed = onRequest(
 
                         // Eliminate 100% redundant duplicate posts already present in `main` (~70 KB savings!)
                         const statePosts = stateDocs
-                            .filter((d) => !mainIdSet.has(d.id) && isPostAllowedForStateEdition(d.data, resolvedState))
+                            .filter((d) => !mainIdSet.has(d.id) && isPostAllowedForMobileFeed(d.data) && isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
 
                         const local = localDocs
-                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .filter((d) => isPostAllowedForMobileFeed(d.data) && isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         const greeting = greetingDocs.length > 0
                             ? serializeSlimNewsPost(greetingDocs[0].id, greetingDocs[0].data, preferredLang)
                             : null;
                         const activeSurveys = !isPaginated
                             ? surveyDocs
-                                .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                                .filter((d) => isPostAllowedForMobileFeed(d.data) && isPostAllowedForStateEdition(d.data, resolvedState))
                                 .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang))
                             : undefined;
 
@@ -973,7 +989,7 @@ export const getCachedFeed = onRequest(
                         });
 
                         const posts = docs
-                            .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
+                            .filter((d) => isPostAllowedForMobileFeed(d.data) && isPostAllowedForStateEdition(d.data, resolvedState))
                             .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
                         return {
                             ok: true,
@@ -1043,7 +1059,7 @@ export const getCachedFeed = onRequest(
                         }
                         const posts = distDocs
                             .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
-                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang, true));
                         return {
                             ok: true,
                             type: "portal",
@@ -1064,7 +1080,7 @@ export const getCachedFeed = onRequest(
                         const catDocs = await safeQueryDocRecords(catQuery);
                         const posts = catDocs
                             .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
-                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang, true));
                         return {
                             ok: true,
                             type: "portal",
@@ -1085,7 +1101,7 @@ export const getCachedFeed = onRequest(
                         const stDocs = await safeQueryDocRecords(stQuery);
                         const posts = stDocs
                             .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
-                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang, true));
                         return {
                             ok: true,
                             type: "portal",
@@ -1107,7 +1123,7 @@ export const getCachedFeed = onRequest(
                         );
                         const posts = pageDocs
                             .filter((d) => isPostAllowedForStateEdition(d.data, resolvedState))
-                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang));
+                            .map((d) => serializeSlimNewsPost(d.id, d.data, preferredLang, true));
                         return {
                             ok: true,
                             type: "portal",
@@ -1177,7 +1193,7 @@ export const getCachedFeed = onRequest(
                         for (const d of docList) {
                             if (!seen.has(d.id) && isPostAllowedForStateEdition(d.data, resolvedState)) {
                                 seen.add(d.id);
-                                merged.push(serializeSlimNewsPost(d.id, d.data, preferredLang));
+                                merged.push(serializeSlimNewsPost(d.id, d.data, preferredLang, true));
                             }
                         }
                     }

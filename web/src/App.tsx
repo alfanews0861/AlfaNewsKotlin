@@ -58,6 +58,13 @@ const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const route = useAppRoute();
   const isMobile = useIsMobile();
+  const isAdminOpen = showAdmin || route.type === 'admin';
+
+  useEffect(() => {
+    if (isAdminOpen && typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
+  }, [isAdminOpen]);
 
   const isBotVisitor =
     typeof navigator !== 'undefined' &&
@@ -382,6 +389,7 @@ const App: React.FC = () => {
 
   return (
     <>
+      <div className={isAdminOpen ? 'hidden' : 'contents'}>
       {route.type === 'reporter' ? (
         /* 1. REPORTER PROFILE VIEW */
         <div
@@ -462,10 +470,11 @@ const App: React.FC = () => {
           initialPostId={route.type === 'news' ? route.id : null}
         />
       )}
+      </div>
 
-      {/* ADMIN / REPORTER PANEL: 100% FULL SCREEN / FULL WINDOW */}
-      {(showAdmin || route.type === 'admin') && (
-        <div className="fixed inset-0 z-50 bg-white w-screen h-screen overflow-hidden flex flex-col font-mallanna animate-fade-in text-gray-900">
+      {/* ADMIN / REPORTER PANEL: 100% FULL WINDOW WITH SINGLE BROWSER SCROLL */}
+      {isAdminOpen && (
+        <div className="w-full min-h-screen bg-white flex flex-col font-mallanna animate-fade-in text-gray-900">
           <AdminPanel
             user={currentUser || guestUser}
             onClose={() => {

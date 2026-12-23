@@ -30,9 +30,9 @@ const AdMobCard: React.FC = () => {
   return (
     <div className="w-full h-full snap-start snap-always shrink-0 bg-black flex flex-col relative overflow-hidden border-b border-gray-900">
       {/* Brand Header Overlay */}
-      <div className="absolute top-6 left-6 z-10 flex items-center gap-2 opacity-30">
-          <span className="font-poppins font-bold text-xl text-white">alfa</span>
-          <span className="font-poppins font-semibold text-xl text-red-600">news</span>
+      <div className="absolute top-6 left-6 z-10 inline-flex items-baseline opacity-30 whitespace-nowrap lowercase" dir="ltr">
+          <span className="brand-logo-alfa text-xl text-white tracking-tight">alfa</span>
+          <span className="brand-logo-news text-xl text-red-600 tracking-tight">news</span>
       </div>
 
       <div className="flex-1 flex items-center justify-center p-4">
