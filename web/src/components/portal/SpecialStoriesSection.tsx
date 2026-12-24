@@ -4,6 +4,7 @@ import { Sparkles, Clock, ArrowRight, ShieldCheck } from 'lucide-react';
 import { formatRelativeTime, FALLBACK_SPECIAL_IMAGE, getPortalImageUrl } from './portalUtils';
 import { getLocalizedText, getHeadlineFontClass, getBodyFontClass, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
+import { isSpecialStoryPost } from '../../utils/newsFilter';
 
 interface SpecialStoriesSectionProps {
   posts: NewsPost[];
@@ -21,14 +22,8 @@ export const SpecialStoriesSection: React.FC<SpecialStoriesSectionProps> = ({
   const headlineFont = getHeadlineFontClass(langCode);
   const bodyFont = getBodyFontClass(langCode);
 
-  // Filter special stories
-  const specialStories = posts.filter(
-    (p) =>
-      p.isSpecialStory === true ||
-      p.webOnly === true ||
-      p.category === 'స్పెషల్ స్టోరీస్' ||
-      p.categories?.includes('స్పెషల్ స్టోరీస్')
-  );
+  // Filter special stories using the single unified rule across all states
+  const specialStories = posts.filter(isSpecialStoryPost);
 
   // If no special stories exist, do not clutter the homepage
   if (specialStories.length === 0) {

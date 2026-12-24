@@ -345,6 +345,15 @@ function computePostStateCode(post: NewsPost): StateCode | null {
   const explicit = resolveStateCode(post.stateCode) || resolveStateCode(post.state);
   if (explicit) return explicit;
 
+  // 1b. Special story document ID prefix fallback (e.g., analysis_ts_20261224_1pm)
+  if (typeof post.id === 'string') {
+    const idMatch = /^analysis_([a-z]{2})_/i.exec(post.id.trim());
+    if (idMatch) {
+      const fromId = resolveStateCode(idMatch[1].toUpperCase());
+      if (fromId) return fromId;
+    }
+  }
+
   // 2. Specific district field
   if (post.district) {
     const fromDistrict = resolveStateCode(post.district);
@@ -431,6 +440,39 @@ export function isPostFromTs(post: NewsPost): boolean {
 }
 
 /**
+ * Single unified predicate for identifying Special Stories / Deep Analysis posts across all states.
+ */
+export function isSpecialStoryPost(post: NewsPost | null | undefined): boolean {
+  if (!post) return false;
+  return (
+    post.isSpecialStory === true ||
+    post.webOnly === true ||
+    post.articleFormat === 'deep_analysis' ||
+    (typeof post.id === 'string' && post.id.startsWith('analysis_')) ||
+    post.category === 'స్పెషల్ స్టోరీస్' ||
+    post.category === 'Deep Analysis' ||
+    Boolean(post.categories?.includes('స్పెషల్ స్టోరీస్')) ||
+    Boolean(post.categories?.includes('Deep Analysis'))
+  );
+}
+
+/**
+ * Check whether a category key/slug refers to the Special Stories section.
+ */
+export function isSpecialStoriesCategoryKey(selectedKey: string | null | undefined): boolean {
+  if (!selectedKey) return false;
+  const keyLower = selectedKey.toLowerCase().trim();
+  return (
+    keyLower === 'స్పెషల్ స్టోరీస్' ||
+    keyLower === 'special' ||
+    keyLower === 'special-stories' ||
+    keyLower === 'special_stories' ||
+    keyLower === 'deep-analysis' ||
+    keyLower === 'deep_analysis'
+  );
+}
+
+/**
  * Filter posts by Selected Category or District with multi-keyword matching
  */
 export function filterPostsByCategory(posts: NewsPost[], selectedKey: string): NewsPost[] {
@@ -438,15 +480,9 @@ export function filterPostsByCategory(posts: NewsPost[], selectedKey: string): N
 
   const keyLower = selectedKey.toLowerCase().trim();
 
-  // 1. Special Stories
-  if (keyLower === 'స్పెషల్ స్టోరీస్' || keyLower === 'special-stories') {
-    return posts.filter(
-      (p) =>
-        p.isSpecialStory === true ||
-        p.webOnly === true ||
-        p.category === 'స్పెషల్ స్టోరీస్' ||
-        p.categories?.includes('స్పెషల్ స్టోరీస్')
-    );
+  // 1. Special Stories (unified across all states & route aliases)
+  if (isSpecialStoriesCategoryKey(keyLower)) {
+    return posts.filter(isSpecialStoryPost);
   }
 
   // 2. Any of the 9 States (AP, TS, UP, PB, UK, GA, MN, HP, GJ)

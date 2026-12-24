@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { NewsPost, User, UserRole, Language } from '../../types';
-import { Clock, MapPin, Share2, Volume2, VolumeX, Heart, Check, Bookmark, ArrowLeft, User as UserIcon, MessageSquare, ExternalLink, Hash, Building2, X, Smartphone, Sparkles } from 'lucide-react';
+import { Clock, MapPin, Share2, Volume2, VolumeX, Heart, Check, Bookmark, ArrowLeft, User as UserIcon, MessageSquare, ExternalLink, Hash, Building2, X, Smartphone, Sparkles, Loader2 } from 'lucide-react';
 import { formatRelativeTime, FALLBACK_NEWS_IMAGE, getPortalImageUrl } from './portalUtils';
 import { extractYoutubeVideoId } from '../NewsCard';
 import CommentSection from '../CommentSection';
@@ -8,12 +8,16 @@ import { VerifiedBadge } from '../VerifiedBadge';
 import { isReporterVerified } from '../../services/reporterVerification';
 import { updatePageSeo } from '../../utils/seoManager';
 import { getNewsUrl, navigateTo, getTopicUrl } from '../../utils/router';
-import { ALL_DISTRICTS, isDistrictMatch } from '../../utils/newsFilter';
+import { ALL_DISTRICTS, isDistrictMatch, detectPostStateCode } from '../../utils/newsFilter';
 import { getPreferredPlayStoreUrl, openNativePlayStore } from '../../utils/playStoreHelper';
-import { getLocalizedText, getBodyFontClass, getHeadlineFontClass, getCollectionForEdition, resolveStateCode, type LanguageCode } from '../../data/editions';
+import { getLocalizedText, getBodyFontClass, getHeadlineFontClass, getCollectionForEdition, resolveStateCode, ALL_NEWS_COLLECTIONS, EDITIONS, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
+import { db } from '../../services/firebase';
+import * as _firestore from 'firebase/firestore';
 import PortalAdBanner from './PortalAdBanner';
 import DeepAnalysisArticleView from './DeepAnalysisArticleView';
+
+const { doc, getDoc, Timestamp } = _firestore as any;
 
 interface ArticleViewPageProps {
   post: NewsPost;
@@ -22,6 +26,7 @@ interface ArticleViewPageProps {
   currentUser: User | null;
   onSelectRelatedPost: (post: NewsPost) => void;
   relatedPosts: NewsPost[];
+  onPostHydrated?: (post: NewsPost) => void;
 }
 
 const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
@@ -878,11 +883,73 @@ const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
   );
 };
 
+function isDeepAnalysisCandidate(post: NewsPost): boolean {
+  return (
+    post.articleFormat === 'deep_analysis' ||
+    (typeof post.id === 'string' && post.id.startsWith('analysis_'))
+  );
+}
+
 export const ArticleViewPage: React.FC<ArticleViewPageProps> = (props) => {
-  if (props.post.articleFormat === 'deep_analysis' && props.post.analysis) {
+  const { post, onPostHydrated } = props;
+  const needsHydration = isDeepAnalysisCandidate(post) && !post.analysis;
+  const [hydratedPost, setHydratedPost] = useState<NewsPost | null>(null);
+  const [hydrationDoneForId, setHydrationDoneForId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!needsHydration) return;
+
+    let isMounted = true;
+    const targetId = post.id;
+
+    (async () => {
+      try {
+        const postState = detectPostStateCode(post);
+        const primaryLang = postState
+          ? EDITIONS[postState]?.primaryLanguage
+          : (String(post.language || props.language || 'te').toLowerCase() as LanguageCode);
+        const primaryCol = postState
+          ? getCollectionForEdition(postState, primaryLang)
+          : getCollectionForEdition('AP', 'te');
+        const lookupCols = Array.from(new Set([primaryCol, ...ALL_NEWS_COLLECTIONS]));
+
+        for (const colName of lookupCols) {
+          try {
+            const snap = await getDoc(doc(db, colName, targetId));
+            if (snap.exists() && isMounted) {
+              const data = snap.data();
+              const ts = data.timestamp instanceof Timestamp
+                ? data.timestamp.toMillis()
+                : typeof data.timestamp === 'number'
+                  ? data.timestamp
+                  : post.timestamp || Date.now();
+              const fullPost = { ...post, ...data, id: snap.id, timestamp: ts } as NewsPost;
+              setHydratedPost(fullPost);
+              setHydrationDoneForId(targetId);
+              onPostHydrated?.(fullPost);
+              return;
+            }
+          } catch (_) {}
+        }
+      } finally {
+        if (isMounted) {
+          setHydrationDoneForId(targetId);
+        }
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [needsHydration, post.id, post.stateCode, post.state, post.language, props.language, onPostHydrated]);
+
+  const effectivePost =
+    hydratedPost && hydratedPost.id === post.id ? hydratedPost : post;
+
+  if (effectivePost.articleFormat === 'deep_analysis' && effectivePost.analysis) {
     return (
       <DeepAnalysisArticleView
-        post={props.post}
+        post={effectivePost}
         currentUser={props.currentUser}
         onBack={props.onBack}
         onSelectRelatedPost={props.onSelectRelatedPost}
@@ -890,7 +957,20 @@ export const ArticleViewPage: React.FC<ArticleViewPageProps> = (props) => {
       />
     );
   }
-  return <StandardArticleViewPage {...props} />;
+
+  if (needsHydration && hydrationDoneForId !== post.id) {
+    const langCode = String(props.language || post.language || 'te').toLowerCase() as LanguageCode;
+    return (
+      <div className="bg-white rounded-3xl border border-gray-200 py-24 flex flex-col items-center justify-center gap-3 shadow-sm">
+        <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+        <p className={`${getHeadlineFontClass(langCode)} text-base text-gray-700`}>
+          {t(langCode, 'news_preparing')}
+        </p>
+      </div>
+    );
+  }
+
+  return <StandardArticleViewPage {...props} post={effectivePost} />;
 };
 
 export default ArticleViewPage;

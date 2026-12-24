@@ -21,6 +21,8 @@ import {
   isDistrictMatch,
   isPostAllowedForState,
   detectPostStateCode,
+  isSpecialStoryPost,
+  isSpecialStoriesCategoryKey,
 } from '../../utils/newsFilter';
 import {
   EDITIONS,
@@ -63,6 +65,7 @@ const CATEGORY_QUERY_MAP: Record<string, string[]> = {
   'ఆరోగ్యం': ['Health', 'ఆరోగ్యం'],
   'విద్య': ['Education', 'విద్య'],
   'భక్తి': ['Devotional', 'భక్తి'],
+  'స్పెషల్ స్టోరీస్': ['స్పెషల్ స్టోరీస్', 'Deep Analysis'],
 };
 
 interface PortalHomeProps {
@@ -92,6 +95,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const [allPosts, setAllPosts] = useState<NewsPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [categoryLoading, setCategoryLoading] = useState(false);
+  const [loadedCategoryKey, setLoadedCategoryKey] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedPost, setSelectedPost] = useState<NewsPost | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -533,6 +537,17 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handlePostHydrated = useCallback((fullPost: NewsPost) => {
+    setAllPosts((prev) => {
+      const idx = prev.findIndex((p) => p.id === fullPost.id);
+      if (idx === -1) return [fullPost, ...prev];
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...fullPost };
+      return next;
+    });
+    setSelectedPost((prev) => (prev && prev.id === fullPost.id ? { ...prev, ...fullPost } : prev));
+  }, []);
+
   const handleSelectCategory = useCallback((cat: string) => {
     if (cat === 'all') {
       navigateTo('/');
@@ -593,6 +608,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
         const isAp = selectedCategory === 'ఆంధ్రప్రదేశ్' || selectedCategory === 'ap';
         const isTs = selectedCategory === 'తెలంగాణ' || selectedCategory === 'ts';
+        const isSpecialCat = isSpecialStoriesCategoryKey(selectedCategory);
         const isExpansionState = ALL_STATE_CODES.some(
           (sc) => sc !== 'AP' && sc !== 'TS' && (selectedCategory === sc || selectedCategory === EDITIONS[sc].name || selectedCategory === EDITIONS[sc].nativeName)
         );
@@ -601,7 +617,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         const matchedDist =
           ALL_DISTRICTS.find((d) => d.toLowerCase() === selNormLower) ||
           ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
-        const catTags = CATEGORY_QUERY_MAP[selectedCategory];
+        const catTags = isSpecialCat ? ['స్పెషల్ స్టోరీస్', 'Deep Analysis'] : CATEGORY_QUERY_MAP[selectedCategory];
 
         // 🌐 ZERO-EGRESS EDGE CACHE (/api/feed?type=portal): Serve category/state/district slices from CDN first!
         const edgeRes = await fetchCachedPortalFeed({
@@ -610,11 +626,16 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           district: matchedDist || null,
           categories: !isAp && !isTs && !isExpansionState && !matchedDist && !isDistGroup && catTags?.length ? catTags : null,
           stateOnly: isAp || isTs || isExpansionState || isDistGroup,
-          limit: 20,
+          limit: isSpecialCat ? 35 : 20,
         });
         if (isMounted && edgeRes && edgeRes.posts.length > 0) {
           mergePosts(edgeRes.posts);
-          return;
+          const hasEditionMatch = isSpecialCat
+            ? edgeRes.posts.some((p) => isSpecialStoryPost(p) && isPostAllowedForState(p, activeEditionState))
+            : true;
+          if (hasEditionMatch) {
+            return;
+          }
         }
 
         if (isAp) {
@@ -700,6 +721,51 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             orderBy('timestamp', 'desc'),
             limit(20)
           );
+        } else if (isSpecialCat) {
+          let foundForEdition = false;
+          try {
+            const snapSpecial = await getDocs(
+              query(
+                newsRef,
+                where('approved', '==', true),
+                where('categories', 'array-contains-any', ['స్పెషల్ స్టోరీస్', 'Deep Analysis']),
+                orderBy('timestamp', 'desc'),
+                limit(30)
+              )
+            );
+            if (isMounted && snapSpecial && !snapSpecial.empty) {
+              const fetched: NewsPost[] = snapSpecial.docs.map((d: any) => ({
+                id: d.id,
+                ...d.data(),
+                timestamp: getTs(d.data()),
+              } as NewsPost));
+              mergePosts(fetched);
+              foundForEdition = fetched.some((p) => isSpecialStoryPost(p) && isPostAllowedForState(p, activeEditionState));
+            }
+          } catch (err) {
+            console.warn('Special stories composite query fallback:', err);
+          }
+
+          // Index-free bounded fallback for legacy/manual special stories or missing state tags
+          if (isMounted && !foundForEdition) {
+            try {
+              const snapFlag = await getDocs(
+                query(newsRef, where('isSpecialStory', '==', true), limit(40))
+              );
+              if (isMounted && snapFlag && !snapFlag.empty) {
+                const fetched: NewsPost[] = snapFlag.docs
+                  .map((d: any) => ({
+                    id: d.id,
+                    ...d.data(),
+                    timestamp: getTs(d.data()),
+                  } as NewsPost))
+                  .filter((p: NewsPost) => p.approved !== false);
+                mergePosts(fetched);
+              }
+            } catch (err) {
+              console.warn('Special stories flag fallback:', err);
+            }
+          }
         } else if (catTags && catTags.length > 0) {
           const results = await Promise.allSettled(
             catTags.map((tag) =>
@@ -778,7 +844,10 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       } catch (e) {
         console.warn('On-demand category fetch failed (using local posts):', e);
       } finally {
-        if (isMounted) setCategoryLoading(false);
+        if (isMounted) {
+          setLoadedCategoryKey(selectedCategory);
+          setCategoryLoading(false);
+        }
       }
     }
 
@@ -786,13 +855,28 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedCategory, selectedPost, districtTab, mergePosts]);
+  }, [selectedCategory, selectedPost, districtTab, activeEditionState, language, mergePosts]);
+
+  // Unified Display Edition State: when opening a shared article from another state directly,
+  // display that article's own state in header/ticker/sidebar/footer without mutating the user's saved edition.
+  const displayedEditionState: StateCode = useMemo(() => {
+    if (selectedPost) {
+      const postState = detectPostStateCode(selectedPost);
+      if (postState) return postState;
+    }
+    return activeEditionState;
+  }, [selectedPost, activeEditionState]);
 
   // Strict State-Isolated Pool for Homepage, Ticker, Slider, Sidebar & Common Categories
   // Own state's news + common/universal categories (National, International, Cinema, Sports, etc.); NEVER other states' news.
   const stateFilteredPosts = useMemo(() => {
     return allPosts.filter((p) => isPostAllowedForState(p, activeEditionState));
   }, [allPosts, activeEditionState]);
+
+  const displayedStatePosts = useMemo(() => {
+    if (displayedEditionState === activeEditionState) return stateFilteredPosts;
+    return allPosts.filter((p) => isPostAllowedForState(p, displayedEditionState));
+  }, [allPosts, activeEditionState, displayedEditionState, stateFilteredPosts]);
 
   // 5. Filtered Posts for Category View
   const categoryPosts = useMemo(() => {
@@ -816,6 +900,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
 
       const isAp = selectedCategory === 'ఆంధ్రప్రదేశ్' || selectedCategory === 'ap';
       const isTs = selectedCategory === 'తెలంగాణ' || selectedCategory === 'ts';
+      const isSpecialCat = isSpecialStoriesCategoryKey(selectedCategory);
       const isExpansionState = ALL_STATE_CODES.some(
         (sc) => sc !== 'AP' && sc !== 'TS' && (selectedCategory === sc || selectedCategory === EDITIONS[sc].name || selectedCategory === EDITIONS[sc].nativeName)
       );
@@ -823,7 +908,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       const matchedDist =
         ALL_DISTRICTS.find((d) => d.toLowerCase() === selNormLower) ||
         ALL_DISTRICTS.find((d) => isDistrictMatch(d, selectedCategory));
-      const catTags = CATEGORY_QUERY_MAP[selectedCategory];
+      const catTags = isSpecialCat ? ['స్పెషల్ స్టోరీస్', 'Deep Analysis'] : CATEGORY_QUERY_MAP[selectedCategory];
 
       let fetched: NewsPost[] = [];
 
@@ -835,7 +920,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         categories: !isAp && !isTs && !isExpansionState && !matchedDist && catTags?.length ? catTags : null,
         stateOnly: isAp || isTs || isExpansionState,
         beforeMs: oldestTs,
-        limit: 30,
+        limit: isSpecialCat ? 35 : 30,
       });
       if (edgeCat && edgeCat.posts.length > 0) {
         mergePosts(edgeCat.posts);
@@ -900,6 +985,18 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 orderBy('timestamp', 'desc'),
                 limit(30)
               )
+        );
+        fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data(), timestamp: getTs(d.data()) } as NewsPost));
+      } else if (isSpecialCat) {
+        const snap = await getDocs(
+          query(
+            newsRef,
+            where('approved', '==', true),
+            where('categories', 'array-contains-any', ['స్పెషల్ స్టోరీస్', 'Deep Analysis']),
+            where('timestamp', '<', oldestTs),
+            orderBy('timestamp', 'desc'),
+            limit(30)
+          )
         );
         fetched = snap.docs.map((d: any) => ({ id: d.id, ...d.data(), timestamp: getTs(d.data()) } as NewsPost));
       } else if (catTags && catTags.length > 0) {
@@ -1019,7 +1116,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         p.category === 'Crime' ||
         p.category === 'Sports' ||
         p.category === 'Business';
-      const isSpecial = p.isSpecialStory === true || p.category === 'స్పెషల్ స్టోరీస్';
+      const isSpecial = isSpecialStoryPost(p);
 
       return isBreaking || isUniversal || isSpecial;
     });
@@ -1066,7 +1163,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       <PortalHeader
         currentUser={currentUser}
         language={language}
-        activeState={activeEditionState}
+        activeState={displayedEditionState}
         isRegionLocked={isRegionLocked}
         onOpenRegionSetup={onOpenRegionSetup}
         onLoginClick={onLoginClick}
@@ -1080,7 +1177,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       />
 
       {/* 2. BREAKING NEWS TICKER */}
-      <BreakingNewsTicker posts={stateFilteredPosts} language={langCode} onSelectPost={handleSelectPost} />
+      <BreakingNewsTicker posts={displayedStatePosts} language={langCode} onSelectPost={handleSelectPost} />
 
       {/* 3. MAIN PORTAL CONTAINER */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
@@ -1101,14 +1198,15 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 currentUser={currentUser}
                 onBack={handleBackFromArticle}
                 onSelectRelatedPost={handleSelectPost}
-                relatedPosts={stateFilteredPosts.filter((p) => p.id !== selectedPost.id).slice(0, 6)}
+                onPostHydrated={handlePostHydrated}
+                relatedPosts={displayedStatePosts.filter((p) => p.id !== selectedPost.id).slice(0, 6)}
               />
             </div>
             <div className="lg:col-span-4 sticky top-28 hidden lg:block">
               <Sidebar
-                posts={stateFilteredPosts}
+                posts={displayedStatePosts}
                 language={langCode}
-                activeState={activeEditionState}
+                activeState={displayedEditionState}
                 onSelectPost={handleSelectPost}
               />
             </div>
@@ -1248,7 +1346,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   </>
                 ) : (
                   <div className="py-16 text-center text-gray-500 bg-white rounded-2xl border border-gray-200">
-                    {categoryLoading ? (
+                    {categoryLoading || loadedCategoryKey !== selectedCategory ? (
                       <div className="flex flex-col items-center gap-2">
                         <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
                         <p className={`${headlineFont} text-base`}>{t(langCode, 'news_preparing')}</p>
@@ -1456,7 +1554,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
       {/* 5. PORTAL FOOTER */}
       <PortalFooter
         language={langCode}
-        activeState={activeEditionState}
+        activeState={displayedEditionState}
         isRegionLocked={isRegionLocked}
         onSelectCategory={handleSelectCategory}
         onOpenPolicyPage={(route) => onOpenPolicyPage(route)}
