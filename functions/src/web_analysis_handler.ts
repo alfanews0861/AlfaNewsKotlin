@@ -68,9 +68,49 @@ const rssParser = new Parser({
 
 const FREE_KEY_ATTEMPT_TIMEOUT_MS = 45000;
 const FREE_MODEL_COOLDOWN_MS = 60 * 1000;
+const GROUNDING_QUOTA_COOLDOWN_MS = 15 * 60 * 1000; // Skip repeated 429 grounding probes within a wave
+const MAX_WAVE_RUNTIME_MS = 380 * 1000; // Leave ~160s headroom before 540s Cloud Run timeout
+const MAX_SCHEDULED_TRANSIENT_ATTEMPTS = 2; // Allow 1 retry for transient JSON/network errors
 const MAX_AI_CALLS_PER_STATE = 5; // 1 grounding + 1 EN + max 1 EN expand + 1 native + max 1 native expand
 const MAX_COOLDOWN_MAP_ENTRIES = 64;
 const freeKeyModelCooldowns = new Map<string, number>();
+let groundingQuotaCooldownUntil = 0;
+
+export function isNoFreshNewsError(errorMsg?: string | null): boolean {
+    return /No verified fresh news articles found/i.test(String(errorMsg || ""));
+}
+
+export function isQuotaExceededError(errorMsg?: string | null): boolean {
+    return /429|RESOURCE_EXHAUSTED|quota|rate/i.test(String(errorMsg || ""));
+}
+
+export function shouldSkipPendingState(params: {
+    enabled: boolean;
+    completed: boolean;
+    attemptCount: number;
+    lastError?: string;
+    triggeredBy: "SCHEDULED" | "MANUAL_ADMIN";
+}): boolean {
+    if (!params.enabled) return true;
+    if (params.completed) return true;
+    if (params.triggeredBy === "SCHEDULED") {
+        if (params.attemptCount >= MAX_SCHEDULED_TRANSIENT_ATTEMPTS) return true;
+        if (params.attemptCount >= 1 && isNoFreshNewsError(params.lastError)) return true;
+    } else if (params.attemptCount >= 3) {
+        return true;
+    }
+    return false;
+}
+
+export function shouldStartNextStateInWave(params: {
+    indexInBatch: number;
+    elapsedMs: number;
+    maxRuntimeMs?: number;
+}): boolean {
+    if (params.indexInBatch <= 0) return true;
+    const limitMs = params.maxRuntimeMs ?? MAX_WAVE_RUNTIME_MS;
+    return params.elapsedMs < limitMs;
+}
 
 export interface AiCallBudget {
     used: number;
@@ -831,6 +871,15 @@ STRICT TASK:
    - CLAIMS VS VERIFIED FACTS (flagging spin/omissions from all sides)
    - STAKEHOLDER IMPACT`;
 
+    if (Date.now() < groundingQuotaCooldownUntil) {
+        console.log(`[WEB_ANALYSIS_GROUNDING] ${spec.stateCode} skipped (quota cooldown active); using RSS+Official dossier.`);
+        return {
+            brief: `MULTI-OUTLET REPORTS:\n${clusterLines}\n\nOFFICIAL GOVERNMENT DOCUMENTS:\n${officialLines}`,
+            groundedSources: [],
+            selectedHeadlineHint: topCluster?.representativeTitle || candidates[0]?.title || "",
+        };
+    }
+
     try {
         const res = await runWithFreeKeysOnly(async (ai, modelName) => {
             const response = await ai.models.generateContent({
@@ -871,7 +920,11 @@ STRICT TASK:
             };
         }
     } catch (err: any) {
-        console.warn(`[WEB_ANALYSIS_GROUNDING] ${spec.stateCode} fallback to RSS+Official dossier:`, redactSecrets(err?.message || err));
+        const safeErr = redactSecrets(err?.message || err);
+        if (isQuotaExceededError(safeErr)) {
+            groundingQuotaCooldownUntil = Date.now() + GROUNDING_QUOTA_COOLDOWN_MS;
+        }
+        console.warn(`[WEB_ANALYSIS_GROUNDING] ${spec.stateCode} fallback to RSS+Official dossier:`, safeErr);
     }
 
     return {
@@ -1679,9 +1732,10 @@ async function runWaveBatch(
         }
     }
 
-    // Bounded query to discover which states already published for today's slot
+    // Bounded query to discover which states already published or failed permanently for today's slot
     const completedSet = new Set<string>();
     const attemptCountMap = new Map<string, number>();
+    const lastErrorMap = new Map<string, string>();
     try {
         const snap = await db
             .collection(LOGS_COLLECTION)
@@ -1694,8 +1748,13 @@ async function runWaveBatch(
             const code = String(data.stateCode || "").toUpperCase();
             if (data.status === "published" || data.status === "skipped_duplicate") {
                 completedSet.add(code);
-            } else if (typeof data.attemptCount === "number") {
-                attemptCountMap.set(code, data.attemptCount);
+            } else {
+                if (typeof data.attemptCount === "number") {
+                    attemptCountMap.set(code, data.attemptCount);
+                }
+                if (typeof data.error === "string" && data.error) {
+                    lastErrorMap.set(code, data.error);
+                }
             }
         }
     } catch {
@@ -1704,10 +1763,13 @@ async function runWaveBatch(
 
     const pendingCodes = INDIAN_STATE_CODES_28.filter((code) => {
         const stCfg = config.states[code];
-        if (stCfg && stCfg.enabled === false) return false;
-        if (completedSet.has(code)) return false;
-        if ((attemptCountMap.get(code) || 0) >= 3) return false;
-        return true;
+        return !shouldSkipPendingState({
+            enabled: !(stCfg && stCfg.enabled === false),
+            completed: completedSet.has(code),
+            attemptCount: attemptCountMap.get(code) || 0,
+            lastError: lastErrorMap.get(code),
+            triggeredBy,
+        });
     });
 
     const batchSize = Math.max(1, Math.min(5, config.waveBatchSize || 5));
@@ -1717,9 +1779,18 @@ async function runWaveBatch(
     let published = 0;
     let skipped = 0;
     let failed = 0;
+    const waveStartMs = Date.now();
 
     // Run sequentially with a tiny pause to stay gentle on free-tier API RPM quotas
+    // and stop cleanly before Cloud Run's 540s hard request timeout.
     for (let i = 0; i < batch.length; i++) {
+        const elapsedMs = Date.now() - waveStartMs;
+        if (!shouldStartNextStateInWave({ indexInBatch: i, elapsedMs })) {
+            console.log(
+                `[WEB_ANALYSIS_WAVE_BUDGET] ${slot} stopping batch at ${i}/${batch.length} after ${Math.round(elapsedMs / 1000)}s to prevent 504 timeout; remaining states roll to next wave.`
+            );
+            break;
+        }
         const code = batch[i];
         const res = await generateAndPublishStateAnalysis({
             stateCode: code,
@@ -1741,7 +1812,7 @@ async function runWaveBatch(
     return {
         slot,
         dateKey,
-        processed: batch.length,
+        processed: results.length,
         published,
         skipped,
         failed,

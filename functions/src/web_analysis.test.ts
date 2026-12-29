@@ -21,6 +21,12 @@ import {
     isPostAllowedForMobileFeed,
     serializeSlimNewsPost,
 } from "./feed_cache_api";
+import {
+    isNoFreshNewsError,
+    isQuotaExceededError,
+    shouldSkipPendingState,
+    shouldStartNextStateInWave,
+} from "./web_analysis_handler";
 
 describe("web_analysis_sources — 28-state registry & safeguards", () => {
     test("contains strictly all 28 major Indian states and excludes all 8 Union Territories", () => {
@@ -237,5 +243,74 @@ describe("feed_cache_api — webOnly mobile isolation & portal metadata", () => 
         expect(portalSerialized.wordCount).toBe(1280);
         expect(portalSerialized.stance).toBe("negative");
         expect(portalSerialized.analysis).toBeUndefined();
+    });
+});
+
+describe("web_analysis_handler — retry, quota & timeout guards", () => {
+    test("detects fresh-news gate and quota errors accurately", () => {
+        expect(isNoFreshNewsError("No verified fresh news articles found for Bihar on 2026-12-29; aborted.")).toBe(true);
+        expect(isNoFreshNewsError("Invalid AI JSON response")).toBe(false);
+        expect(isQuotaExceededError('{"error":{"code":429,"message":"You exceeded your current quota"}}')).toBe(true);
+        expect(isQuotaExceededError("RESOURCE_EXHAUSTED")).toBe(true);
+        expect(isQuotaExceededError("Network timeout")).toBe(false);
+    });
+
+    test("skips wasted retries on missing fresh news while keeping 1 transient retry for scheduled runs", () => {
+        // Fresh-news abort: skip on next scheduled wave after 1st attempt
+        expect(
+            shouldSkipPendingState({
+                enabled: true,
+                completed: false,
+                attemptCount: 1,
+                lastError: "No verified fresh news articles found for Assam on 2026-12-29",
+                triggeredBy: "SCHEDULED",
+            })
+        ).toBe(true);
+
+        // Transient JSON/network error: allow 1 retry (attemptCount=1 -> run), stop at 2
+        expect(
+            shouldSkipPendingState({
+                enabled: true,
+                completed: false,
+                attemptCount: 1,
+                lastError: "Invalid AI JSON response",
+                triggeredBy: "SCHEDULED",
+            })
+        ).toBe(false);
+        expect(
+            shouldSkipPendingState({
+                enabled: true,
+                completed: false,
+                attemptCount: 2,
+                lastError: "Invalid AI JSON response",
+                triggeredBy: "SCHEDULED",
+            })
+        ).toBe(true);
+
+        // Manual admin wave still allows retrying a fresh-news miss up to attempt 3
+        expect(
+            shouldSkipPendingState({
+                enabled: true,
+                completed: false,
+                attemptCount: 1,
+                lastError: "No verified fresh news articles found for Assam on 2026-12-29",
+                triggeredBy: "MANUAL_ADMIN",
+            })
+        ).toBe(false);
+        expect(
+            shouldSkipPendingState({
+                enabled: true,
+                completed: false,
+                attemptCount: 0,
+                triggeredBy: "SCHEDULED",
+            })
+        ).toBe(false);
+    });
+
+    test("stops starting new states once wave runtime budget is reached to prevent 504 timeouts", () => {
+        expect(shouldStartNextStateInWave({ indexInBatch: 0, elapsedMs: 400_000 })).toBe(true);
+        expect(shouldStartNextStateInWave({ indexInBatch: 3, elapsedMs: 379_000 })).toBe(true);
+        expect(shouldStartNextStateInWave({ indexInBatch: 3, elapsedMs: 380_000 })).toBe(false);
+        expect(shouldStartNextStateInWave({ indexInBatch: 4, elapsedMs: 450_000 })).toBe(false);
     });
 });

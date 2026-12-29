@@ -77,6 +77,8 @@ private var prefCursor: DocumentSnapshot? = null  // Tracks pagination state
 ## Developer Workflows
 
 ### Standard Rules (⚠️ CRITICAL)
+- **REPLY ONLY IN TELUGU (తెలుగులోనే మాత్రమే సమాధానం ఇవ్వాలి — తెలుగు లిపిలో మాత్రమే)**:
+  యూజర్ ఏ భాషలో లేదా టంగ్లిష్ (Romanized Telugu) లో ప్రశ్నించినప్పటికీ, ప్రతీ సమాధానం మరియు వివరణ **తప్పనిసరిగా తెలుగు లిపిలోనే** (Telugu script) మాత్రమే ఇవ్వాలి. ఇంగ్లీష్ లేదా టంగ్లిష్‌లో సమాధానం ఇవ్వకూడదు (కోడ్, ఫైల్ పాత్‌లు, కమాండ్‌లు, API/సర్వీస్ పేర్లు, సంఖ్యలు వంటి టెక్నికల్ పదాలను మాత్రమే బ్యాక్‌టిక్స్‌లో అలాగే ఉంచవచ్చు).
 - **Do NOT build APK on every change (ప్రతీ మార్పుకి APK బిల్డ్ చేయవద్దు)**:
   APK builds consume substantial system resources and time. Android release/debug builds are handled automatically via GitHub Actions pipelines or only when explicitly requested by the user. Do not trigger `./build_release_apk.ps1` or `assembleRelease` unless the user specifically asks for it.
 - **Cross-Mandal Reporter Attribution**:
