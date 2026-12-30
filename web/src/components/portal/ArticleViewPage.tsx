@@ -10,6 +10,7 @@ import { updatePageSeo } from '../../utils/seoManager';
 import { getNewsUrl, navigateTo, getTopicUrl } from '../../utils/router';
 import { ALL_DISTRICTS, isDistrictMatch, detectPostStateCode } from '../../utils/newsFilter';
 import { getPreferredPlayStoreUrl, openNativePlayStore } from '../../utils/playStoreHelper';
+import { useIsMobile } from '../../utils/useIsMobile';
 import { getLocalizedText, getBodyFontClass, getHeadlineFontClass, getCollectionForEdition, resolveStateCode, ALL_NEWS_COLLECTIONS, EDITIONS, type LanguageCode } from '../../data/editions';
 import { t } from '../../utils/translations';
 import { db } from '../../services/firebase';
@@ -90,11 +91,17 @@ const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
     return getPreferredPlayStoreUrl(post.id, activeRef);
   }, [post.id, activeRef]);
 
-  // Attractive in-page App Download Popup after completing article reading
+  // Attractive in-page App Download Popup after completing article reading (mobile only)
+  const isMobile = useIsMobile();
   const [showAppDownloadPopup, setShowAppDownloadPopup] = useState(false);
   const [popupDismissed, setPopupDismissed] = useState(false);
 
   useEffect(() => {
+    if (!isMobile) {
+      setShowAppDownloadPopup(false);
+      return;
+    }
+
     // Check if dismissed previously in this session
     try {
       if (sessionStorage.getItem('alfa_app_popup_dismissed') === 'true') {
@@ -129,7 +136,7 @@ const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
       window.removeEventListener('scroll', handleScroll);
       clearTimeout(timer);
     };
-  }, [popupDismissed]);
+  }, [popupDismissed, isMobile]);
 
   const handleClosePopup = () => {
     setShowAppDownloadPopup(false);
@@ -785,7 +792,7 @@ const StandardArticleViewPage: React.FC<ArticleViewPageProps> = ({
       )}
 
       {/* 4. ATTRACTIVE POST-READING APP DOWNLOAD MODAL / DIALOG */}
-      {showAppDownloadPopup && (
+      {isMobile && showAppDownloadPopup && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
           onClick={handleClosePopup}

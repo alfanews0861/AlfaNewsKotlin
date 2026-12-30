@@ -29,6 +29,7 @@ import {
 } from "./editions";
 import { TELUGU_DISTRICT_ALIASES } from "./location_data";
 import { getCanonicalDistrict } from "./notification_engine";
+import { calculateIstCalendarDaysInactive } from "./reporter_tracking";
 
 export interface EncodedCacheEntry {
     expiresAt: number;
@@ -47,6 +48,7 @@ const SHARED_SLICE_TTL_MS = 180 * 1000; // 3 min shared sub-query shield across 
 const ACTIVE_REPORTERS_SNAPSHOT_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for single nationwide active reporters snapshot
 const VERIFIED_REPORTERS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for verified reporters list
 const OCCUPIED_MANDALS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min RAM shield for nationwide occupied mandals map
+const REPORTER_INACTIVITY_OVERRIDE_DAYS = 5; // Match reporter_handler.ts checkMandalVacancy()
 const INSTANCE_CACHE_MAX_KEYS = 500;
 const SHARED_SLICE_MAX_KEYS = 240;
 
@@ -162,8 +164,17 @@ export function extractVerifiedReporterEntry(
     };
 }
 
+function isReporterInactiveForOccupancy(
+    data: Record<string, any>,
+    nowMs: number = Date.now()
+): boolean {
+    if (data.exemptFromInactivity === true) return false;
+    return calculateIstCalendarDaysInactive(data, nowMs) >= REPORTER_INACTIVITY_OVERRIDE_DAYS;
+}
+
 export function extractActiveOccupiedMandals(
-    docs: Array<{ id: string; data: Record<string, any> }>
+    docs: Array<{ id: string; data: Record<string, any> }>,
+    nowMs: number = Date.now()
 ): string[] {
     const occupied = new Set<string>();
     for (const { data } of docs) {
@@ -180,6 +191,7 @@ export function extractActiveOccupiedMandals(
         ) {
             continue;
         }
+        if (isReporterInactiveForOccupancy(data, nowMs)) continue;
         const candidates = [
             data.assignedMandal,
             data.mandal,
@@ -200,9 +212,12 @@ export function extractActiveOccupiedMandals(
 /**
  * Groups all active reporters' occupied mandals by canonical district name
  * into one compact nationwide map (~3-5 KB gzipped for all of India).
+ * Excludes reporters who have been inactive for 5+ IST calendar days (unless exempt)
+ * so recruitment ads display those mandals as vacant — matching checkMandalVacancy().
  */
 export function buildOccupiedMandalsByDistrict(
-    docs: Array<{ id: string; data: Record<string, any> }>
+    docs: Array<{ id: string; data: Record<string, any> }>,
+    nowMs: number = Date.now()
 ): Record<string, string[]> {
     const byDistrictSets = new Map<string, Set<string>>();
 
@@ -220,6 +235,7 @@ export function buildOccupiedMandalsByDistrict(
         ) {
             continue;
         }
+        if (isReporterInactiveForOccupancy(data, nowMs)) continue;
 
         const rawDistrict = String(data.district || data.state_district || "").trim();
         if (!rawDistrict) continue;
@@ -616,7 +632,7 @@ export const getCachedFeed = onRequest(
             const rawType = String(req.query.type || "home").toLowerCase().trim();
 
             const loadNationwideActiveReporters = () =>
-                getOrFetchSharedSlice("active_reporters_snapshot|v1", ACTIVE_REPORTERS_SNAPSHOT_TTL_MS, () => {
+                getOrFetchSharedSlice("active_reporters_snapshot|v2", ACTIVE_REPORTERS_SNAPSHOT_TTL_MS, () => {
                     const db = admin.firestore();
                     return safeQueryDocRecords(
                         db.collection("users")
@@ -631,7 +647,16 @@ export const getCachedFeed = onRequest(
                                 "mandalam",
                                 "selectedMandal",
                                 "suspended",
-                                "previouslyDowngraded"
+                                "previouslyDowngraded",
+                                "exemptFromInactivity",
+                                "lastPostTimestamp",
+                                "reporterActivity.lastApprovedPostAt",
+                                "promotedAt",
+                                "rejoinedAt",
+                                "roleUpdatedAt",
+                                "joinedAt",
+                                "createdAt",
+                                "timestamp"
                             )
                             .limit(2500)
                     );
@@ -673,7 +698,7 @@ export const getCachedFeed = onRequest(
             if (rawType === "occupied_mandals_map") {
                 // Single global URL across ALL of India (all 750+ districts share 1 CDN object for 2 hours).
                 // Zero query-param fragmentation, zero cache-busting risk, ~3-5 KB gzipped.
-                const mapCacheKey = "occupied_mandals_map|v1";
+                const mapCacheKey = "occupied_mandals_map|v2";
                 const mapCacheControl = "public, max-age=1800, s-maxage=7200, stale-while-revalidate=3600";
 
                 const { entry, cacheHit } = await getOrBuildEncodedEntry(

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { openNativePlayStore } from '../utils/playStoreHelper';
+import { useIsMobile } from '../utils/useIsMobile';
 import { X, Star, Bell, MapPin, Zap, Download } from 'lucide-react';
 import {
   ensureScriptFontLoaded,
@@ -15,6 +16,7 @@ interface AppDownloadPopupProps {
 }
 
 const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) => {
+  const isMobile = useIsMobile();
   const activeLang = getActiveUiLanguage();
   const strings = getAdUiStrings(activeLang);
   const bodyFontClass = getBodyFontClass(activeLang);
@@ -22,8 +24,11 @@ const AppDownloadPopup: React.FC<AppDownloadPopupProps> = ({ onClose, postId }) 
   const rtl = isRtlLanguage(activeLang);
 
   useEffect(() => {
+    if (!isMobile) return;
     ensureScriptFontLoaded(activeLang);
-  }, [activeLang]);
+  }, [activeLang, isMobile]);
+
+  if (!isMobile) return null;
 
   const handleDownload = () => {
     openNativePlayStore(postId || null);

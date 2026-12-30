@@ -360,6 +360,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Permanently Blocked Reporters (Admin-only read/write; prevents exposing blocked PII)
+    match /blocked_reporters/{blockId} {
+      allow read, write: if isAdmin();
+    }
+
     // Web-Only Deep Analysis Editorial Run Logs (Admin/Editor can read, Cloud Functions write)
     match /web_analysis_logs/{logId} {
       allow read: if isEditorOrAdmin();

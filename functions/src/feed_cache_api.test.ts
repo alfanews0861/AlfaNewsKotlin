@@ -223,4 +223,83 @@ describe("feed_cache_api helpers", () => {
         expect(gunturMandals).not.toContain("పొన్నూరు");
         expect(gunturMandals).not.toContain("Malihabad");
     });
+
+    test("buildOccupiedMandalsByDistrict excludes 5+ day inactive reporters while respecting grace period, exempt, and co-assigned active reporters", () => {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const nowMs = Date.UTC(2026, 11, 30, 12, 0, 0); // 2026-12-30 17:30 IST
+
+        const docs = [
+            // Active (posted 2 days ago) -> OCCUPIED
+            {
+                id: "active_recent",
+                data: { role: "REPORTER", district: "Guntur", assignedMandal: "తెనాలి", lastPostTimestamp: nowMs - 2 * DAY_MS },
+            },
+            // Inactive (last post 6 days ago) -> VACANT
+            {
+                id: "inactive_6d",
+                data: { role: "REPORTER", district: "Guntur", assignedMandal: "మంగళగిరి", lastPostTimestamp: nowMs - 6 * DAY_MS },
+            },
+            // Inactive (10 days ago) but exempt -> OCCUPIED
+            {
+                id: "inactive_exempt",
+                data: {
+                    role: "REPORTER",
+                    district: "Guntur",
+                    assignedMandal: "తాడేపల్లి",
+                    lastPostTimestamp: nowMs - 10 * DAY_MS,
+                    exemptFromInactivity: true,
+                },
+            },
+            // Newly promoted 2 days ago (no posts yet) -> OCCUPIED (grace period)
+            {
+                id: "newly_joined",
+                data: { role: "REPORTER", district: "Guntur", assignedMandal: "పొన్నూరు", promotedAt: nowMs - 2 * DAY_MS },
+            },
+            // Legacy lastPostTimestamp stale (10d) but reporterActivity.lastApprovedPostAt is 1d -> OCCUPIED
+            {
+                id: "activity_recent",
+                data: {
+                    role: "REPORTER",
+                    district: "Guntur",
+                    assignedMandal: "బాపట్ల",
+                    lastPostTimestamp: nowMs - 10 * DAY_MS,
+                    reporterActivity: { lastApprovedPostAt: nowMs - 1 * DAY_MS },
+                },
+            },
+            // Co-assigned mandal: 1 inactive + 1 active -> OCCUPIED
+            {
+                id: "co_inactive",
+                data: { role: "REPORTER", district: "Guntur", assignedMandal: "సత్తెనపల్లి", lastPostTimestamp: nowMs - 12 * DAY_MS },
+            },
+            {
+                id: "co_active",
+                data: { role: "REPORTER", district: "Guntur", assignedMandal: "సత్తెనపల్లి", lastPostTimestamp: nowMs - 1 * DAY_MS },
+            },
+            // Inactive (6d) via reporterActivity only -> VACANT
+            {
+                id: "inactive_only_activity",
+                data: {
+                    role: "REPORTER",
+                    district: "Guntur",
+                    assignedMandal: "చిలకలూరిపేట",
+                    reporterActivity: { lastApprovedPostAt: nowMs - 6 * DAY_MS },
+                },
+            },
+        ];
+
+        const map = buildOccupiedMandalsByDistrict(docs, nowMs);
+        const occupied = Object.values(map).flat();
+        expect(occupied).toContain("తెనాలి");
+        expect(occupied).toContain("తాడేపల్లి");
+        expect(occupied).toContain("పొన్నూరు");
+        expect(occupied).toContain("బాపట్ల");
+        expect(occupied).toContain("సత్తెనపల్లి");
+        expect(occupied).not.toContain("మంగళగిరి");
+        expect(occupied).not.toContain("చిలకలూరిపేట");
+
+        const flatList = extractActiveOccupiedMandals(docs, nowMs);
+        expect(flatList).not.toContain("మంగళగిరి");
+        expect(flatList).not.toContain("చిలకలూరిపేట");
+        expect(flatList).toContain("తెనాలి");
+    });
 });

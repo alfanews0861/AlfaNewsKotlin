@@ -7,7 +7,10 @@ import {
     promoteUserToReporter,
     notifyExistingReporterOfCoAssignment,
     notifyAdminsOfInactivityAutoApproval,
-    REPORTER_INACTIVITY_OVERRIDE_DAYS
+    REPORTER_INACTIVITY_OVERRIDE_DAYS,
+    normalizePhoneForBlockId,
+    normalizeEmailForBlockId,
+    findBlockedReporterEntry
 } from './reporter_handler';
 
 const mockSendEach = jest.fn().mockResolvedValue({ successCount: 1 } as never);
@@ -732,6 +735,64 @@ describe('5-Day Inactivity Auto-Approval & Co-Assignment Messaging', () => {
             expect(deskMsg.toLowerCase()).not.toMatch(/\b(ai|gemini|bot)\b/);
             expect(pushBody.toLowerCase()).not.toMatch(/\b(ai|gemini|bot)\b/);
         }
+    });
+
+    test('Permanent blocklist helpers normalize phone/email and match uid, phone, or email', async () => {
+        expect(normalizePhoneForBlockId('+91 83742-44165')).toBe('8374244165');
+        expect(normalizePhoneForBlockId('08374244165')).toBe('8374244165');
+        expect(normalizeEmailForBlockId('  Darla@Example.COM  ')).toBe('darla@example.com');
+
+        const blockedDocs: Record<string, any> = {
+            phone_8374244165: { active: true, reason: 'Removed by Admin' },
+            'email_blocked@example.com': { active: true, reason: 'Blocked email' },
+            phone_9000000000: { active: false, reason: 'Unblocked' }
+        };
+
+        db.collection.mockImplementation((collName: string) => {
+            if (collName === 'blocked_reporters') {
+                return {
+                    doc: jest.fn((id: string) => ({
+                        get: jest.fn<any>().mockResolvedValue({
+                            exists: Boolean(blockedDocs[id]),
+                            data: () => blockedDocs[id]
+                        })
+                    }))
+                };
+            }
+            return { doc: jest.fn().mockReturnThis(), get: jest.fn<any>().mockResolvedValue({ exists: false }) };
+        });
+
+        const phoneMatch = await findBlockedReporterEntry({ uid: 'new_uid_123', phone: '+918374244165' });
+        expect(phoneMatch).toEqual({ blocked: true, matchType: 'phone', reason: 'Removed by Admin' });
+
+        const emailMatch = await findBlockedReporterEntry({ uid: 'new_uid_456', email: 'BLOCKED@EXAMPLE.COM' });
+        expect(emailMatch).toEqual({ blocked: true, matchType: 'email', reason: 'Blocked email' });
+
+        const inactiveMatch = await findBlockedReporterEntry({ uid: 'ok_uid', phone: '9000000000' });
+        expect(inactiveMatch).toBeNull();
+    });
+
+    test('promoteUserToReporter rejects permanently blocked user', async () => {
+        const mockUserSet = jest.fn<any>().mockResolvedValue(true);
+        db.collection.mockImplementation((collName: string) => {
+            if (collName === 'users') {
+                return {
+                    doc: jest.fn(() => ({
+                        get: jest.fn<any>().mockResolvedValue({
+                            exists: true,
+                            data: () => ({ role: 'SUBSCRIBER', permanentlyBlocked: true, banned: true })
+                        }),
+                        set: mockUserSet
+                    }))
+                };
+            }
+            return { doc: jest.fn(() => ({ get: jest.fn<any>().mockResolvedValue({ exists: false }) })) };
+        });
+
+        await expect(
+            promoteUserToReporter('blocked_uid', 'Blocked User', '8374244165', 'తిరుపతి', 'నాయుడుపేట')
+        ).rejects.toThrow(/permanently blocked/i);
+        expect(mockUserSet).not.toHaveBeenCalled();
     });
 });
 

@@ -8,6 +8,7 @@ import { preloadDynamicRecruitmentVacancy } from '../services/mandalVacancyServi
 import AppDownloadPopup from './AppDownloadPopup';
 import SwipeHintOverlay from './SwipeHintOverlay';
 import { preloadImages } from '../utils/imageHelper';
+import { detectIsMobile } from '../utils/useIsMobile';
 import { NewsPost, Language, User } from '../types';
 import { db } from '../services/firebase';
 import * as _firestore from 'firebase/firestore';
@@ -70,7 +71,8 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
       if (postId) {
         seenPostsCountRef.current.add(postId);
       }
-      if (seenPostsCountRef.current.size >= 3) {
+      if (!detectIsMobile()) return;
+      if (seenPostsCountRef.current.size >= 6) {
         const dismissed = sessionStorage.getItem('alfa_app_popup_dismissed');
         if (!dismissed) {
           setShowDownloadPopup(true);
@@ -437,10 +439,10 @@ const LocalNewsFeed: React.FC<LocalNewsFeedProps> = ({
       {/* 🎯 Animated Swipe Up Hint for New Users */}
       <SwipeHintOverlay />
 
-      {/* 🎯 3-News Dismissible App Download Popup */}
+      {/* 🎯 6-News Dismissible App Download Popup */}
       {showDownloadPopup && (
         <AppDownloadPopup
-          postId={news[2]?.id || news[0]?.id || null}
+          postId={news[5]?.id || news[0]?.id || null}
           onClose={() => {
             setShowDownloadPopup(false);
             sessionStorage.setItem('alfa_app_popup_dismissed', 'true');

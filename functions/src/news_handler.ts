@@ -60,6 +60,61 @@ function getStoragePathFromUrl(url: string): string | null {
 }
 
 /**
+ * Identifies corrupt/unreadable media or permanent abort errors that will never succeed on retry.
+ * Failing fast prevents wasting Gemini Vision, Gemini 3.8 TTS, FFmpeg CPU retries, and Storage space.
+ */
+export function isNonRetryableVideoError(message: string): boolean {
+    const m = String(message || "").toLowerCase();
+    return (
+        m.includes("invalid video file") ||
+        m.includes("moov atom not found") ||
+        m.includes("invalid data found when processing input") ||
+        m.includes("no valid video stream") ||
+        m.includes("video file is empty") ||
+        m.includes("pre-upload abort")
+    );
+}
+
+/**
+ * Fast ffprobe integrity check run right after downloading a raw video file.
+ * Returns { valid: false, reason } for empty, truncated, or corrupt MP4 files.
+ */
+export function validateDownloadedVideo(filePath: string): { valid: boolean; reason?: string } {
+    try {
+        if (!filePath || !fs.existsSync(filePath)) {
+            return { valid: false, reason: "video file is missing" };
+        }
+        const size = fs.statSync(filePath).size;
+        if (size < 1024) {
+            return { valid: false, reason: `video file is empty or too small (${size} bytes)` };
+        }
+        const { execFileSync } = require('child_process');
+        const ffprobeStatic = require('ffprobe-static');
+        const probeOut = execFileSync(
+            ffprobeStatic.path,
+            ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', filePath],
+            { timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }
+        ).toString().trim();
+        if (!probeOut.includes('video')) {
+            return { valid: false, reason: "no valid video stream found" };
+        }
+        return { valid: true };
+    } catch (err: any) {
+        const stderr = err?.stderr ? String(err.stderr) : '';
+        const combined = `${err?.message || ''} ${stderr}`.trim();
+        if (/moov atom not found/i.test(combined)) {
+            return { valid: false, reason: "moov atom not found" };
+        }
+        if (/invalid data found when processing input/i.test(combined)) {
+            return { valid: false, reason: "Invalid data found when processing input" };
+        }
+        // On unexpected probe timeout/tool failure, do not block valid videos
+        console.warn(`[VIDEO_PROBE_WARN] Could not verify video integrity; proceeding:`, combined.slice(0, 200));
+        return { valid: true };
+    }
+}
+
+/**
  * Helper: Delete file from Storage
  */
 async function deleteOriginalFile(url: string) {
@@ -1936,6 +1991,13 @@ async function runNewsPostPipeline(
                 console.log(`[VIDEO_DOWNLOAD] Reusing existing local video ${videoPath} (${fs.statSync(videoPath).size} bytes).`);
             }
 
+            // Fail fast on empty or corrupt/unreadable MP4 files (e.g. "moov atom not found")
+            // BEFORE wasting Gemini Vision, Gemini 3.8 TTS, or FFmpeg CPU retries.
+            const integrity = validateDownloadedVideo(videoPath);
+            if (!integrity.valid) {
+                throw new Error(`Invalid video file (${integrity.reason || 'unreadable media'})`);
+            }
+
             // 🛡️ GATEKEEPER 2: Video AI Visual Safety Scan (Keyframe Analysis via Gemini Vision)
             console.log(`[VIDEO_SAFETY_CHECK] Scanning keyframes for ${postId} against YouTube Community Guidelines...`);
             const videoSafety = await scanVideoSafetyWithGeminiAI(videoPath);
@@ -2752,9 +2814,11 @@ async function runNewsPostPipeline(
             }
         } catch (err: any) {
             const currentVideoRetries = (latestData?.videoRetryCount || 0) + 1;
-            const canRetry = currentVideoRetries < 2;
+            const errMsg = String(err?.message || "");
+            const nonRetryable = isNonRetryableVideoError(errMsg);
+            const canRetry = !nonRetryable && currentVideoRetries < 2;
 
-            console.error(`[VIDEO_ERR] ${targetCol}/${postId}: ${err.message}. Video retry attempt: ${currentVideoRetries}/2.`);
+            console.error(`[VIDEO_ERR] ${targetCol}/${postId}: ${errMsg}. ${nonRetryable ? 'Non-retryable media error; aborting retries.' : `Video retry attempt: ${currentVideoRetries}/2.`}`);
             
             // Clean up raw storage file on permanent failure to prevent storage accumulation
             if (!canRetry && videoUrl && videoUrl.includes('firebasestorage.googleapis.com')) {

@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { NewsPost, Language, User, UserRole, AnalyticsEventType } from '../types';
 import CommentSection from './CommentSection';
 import { getNewsUrl } from '../utils/router';
-import html2canvas from 'html2canvas';
 import { logAnalyticsEvent } from '../services/analyticsService';
 import { updateInterests } from '../services/interestService';
 import { Heart, MessageCircle, Share2, BookOpen, ChevronDown, ChevronUp, X, CheckCircle2 } from 'lucide-react';
@@ -329,36 +328,19 @@ const NewsCard: React.FC<NewsCardProps> = ({ post, language, onProfileClick, cur
       ? currentUser.id
       : (post.reporter?.id && !post.reporter.id.startsWith('BOT_') && !post.reporter.id.startsWith('SYSTEM_') && post.reporter.id !== 'ALFA_DESK' ? post.reporter.id : null);
     const refQ = repRef ? `?ref=${encodeURIComponent(repRef)}` : '';
+    const postCol = getCollectionForEdition(resolveStateCode((post as any).stateCode || post.state, post.district) || 'AP', (post as any).language);
+    const cardQueryParts: string[] = [];
+    if (postCol && postCol !== 'news') cardQueryParts.push(`col=${encodeURIComponent(postCol)}`);
+    cardQueryParts.push('v=2');
+    const cardUrl = `https://alfanews.app/news-card/${post.id}.jpg?${cardQueryParts.join('&')}`;
     const shareText = `https://alfanews.app${getNewsUrl(post)}${refQ}`;
-    try { fetch(`https://alfanews.app/news-card/${post.id}.jpg`, { mode: 'no-cors' }).catch(() => {}); } catch (_) {}
+    // Pre-warm the light-mode news card image on CDN so WhatsApp loads the rich link preview instantly
+    try { fetch(cardUrl, { mode: 'no-cors' }).catch(() => {}); } catch (_) {}
     try {
-      let shareFile: File | null = null;
-      try {
-        const canvas = await html2canvas(cardRef.current, {
-          useCORS: true,
-          scale: Math.max(3, window.devicePixelRatio || 2),
-          backgroundColor: '#000000',
-          logging: false,
-          imageTimeout: 15000,
-          ignoreElements: (element: Element) => element.classList?.contains('share-ignore')
-        } as any);
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-        if (blob) {
-          shareFile = new File([blob], `alfanews_${post.id}.png`, { type: 'image/png' });
-        }
-      } catch (screenshotErr) {
-        console.warn("Could not capture DOM screenshot, falling back to text:", screenshotErr);
-      }
-
-      if (shareFile && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
-        await navigator.share({
-          files: [shareFile],
-          title: headline,
-          text: shareText
-        });
-        if (currentUser) updateInterests(currentUser, post);
-      } else if (navigator.share) {
-        await navigator.share({ title: 'Alfa News', text: shareText });
+      // Strictly Rich Link ONLY (no standalone image file attachment):
+      // Ensures users tap the link card to read on AlfaNews (app or web) with full ref tracking.
+      if (navigator.share) {
+        await navigator.share({ title: headline, text: shareText });
         if (currentUser) updateInterests(currentUser, post);
       } else {
         await navigator.clipboard.writeText(shareText);

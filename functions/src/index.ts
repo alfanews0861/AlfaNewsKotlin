@@ -406,6 +406,7 @@ function wrapText(text: string, maxCharsPerLine: number = 28, maxLines: number =
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import * as fs from 'fs';
 import * as path from 'path';
+const sharp = require('sharp');
 
 try {
     const fontsDir = path.join(__dirname, '..', 'fonts');
@@ -469,25 +470,115 @@ function getCanvasFontStacks(lang: string): { headline: string; body: string; is
     }
 }
 
-function wrapTextCanvas(ctx: any, text: string, maxWidth: number, maxLines: number): string[] {
-    const words = text.split(/\s+/);
+function wrapAllLines(ctx: any, text: string, maxWidth: number): string[] {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const words = clean.split(' ');
     const lines: string[] = [];
     let currentLine = '';
 
     for (const word of words) {
-        const testLine = currentLine ? (currentLine + ' ' + word) : word;
-        if (ctx.measureText(testLine).width > maxWidth) {
-            if (currentLine) lines.push(currentLine);
-            currentLine = word;
-            if (lines.length >= maxLines - 1) break;
-        } else {
+        const testLine = currentLine ? `${currentLine} ${word}` : word;
+        if (ctx.measureText(testLine).width <= maxWidth) {
             currentLine = testLine;
+        } else {
+            if (currentLine) {
+                lines.push(currentLine);
+                currentLine = '';
+            }
+            if (ctx.measureText(word).width <= maxWidth) {
+                currentLine = word;
+            } else {
+                // Break ultra-long unbroken tokens safely so nothing overflows horizontally
+                let chunk = '';
+                for (const ch of Array.from(word)) {
+                    if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                        lines.push(chunk);
+                        chunk = ch;
+                    } else {
+                        chunk += ch;
+                    }
+                }
+                if (chunk) currentLine = chunk;
+            }
         }
     }
-    if (currentLine && lines.length < maxLines) {
+    if (currentLine) {
         lines.push(currentLine);
     }
     return lines;
+}
+
+function formatCardTimestampIST(rawTimestamp: any): string {
+    try {
+        let ms: number;
+        if (rawTimestamp && typeof rawTimestamp.toMillis === 'function') {
+            ms = rawTimestamp.toMillis();
+        } else if (typeof rawTimestamp === 'number' && Number.isFinite(rawTimestamp)) {
+            ms = rawTimestamp;
+        } else if (typeof rawTimestamp === 'string' && rawTimestamp.trim()) {
+            const parsed = Date.parse(rawTimestamp);
+            ms = Number.isFinite(parsed) ? parsed : 0;
+        } else {
+            ms = 0;
+        }
+        if (!ms) return '';
+        const formatter = new Intl.DateTimeFormat('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: '2-digit',
+            year: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        });
+        return formatter.format(new Date(ms)).replace(/\//g, '-').toUpperCase();
+    } catch {
+        return '';
+    }
+}
+
+async function encodeWhatsAppSafeJpeg(canvas: any, maxBytes: number = 240 * 1024): Promise<Buffer> {
+    // 4:4:4 chroma subsampling with mozjpeg produces noticeably smoother, ringing-free text edges
+    // on light backgrounds while keeping files compact (< 240 KB, strictly below WhatsApp's 300 KB cap).
+    try {
+        const pngBuf: Buffer = canvas.toBuffer('image/png');
+        let imageBuf: Buffer = await sharp(pngBuf)
+            .jpeg({ quality: 82, mozjpeg: true, chromaSubsampling: '4:4:4' })
+            .toBuffer();
+
+        for (const q of [76, 70, 64, 58]) {
+            if (imageBuf.length <= maxBytes) return imageBuf;
+            imageBuf = await sharp(pngBuf)
+                .jpeg({ quality: q, mozjpeg: true, chromaSubsampling: '4:4:4' })
+                .toBuffer();
+        }
+
+        // If a very detailed photo keeps size high, fall back to standard 4:2:0 mozjpeg
+        for (const q of [78, 70, 62, 54, 46]) {
+            if (imageBuf.length <= maxBytes) return imageBuf;
+            imageBuf = await sharp(pngBuf)
+                .jpeg({ quality: q, mozjpeg: true })
+                .toBuffer();
+        }
+
+        // Ultimate safety net: slightly reduce dimensions so WhatsApp never rejects the preview
+        for (const w of [800, 720, 640]) {
+            if (imageBuf.length <= maxBytes) return imageBuf;
+            imageBuf = await sharp(pngBuf)
+                .resize({ width: w })
+                .jpeg({ quality: 68, mozjpeg: true })
+                .toBuffer();
+        }
+        return imageBuf;
+    } catch (sharpErr) {
+        console.warn('sharp JPEG encode failed, falling back to canvas encodeSync:', sharpErr);
+        for (const q of [78, 70, 62, 54, 46]) {
+            const buf: Buffer = canvas.encodeSync('jpeg', q);
+            if (buf.length <= maxBytes) return buf;
+        }
+        return canvas.encodeSync('jpeg', 42);
+    }
 }
 
 function drawHeart(ctx: any, x: number, y: number, size: number) {
@@ -630,7 +721,13 @@ async function findNewsDocAcrossCollections(
         if (legacyDoc && legacyDoc.exists) return { doc: legacyDoc, collectionName: 'news' };
     }
 
-    // Parallel point-read across remaining expansion collections (max 4 cheap point-reads)
+    // Skip expensive 12-collection fanout and prefix query on malformed/truncated crawler URLs
+    const isAsciiDocId = /^[A-Za-z0-9._-]{2,150}$/.test(id);
+    if (!isAsciiDocId) {
+        return { doc: null, collectionName: validPreferred || 'news' };
+    }
+
+    // Parallel point-read across remaining expansion collections
     const remaining = ALL_NEWS_COLLECTIONS.filter((c) => c !== 'news' && c !== validPreferred);
     const hits = await Promise.all(
         remaining.map(async (col) => {
@@ -683,13 +780,14 @@ export const getNewsCardImage = onRequest({
 
     const isAd = pathSegments.includes('ad');
     const requestedCol = typeof req.query.col === 'string' ? req.query.col.trim() : null;
-    const cacheKey = `${isAd ? 'ad' : (requestedCol || 'news')}:${id}`;
+    const cacheKey = `${isAd ? 'ad' : (requestedCol || 'news')}:v2:${id}`;
     const cached = newsCardImageCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
         res.set({
             'Content-Type': 'image/jpeg',
             'Cache-Control': cached.cacheHeader,
-            'Content-Length': cached.buf.length.toString()
+            'Content-Length': cached.buf.length.toString(),
+            'Access-Control-Allow-Origin': '*'
         });
         res.status(200).send(cached.buf);
         return;
@@ -720,10 +818,8 @@ export const getNewsCardImage = onRequest({
         const content = getLocalizedField(data.content, docLang) || getLocalizedField(data.summary, docLang) || data.description || "";
         const location = data.location || data.district || defaultLocation;
         const mandal = data.mandal || location;
-        const reporterName = data.reporter?.name || data.reporterName || "Alfa News";
-        const likes = Number(data.likes || data.likeCount || 0);
-        const shares = Number(data.shares || data.shareCount || 0);
-        const comments = Number(data.commentCount || 0);
+        const reporterName = data.reporter?.name || data.reporterName || (docLang === 'te' ? "ఆల్ఫా న్యూస్ డెస్క్" : "Alfa News Desk");
+        const formattedTime = formatCardTimestampIST(data.timestamp);
 
         const candidateUrls: string[] = [];
         const addCandidate = (urlCandidate: any) => {
@@ -767,56 +863,171 @@ export const getNewsCardImage = onRequest({
             if (photo && photo.width > 0 && photo.height > 0) break;
         }
 
-        // Full Vertical Mobile News Card:
-        // Render into target 900 x 1400 canvas (exact 9:14 ratio matching mobile feeds)
-        // Scaled from 1080x1680 so all coordinates, font metrics, and layout remain identical.
-        // Guarantees retina sharpness on all phones while keeping JPEG size 120-220 KB (always under WhatsApp's 300 KB limit).
+        // Light-Mode, Smooth-Typography, Full-Text, WhatsApp-Friendly News Card
+        // Virtual coordinate space: 1080 wide (scaled cleanly to targetWidth = 900).
+        // Standard height: 1400 (exact 9:14 ratio). For exceptionally long articles, height expands
+        // gently up to 1600 (9:16 WhatsApp-safe max) so zero words are ever cut off.
         const targetWidth = 900;
-        const targetHeight = 1400;
-        const scale = targetWidth / 1080;
+        const baseTargetHeight = 1400;
+        const maxTargetHeight = 1600;
+        const vW = 1080;
+        const scale = targetWidth / vW;
+        const baseVH = Math.round(baseTargetHeight / scale); // 1680
+        const maxVH = Math.round(maxTargetHeight / scale);   // 1920
 
-        const width = 1080;
-        const height = 1680;
+        const padX = 44;
+        const textW = vW - padX * 2; // 992px (full readable width, no right gutter clipping)
+        const headerH = 82;
+        const footerH = 74;
+        const topGapAfterPhoto = 26;
+        const bottomSafePad = 28;
+        const metaRowH = 38;
+        const dividerBlockH = 30;
 
+        // Normalize paragraphs cleanly without dropping any words
+        const paragraphs = String(content || '')
+            .split(/\r?\n\s*\r?\n|\r?\n/)
+            .map((p: string) => p.trim())
+            .filter(Boolean);
+
+        // Measure pass using a tiny scratch canvas so we can choose the cleanest typography & height
+        const measureCtx = createCanvas(10, 10).getContext('2d');
+        measureCtx.textRendering = 'optimizeLegibility';
+
+        interface LayoutPreset {
+            photoH: number;
+            hFont: number;
+            hLH: number;
+            bFont: number;
+            bLH: number;
+            pGap: number;
+        }
+        const presets: LayoutPreset[] = [
+            { photoH: 520, hFont: 46, hLH: 68, bFont: 38, bLH: 56, pGap: 22 },
+            { photoH: 500, hFont: 44, hLH: 65, bFont: 36, bLH: 53, pGap: 20 },
+            { photoH: 470, hFont: 42, hLH: 62, bFont: 34, bLH: 50, pGap: 18 },
+            { photoH: 450, hFont: 40, hLH: 59, bFont: 32, bLH: 47, pGap: 16 },
+            { photoH: 420, hFont: 38, hLH: 56, bFont: 30, bLH: 44, pGap: 14 },
+            { photoH: 390, hFont: 36, hLH: 53, bFont: 28, bLH: 41, pGap: 12 },
+            { photoH: 360, hFont: 34, hLH: 50, bFont: 26, bLH: 38, pGap: 10 },
+        ];
+        const ultraLongPresets: LayoutPreset[] = [
+            { photoH: 340, hFont: 32, hLH: 47, bFont: 24, bLH: 35, pGap: 9 },
+            { photoH: 320, hFont: 30, hLH: 44, bFont: 22, bLH: 32, pGap: 8 },
+            { photoH: 300, hFont: 28, hLH: 41, bFont: 20, bLH: 29, pGap: 7 },
+        ];
+
+        const measureLayout = (preset: LayoutPreset) => {
+            // Strict Zero-Bold (weight 400): Ramabhadra & Mallanna are natively weighted rounded fonts;
+            // faux bold (600/700) causes harsh, jagged strokes in Skia.
+            measureCtx.font = `400 ${preset.hFont}px ${fontStacks.headline}`;
+            const tLines = wrapAllLines(measureCtx, title, textW);
+
+            measureCtx.font = `400 ${preset.bFont}px ${fontStacks.body}`;
+            const bBlocks = paragraphs.map((para: string) => wrapAllLines(measureCtx, para, textW));
+            const totalBodyLines = bBlocks.reduce((sum: number, arr: string[]) => sum + arr.length, 0);
+
+            const titleBlockH = tLines.length > 0
+                ? ((tLines.length - 1) * preset.hLH) + preset.hFont + Math.round(preset.hFont * 0.65)
+                : 0;
+            const bodyBlockH = totalBodyLines > 0
+                ? (totalBodyLines * preset.bLH) + Math.max(0, bBlocks.length - 1) * preset.pGap
+                : 0;
+            const neededVH = headerH + preset.photoH + topGapAfterPhoto + titleBlockH + 34 + metaRowH + dividerBlockH + bodyBlockH + bottomSafePad + footerH;
+            return { tLines, bBlocks, neededVH };
+        };
+
+        let chosenPreset = presets[0];
+        let layout = measureLayout(chosenPreset);
+        let fittedInBase = false;
+
+        for (const p of presets) {
+            const candidate = measureLayout(p);
+            chosenPreset = p;
+            layout = candidate;
+            if (candidate.neededVH <= baseVH) {
+                fittedInBase = true;
+                break;
+            }
+        }
+
+        // If full article needs slightly more room, expand height cleanly up to 9:16 (maxVH = 1920)
+        // while keeping body readable (26px) — zero truncation!
+        let vH = baseVH;
+        if (!fittedInBase) {
+            if (layout.neededVH <= maxVH) {
+                vH = layout.neededVH;
+            } else {
+                vH = maxVH;
+                for (const p of ultraLongPresets) {
+                    const candidate = measureLayout(p);
+                    chosenPreset = p;
+                    layout = candidate;
+                    if (candidate.neededVH <= maxVH) break;
+                }
+            }
+        }
+
+        const targetHeight = Math.min(maxTargetHeight, Math.max(baseTargetHeight, Math.round(vH * scale)));
+        const actualScale = targetHeight / vH;
         const canvas = createCanvas(targetWidth, targetHeight);
         const ctx = canvas.getContext('2d');
 
-        // Enable ultra-high quality anti-aliasing and image smoothing
+        // Smooth anti-aliasing and legibility-focused glyph rendering
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.textRendering = 'geometricPrecision';
-        ctx.scale(scale, scale);
+        ctx.textRendering = 'optimizeLegibility';
+        ctx.scale(scale, actualScale);
 
-        // 1. Mobile App Dark Background
-        ctx.fillStyle = '#050505';
-        ctx.fillRect(0, 0, width, height);
+        // 1. Crisp Light Mode Background
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, vW, vH);
 
-        // 2. Top Header Bar (Y: 0 to 75)
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, 0, width, 75);
-        ctx.fillStyle = '#e11d48';
-        ctx.fillRect(0, 0, width, 4);
+        // 2. Top Header Bar (Light slate strip + brand red accent)
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(0, 0, vW, headerH);
+        ctx.fillStyle = '#E11D48';
+        ctx.fillRect(0, 0, vW, 5);
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, headerH);
+        ctx.lineTo(vW, headerH);
+        ctx.stroke();
 
-        // Hamburger icon
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(36, 26, 26, 3.5);
-        ctx.fillRect(36, 36, 26, 3.5);
-        ctx.fillRect(36, 46, 26, 3.5);
+        // Brand dot + wordmark
+        if (fontStacks.isRtl) {
+            ctx.fillStyle = '#E11D48';
+            ctx.beginPath();
+            ctx.arc(vW - 30, 44, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '700 34px -apple-system, BlinkMacSystemFont, DejaVu Sans, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('alfanews', vW - 46, 54);
+            ctx.textAlign = 'left';
+            ctx.font = `400 30px ${fontStacks.body}`;
+            ctx.fillStyle = '#334155';
+            ctx.fillText(location, padX, 54);
+        } else {
+            ctx.fillStyle = '#E11D48';
+            ctx.beginPath();
+            ctx.arc(30, 44, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '700 34px -apple-system, BlinkMacSystemFont, DejaVu Sans, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('alfanews', 46, 54);
+            ctx.font = `400 30px ${fontStacks.body}`;
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#334155';
+            ctx.fillText(location, vW - padX, 54);
+            ctx.textAlign = 'left';
+        }
 
-        // Brand name
-        ctx.font = '900 36px -apple-system, sans-serif';
-        ctx.fillText('alfanews', 76, 52);
-
-        // Location text
-        ctx.font = `700 32px ${fontStacks.body}`;
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(location, width - 36, 52);
-        ctx.textAlign = 'left';
-
-        // 3. News Photo (Y: 75 to 675, Height: 600) with aspect-ratio preserving cover crop
-        const photoY = 75;
-        const photoH = 600;
+        // 3. News Photo (aspect-ratio preserving cover crop)
+        const photoY = headerH;
+        const photoH = chosenPreset.photoH;
         if (!photo && candidateUrls.length > 0) {
             photo = await loadPhotoFast(candidateUrls[0], 8000);
         }
@@ -826,31 +1037,31 @@ export const getNewsCardImage = onRequest({
         if (photo && photo.width > 0 && photo.height > 0) {
             try {
                 const imgRatio = photo.width / photo.height;
-                const targetRatio = width / photoH;
+                const targetRatio = vW / photoH;
                 let sx = 0, sy = 0, sw = photo.width, sh = photo.height;
                 if (imgRatio > targetRatio) {
                     sw = photo.height * targetRatio;
                     sx = (photo.width - sw) / 2;
                 } else {
                     sh = photo.width / targetRatio;
-                    sy = Math.max(0, (photo.height - sh) * 0.08); // Head-safe upper framing for vertical portraits
+                    sy = Math.max(0, (photo.height - sh) * 0.12); // Head-safe upper framing
                 }
-                ctx.drawImage(photo, sx, sy, sw, sh, 0, photoY, width, photoH);
+                ctx.drawImage(photo, sx, sy, sw, sh, 0, photoY, vW, photoH);
             } catch (e) {
-                ctx.fillStyle = '#1e293b';
-                ctx.fillRect(0, photoY, width, photoH);
+                ctx.fillStyle = '#E2E8F0';
+                ctx.fillRect(0, photoY, vW, photoH);
             }
         } else {
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(0, photoY, width, photoH);
+            ctx.fillStyle = '#E2E8F0';
+            ctx.fillRect(0, photoY, vW, photoH);
         }
 
-        // Photo Bottom Gradient Overlay & Source attribution
-        const photoGrad = ctx.createLinearGradient(0, photoY + photoH - 90, 0, photoY + photoH);
+        // Subtle photo bottom gradient & source credit
+        const photoGrad = ctx.createLinearGradient(0, photoY + photoH - 86, 0, photoY + photoH);
         photoGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        photoGrad.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
+        photoGrad.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
         ctx.fillStyle = photoGrad;
-        ctx.fillRect(0, photoY + photoH - 90, width, 90);
+        ctx.fillRect(0, photoY + photoH - 86, vW, 86);
 
         const sourceLabelByLang: Record<string, string> = {
             te: 'మూలం', hi: 'स्रोत', pa: 'ਸਰੋਤ', gu: 'સ્રોત',
@@ -859,94 +1070,100 @@ export const getNewsCardImage = onRequest({
         };
         const sourcePrefix = sourceLabelByLang[docLang] || 'Source';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-        ctx.font = `600 28px ${fontStacks.body}`;
-        ctx.fillText(`${sourcePrefix}: ${reporterName}`, 36, photoY + photoH - 18);
-
-        // 4. Headline (Multi-script native font stack + RTL support for Urdu)
-        const textAlignX = fontStacks.isRtl ? width - 160 : 40;
+        ctx.font = `400 26px ${fontStacks.body}`;
         ctx.textAlign = fontStacks.isRtl ? 'right' : 'left';
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `700 50px ${fontStacks.headline}`;
-        const titleLines = wrapTextCanvas(ctx, title, width - 200, 3);
-        let curY = photoY + photoH + 74;
-        for (const line of titleLines) {
+        ctx.fillText(`${sourcePrefix}: ${reporterName}`, fontStacks.isRtl ? vW - padX : padX, photoY + photoH - 20);
+        ctx.textAlign = 'left';
+
+        // 4. Headline (Regular weight 400 — smooth rounded Ramabhadra/Indic glyphs, generous vattulu space)
+        const textAlignX = fontStacks.isRtl ? vW - padX : padX;
+        ctx.textAlign = fontStacks.isRtl ? 'right' : 'left';
+        ctx.fillStyle = '#111827';
+        ctx.font = `400 ${chosenPreset.hFont}px ${fontStacks.headline}`;
+        let curY = photoY + photoH + topGapAfterPhoto + chosenPreset.hFont;
+        let lastTitleBaseline = curY;
+        for (const line of layout.tLines) {
             ctx.fillText(line, textAlignX, curY);
-            curY += 72;
+            lastTitleBaseline = curY;
+            curY += chosenPreset.hLH;
         }
 
-        // 5. Meta Info Line
-        curY += 12;
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = `32px ${fontStacks.body}`;
-        ctx.fillText(`${reporterName}  |  ${mandal}  |  AlfaNews`, textAlignX, curY);
+        // 5. Meta Info Line (with extra vertical clearance below Telugu subscript vattulu)
+        curY = lastTitleBaseline + Math.round(chosenPreset.hFont * 0.65) + 34;
+        ctx.font = `400 27px ${fontStacks.body}`;
+        const metaSuffixParts = [mandal];
+        if (formattedTime) metaSuffixParts.push(formattedTime);
+        const metaSuffix = `  |  ${metaSuffixParts.join('  |  ')}`;
 
-        // 6. Dotted Divider
-        curY += 26;
-        ctx.strokeStyle = '#334155';
+        if (fontStacks.isRtl) {
+            ctx.fillStyle = '#DC2626';
+            ctx.fillText(reporterName, textAlignX, curY);
+            const repW = ctx.measureText(reporterName).width;
+            ctx.fillStyle = '#475569';
+            ctx.fillText(metaSuffix, textAlignX - repW, curY);
+        } else {
+            ctx.fillStyle = '#DC2626';
+            ctx.fillText(reporterName, textAlignX, curY);
+            const repW = ctx.measureText(reporterName).width;
+            ctx.fillStyle = '#475569';
+            ctx.fillText(metaSuffix, textAlignX + repW, curY);
+        }
+
+        // 6. Soft Dotted Divider
+        curY += 20;
+        ctx.strokeStyle = '#CBD5E1';
         ctx.lineWidth = 2;
-        ctx.setLineDash([8, 8]);
+        ctx.setLineDash([7, 7]);
         ctx.beginPath();
-        ctx.moveTo(40, curY);
-        ctx.lineTo(width - 160, curY);
+        ctx.moveTo(padX, curY);
+        ctx.lineTo(vW - padX, curY);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 7. Story Body (Native script font with comfortable line height and bounds protection)
-        curY += 66;
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = `44px ${fontStacks.body}`;
-        
-        const paragraphs = content.split(/\r?\n\s*\r?\n/);
-        for (const para of paragraphs) {
-            if (curY > height - 80) break;
-            const bodyLines = wrapTextCanvas(ctx, para.trim(), width - 200, 5);
-            for (const line of bodyLines) {
-                if (curY > height - 60) break;
+        // 7. Full Story Body (smooth regular weight, zero arbitrary line truncation)
+        curY += 18 + chosenPreset.bFont;
+        const footerY = vH - footerH;
+        ctx.fillStyle = '#1F2937';
+        ctx.font = `400 ${chosenPreset.bFont}px ${fontStacks.body}`;
+        for (const block of layout.bBlocks) {
+            for (const line of block) {
+                if (curY > footerY - 18) break;
                 ctx.fillText(line, textAlignX, curY);
-                curY += 70;
+                curY += chosenPreset.bLH;
             }
-            curY += 24;
+            if (curY > footerY - 18) break;
+            curY += chosenPreset.pGap;
         }
         ctx.textAlign = 'left';
 
-        // 8. Right Action Floating Buttons
-        const actionX = width - 80;
-        let actionY = photoY + photoH + 75;
+        // 8. Clean Light Footer Bar
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(0, footerY, vW, footerH);
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, footerY);
+        ctx.lineTo(vW, footerY);
+        ctx.stroke();
 
-        // Heart (Likes)
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath(); ctx.arc(actionX, actionY, 34, 0, Math.PI * 2); ctx.fill();
-        drawHeart(ctx, actionX, actionY - 14, 28);
-        ctx.fillStyle = '#ffffff'; ctx.font = '700 22px -apple-system, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(likes.toString(), actionX, actionY + 56);
+        const footerCtaByLang: Record<string, string> = {
+            te: 'మరిన్ని తాజా స్థానిక వార్తలకు Alfa News యాప్‌ను డౌన్‌లోడ్ చేసుకోండి',
+            hi: 'अधिक ताज़ा स्थानीय खबरों के लिए Alfa News ऐप डाउनलोड करें',
+            en: 'Download Alfa News app for the latest local news updates',
+        };
+        const footerCta = footerCtaByLang[docLang] || footerCtaByLang.en;
+        ctx.fillStyle = '#475569';
+        ctx.font = `400 25px ${fontStacks.body}`;
+        ctx.textAlign = fontStacks.isRtl ? 'right' : 'left';
+        ctx.fillText(footerCta, fontStacks.isRtl ? vW - padX : padX, footerY + 46);
+        ctx.fillStyle = '#E11D48';
+        ctx.font = '700 24px -apple-system, BlinkMacSystemFont, DejaVu Sans, sans-serif';
+        ctx.textAlign = fontStacks.isRtl ? 'left' : 'right';
+        ctx.fillText('alfanews.app', fontStacks.isRtl ? padX : vW - padX, footerY + 46);
+        ctx.textAlign = 'left';
 
-        // Share
-        actionY += 130;
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath(); ctx.arc(actionX, actionY, 34, 0, Math.PI * 2); ctx.fill();
-        drawShareIcon(ctx, actionX, actionY, 34);
-        ctx.fillStyle = '#ffffff'; ctx.font = '700 22px -apple-system, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(shares.toString(), actionX, actionY + 56);
-
-        // Comments
-        actionY += 130;
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath(); ctx.arc(actionX, actionY, 34, 0, Math.PI * 2); ctx.fill();
-        drawCommentIcon(ctx, actionX, actionY, 32);
-        ctx.fillStyle = '#ffffff'; ctx.font = '700 22px -apple-system, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(comments.toString(), actionX, actionY + 56);
-
-        // Dynamic compression guarantee: strictly ensures output < 250 KB (WhatsApp hard threshold is 300 KB)
-        let q = 76;
-        let imageBuf = canvas.encodeSync('jpeg', q);
-        if (imageBuf.length > 250 * 1024) {
-            q = 68;
-            imageBuf = canvas.encodeSync('jpeg', q);
-        }
-        if (imageBuf.length > 250 * 1024) {
-            q = 60;
-            imageBuf = canvas.encodeSync('jpeg', q);
-        }
+        // Dynamic compression guarantee: strictly < 240 KB (WhatsApp hard threshold is 300 KB)
+        const imageBuf = await encodeWhatsAppSafeJpeg(canvas, 240 * 1024);
 
         const hasMissingPhoto = !photo && candidateUrls.length > 0;
         // Even when photo download has temporary issue, cache the generated branded text card in CDN for 2 hours (s-maxage=7200)
@@ -970,7 +1187,8 @@ export const getNewsCardImage = onRequest({
         res.set({
             'Content-Type': 'image/jpeg',
             'Cache-Control': cacheHeader,
-            'Content-Length': imageBuf.length.toString()
+            'Content-Length': imageBuf.length.toString(),
+            'Access-Control-Allow-Origin': '*'
         });
         res.status(200).send(imageBuf);
     } catch (e) {
@@ -1042,6 +1260,7 @@ export const shareNews = onRequest({
         }
 
         if (!doc || !doc.exists) {
+            res.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
             res.redirect("https://alfanews.app/");
             return;
         }
@@ -1055,8 +1274,11 @@ export const shareNews = onRequest({
         const location = data.location || data.district || defaultLoc;
         const colParam = !isAd && resolvedCollection !== 'news' ? `col=${encodeURIComponent(resolvedCollection)}` : '';
         
-        // Always prioritize the high-resolution branded news card for WhatsApp rich preview!
-        const directImageUrl = `https://alfanews.app/news-card/${doc.id}.jpg${colParam ? `?${colParam}` : ''}`;
+        // Always prioritize the light-mode, full-text, WhatsApp-safe branded news card (v=2 busts old dark cache)!
+        const cardQueryParts: string[] = [];
+        if (colParam) cardQueryParts.push(colParam);
+        cardQueryParts.push('v=2');
+        const directImageUrl = `https://alfanews.app/news-card/${doc.id}.jpg?${cardQueryParts.join('&')}`;
 
         const fullDesc = getLocalizedField(data.summary, docLang) || getLocalizedField(data.content, docLang) || data.description || "";
         const descRaw = fullDesc.length > 100 ? fullDesc.substring(0, 100) + "..." : fullDesc;

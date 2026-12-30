@@ -184,13 +184,14 @@ object ShareUtil {
     ) {
         val targetCol = collectionName.ifBlank { "news" }
         val colSuffix = if (targetCol != "news") "?col=$targetCol" else ""
+        val cardSuffix = if (targetCol != "news") "?col=$targetCol&v=2" else "?v=2"
         val shareUrl = "https://alfanews.app/news/$postId$colSuffix"
         val shareText = customText ?: shareUrl
 
         // Pre-warm news card image on Google Edge CDN so WhatsApp loads rich preview instantly
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             try {
-                val conn = (java.net.URL("https://alfanews.app/news-card/$postId.jpg$colSuffix").openConnection() as java.net.HttpURLConnection).apply {
+                val conn = (java.net.URL("https://alfanews.app/news-card/$postId.jpg$cardSuffix").openConnection() as java.net.HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 8000

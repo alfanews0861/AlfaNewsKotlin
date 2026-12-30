@@ -1789,6 +1789,52 @@ export async function sendAdminPerformanceAlert(
     return;
 }
 
+export function normalizeEmailForBlockId(email?: string | null): string {
+    return String(email || '').trim().toLowerCase().replace(/[^a-z0-9@._-]/g, '');
+}
+
+export function normalizePhoneForBlockId(phone?: string | null): string {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : '';
+}
+
+/**
+ * O(1) lookup against blocked_reporters for uid, normalized 10-digit phone, or email.
+ * Never scans the whole collection (at most 3 direct doc reads).
+ */
+export async function findBlockedReporterEntry(params: {
+    uid?: string | null;
+    phone?: string | null;
+    email?: string | null;
+}): Promise<{ blocked: boolean; matchType: 'uid' | 'phone' | 'email'; reason: string } | null> {
+    const col = db.collection('blocked_reporters');
+    if (!col || typeof col.doc !== 'function') {
+        return null;
+    }
+
+    const cleanUid = String(params.uid || '').trim();
+    const clean10 = normalizePhoneForBlockId(params.phone);
+    const cleanEmail = normalizeEmailForBlockId(params.email);
+
+    const candidates: Array<{ type: 'uid' | 'phone' | 'email'; id: string }> = [];
+    if (cleanUid) candidates.push({ type: 'uid', id: `uid_${cleanUid}` });
+    if (clean10) candidates.push({ type: 'phone', id: `phone_${clean10}` });
+    if (cleanEmail) candidates.push({ type: 'email', id: `email_${cleanEmail}` });
+
+    for (const c of candidates) {
+        const snap = await col.doc(c.id).get();
+        if (snap && snap.exists && snap.data()?.active !== false) {
+            return {
+                blocked: true,
+                matchType: c.type,
+                reason: String(snap.data()?.reason || 'BLOCKED_BY_ADMIN')
+            };
+        }
+    }
+
+    return null;
+}
+
 /**
  * Helper: Promote user to REPORTER, initialize conversation, send welcome push and desk message.
  */
@@ -1812,6 +1858,25 @@ export async function promoteUserToReporter(
     const userRef = db.collection('users').doc(userId);
     const userDoc = await userRef.get();
     const existingData = userDoc.exists ? (userDoc.data() || {}) : {};
+
+    if (
+        existingData.permanentlyBlocked === true ||
+        existingData.banned === true ||
+        existingData.suspendedByAdmin === true
+    ) {
+        console.warn(`[REPORTER_PROMOTION] 🚫 Refusing to promote permanently blocked user ${userId}`);
+        throw new Error(`User ${userId} is permanently blocked from reporter role.`);
+    }
+
+    const blockMatch = await findBlockedReporterEntry({
+        uid: userId,
+        phone: phone || existingData.phone,
+        email: existingData.email
+    });
+    if (blockMatch) {
+        console.warn(`[REPORTER_PROMOTION] 🚫 Refusing to promote blocklisted user ${userId} (match: ${blockMatch.matchType})`);
+        throw new Error(`User ${userId} is blocked from reporter role (${blockMatch.matchType}).`);
+    }
 
     const finalPhoto = options?.photoUrl || existingData.photoUrl || "";
     const locale = getReporterApplicationLocale(
@@ -2363,6 +2428,33 @@ export const submitReporterApplication = onCall({ secrets: ["EMAIL_USER", "EMAIL
 
     const rawPhone = String(phone || data.phoneNumber || "").trim();
     const clean10 = rawPhone.replace(/\D/g, '').slice(-10);
+    const applicantEmail = normalizeEmailForBlockId(data.email || existingUserData.email || auth.token?.email);
+
+    // Permanent blocklist check (prevents rejoining with blocked UID, phone, or email)
+    if (
+        existingUserData.permanentlyBlocked === true ||
+        existingUserData.banned === true ||
+        existingUserData.suspendedByAdmin === true
+    ) {
+        console.warn(`[REPORTER_APP] 🚫 Blocked user flag detected for ${userId}`);
+        throw new HttpsError(
+            'permission-denied',
+            'ఈ ఖాతా లేదా ఫోన్ నంబర్/ఈమెయిల్‌తో రిపోర్టర్ దరఖాస్తు స్వీకరించబడదు. వివరాలకు Alfa News న్యూస్ డెస్క్‌ను సంప్రదించండి.'
+        );
+    }
+
+    const blockMatch = await findBlockedReporterEntry({
+        uid: userId,
+        phone: clean10 || existingUserData.phone || auth.token?.phone_number,
+        email: applicantEmail
+    });
+    if (blockMatch) {
+        console.warn(`[REPORTER_APP] 🚫 Blocklist match (${blockMatch.matchType}) for uid=${userId}, phone=${clean10}`);
+        throw new HttpsError(
+            'permission-denied',
+            'ఈ ఫోన్ నంబర్ లేదా ఈమెయిల్‌తో రిపోర్టర్ దరఖాస్తు స్వీకరించబడదు. వివరాలకు Alfa News న్యూస్ డెస్క్‌ను సంప్రదించండి.'
+        );
+    }
 
     const finalFullName = String(fullName || data.name || existingUserData.name || "").trim();
     const finalFatherName = String(fatherName || "").trim();
@@ -2696,6 +2788,31 @@ export const onReporterApplicationCreated = onDocumentCreated({
     if (userId && !userDocData) {
         const uDoc = await db.collection('users').doc(userId).get();
         if (uDoc.exists) userDocData = uDoc.data();
+    }
+
+    // Permanent blocklist enforcement for direct Firestore writes (Android/Web fallback path)
+    const appEmail = normalizeEmailForBlockId(data.email || userDocData?.email);
+    const isUserFlagBlocked = Boolean(
+        userDocData?.permanentlyBlocked === true ||
+        userDocData?.banned === true ||
+        userDocData?.suspendedByAdmin === true
+    );
+    const blockMatch = await findBlockedReporterEntry({
+        uid: userId,
+        phone: clean10 || userDocData?.phone,
+        email: appEmail
+    });
+    if (isUserFlagBlocked || blockMatch) {
+        console.warn(`[REPORTER_APP_TRIGGER] 🚫 Rejecting blocked application ${appId} (uid=${userId}, phone=${clean10}, match=${blockMatch?.matchType || 'user_flag'})`);
+        await event.data?.ref.update({
+            status: "REJECTED",
+            autoApproved: false,
+            isBlocked: true,
+            blockedMatchType: blockMatch?.matchType || "user_flag",
+            blockedReason: blockMatch?.reason || "BLOCKED_BY_ADMIN",
+            rejectedAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+        return;
     }
 
     // 2. If district or mandal is missing in application, try resolving from user document
@@ -3274,7 +3391,31 @@ async function executeAutoApprovePendingBackfill() {
             continue;
         }
 
-        // 3. Check if user was previously downgraded or suspended
+        // 3. Check if user is permanently blocked
+        const backfillBlockMatch = await findBlockedReporterEntry({
+            uid: userId,
+            phone: clean10 || userDocData?.phone,
+            email: data.email || userDocData?.email
+        });
+        if (
+            userDocData?.permanentlyBlocked === true ||
+            userDocData?.banned === true ||
+            userDocData?.suspendedByAdmin === true ||
+            backfillBlockMatch
+        ) {
+            skippedCount++;
+            skippedList.push({
+                id: doc.id,
+                name: applicantName,
+                phone: rawPhone,
+                district,
+                mandal,
+                reason: `Applicant is permanently blocked (${backfillBlockMatch?.matchType || 'user_flag'})`
+            });
+            continue;
+        }
+
+        // 3b. Check if user was previously downgraded or suspended
         if (
             userDocData?.previouslyDowngraded === true || 
             userDocData?.suspended === true || 
@@ -3651,9 +3792,15 @@ export async function executeReactivateFalselyDemotedReporters(dryRun: boolean =
             continue;
         }
 
-        // Skip manually suspended or demoted users
-        if (u.suspended === true || u.downgradedReason === 'MANUAL_ADMIN_ACTION' || u.suspendedByAdmin === true) {
-            console.log(`[REACTIVATE_REPORTERS] Skipping manually suspended/demoted user ${userId}`);
+        // Skip manually suspended, permanently blocked, or demoted users
+        if (
+            u.suspended === true ||
+            u.downgradedReason === 'MANUAL_ADMIN_ACTION' ||
+            u.suspendedByAdmin === true ||
+            u.permanentlyBlocked === true ||
+            u.banned === true
+        ) {
+            console.log(`[REACTIVATE_REPORTERS] Skipping manually suspended/blocked/demoted user ${userId}`);
             continue;
         }
 

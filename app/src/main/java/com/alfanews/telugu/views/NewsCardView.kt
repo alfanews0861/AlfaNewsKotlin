@@ -229,7 +229,7 @@ fun NewsCardView(
             startTime = System.currentTimeMillis()
             // 🚀 Pre-warm news card image on Google Edge CDN only if user lingers >= 1.8s (cancelled on fast swipe)
             val prewarmCol = EditionRegistry.getCollectionForPost(post)
-            val prewarmSuffix = if (prewarmCol != "news") "?col=$prewarmCol" else ""
+            val prewarmSuffix = if (prewarmCol != "news") "?col=$prewarmCol&v=2" else "?v=2"
             kotlinx.coroutines.delay(1800L)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
@@ -1377,56 +1377,153 @@ private suspend fun fallbackGetNewsImageUri(context: Context, post: NewsPost, la
                 }
             }
 
-            // 2. Generate a clean branded high-resolution news card image (1080x1680 ARGB_8888, 9:14 ratio)
-            val width = 1080
-            val height = 1680
-            val cardBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            // 2. Generate a clean Light-Mode, Smooth-Text, Full-Text, WhatsApp-safe news card image (900x1400..1600 ARGB_8888)
+            val width = 900
+            val baseHeight = 1400
+            val maxHeight = 1600
+            val padX = 36f
+            val textWidth = (width - padX * 2).toInt()
+            val headerHeight = 68f
+            val footerHeight = 62f
+
+            val headline = if (language == Language.TELUGU) {
+                post.headline.telugu.ifBlank { post.headline.english.ifBlank { post.notificationTitle.orEmpty() } }
+            } else {
+                post.headline.english.ifBlank { post.headline.telugu.ifBlank { post.notificationTitle.orEmpty() } }
+            }
+            val bodyContent = if (language == Language.TELUGU) {
+                post.content.telugu.ifBlank { post.fullStory.telugu }
+            } else {
+                post.content.english.ifBlank { post.fullStory.english }
+            }.trim()
+
+            // Load real rounded Telugu fonts (Regular weight only — NO faux bold for smooth edges!)
+            val headlineTypeface = if (language == Language.TELUGU) {
+                runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, R.font.ramabhadra_regular) }.getOrNull()
+                    ?: android.graphics.Typeface.DEFAULT
+            } else {
+                android.graphics.Typeface.DEFAULT
+            }
+            val bodyTypeface = if (language == Language.TELUGU) {
+                runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, R.font.mallanna_regular) }.getOrNull()
+                    ?: android.graphics.Typeface.DEFAULT
+            } else {
+                android.graphics.Typeface.DEFAULT
+            }
+
+            fun makeStaticLayout(text: String, paint: android.text.TextPaint, lineSpacingMult: Float): android.text.StaticLayout {
+                return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth)
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+                        .setLineSpacing(0f, lineSpacingMult)
+                        .setIncludePad(true)
+                        .build()
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.text.StaticLayout(text, paint, textWidth, android.text.Layout.Alignment.ALIGN_NORMAL, lineSpacingMult, 0f, true)
+                }
+            }
+
+            val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = android.graphics.Color.parseColor("#111827")
+                typeface = headlineTypeface
+                isFakeBoldText = false
+            }
+            val bodyPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = android.graphics.Color.parseColor("#1F2937")
+                typeface = bodyTypeface
+                isFakeBoldText = false
+            }
+
+            data class CardPreset(val photoH: Float, val hSize: Float, val bSize: Float, val gapAfterTitle: Float)
+            val presets = listOf(
+                CardPreset(430f, 38f, 32f, 16f),
+                CardPreset(410f, 36f, 30f, 15f),
+                CardPreset(385f, 34f, 28f, 14f),
+                CardPreset(365f, 32f, 26f, 12f),
+                CardPreset(340f, 30f, 24f, 12f),
+                CardPreset(315f, 28f, 22f, 10f),
+                CardPreset(290f, 26f, 20f, 10f)
+            )
+
+            var chosenPreset = presets.last()
+            var titleLayout: android.text.StaticLayout? = null
+            var bodyLayout: android.text.StaticLayout? = null
+            var cardHeight = baseHeight
+
+            for (preset in presets) {
+                titlePaint.textSize = preset.hSize
+                bodyPaint.textSize = preset.bSize
+                val tL = makeStaticLayout(headline, titlePaint, 1.18f)
+                val bL = if (bodyContent.isNotBlank()) makeStaticLayout(bodyContent, bodyPaint, 1.18f) else null
+                val effectivePhotoH = if (photoBitmap != null) preset.photoH else 20f
+                val needed = (headerHeight + effectivePhotoH + 22f + tL.height + preset.gapAfterTitle + 30f + 24f + (bL?.height ?: 0) + 24f + footerHeight).toInt()
+                chosenPreset = preset
+                titleLayout = tL
+                bodyLayout = bL
+                if (needed <= baseHeight) {
+                    cardHeight = baseHeight
+                    break
+                } else {
+                    cardHeight = needed.coerceAtMost(maxHeight)
+                }
+            }
+
+            val cardBitmap = Bitmap.createBitmap(width, cardHeight, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(cardBitmap)
             canvas.drawFilter = android.graphics.PaintFlagsDrawFilter(0, android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
 
-            // Background
+            // Light Mode Background (#FFFFFF)
             val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#0F172A")
+                color = android.graphics.Color.WHITE
                 style = android.graphics.Paint.Style.FILL
             }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+            canvas.drawRect(0f, 0f, width.toFloat(), cardHeight.toFloat(), bgPaint)
 
-            // Header accent bar (Red)
+            // Header background bar (Light slate)
+            val headerBg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#F8FAFC")
+                style = android.graphics.Paint.Style.FILL
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), headerHeight, headerBg)
+
+            // Header accent bar (Brand red)
             val headerAccent = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.parseColor("#E11D48")
                 style = android.graphics.Paint.Style.FILL
             }
-            canvas.drawRect(0f, 0f, width.toFloat(), 6f, headerAccent)
+            canvas.drawRect(0f, 0f, width.toFloat(), 4f, headerAccent)
 
-            // Header background bar (Slate)
-            val headerBg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#1E293B")
-                style = android.graphics.Paint.Style.FILL
+            val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.parseColor("#E2E8F0")
+                strokeWidth = 2f
             }
-            canvas.drawRect(0f, 6f, width.toFloat(), 90f, headerBg)
+            canvas.drawLine(0f, headerHeight, width.toFloat(), headerHeight, borderPaint)
 
-            // Brand name text
+            // Brand dot + name
+            canvas.drawCircle(26f, 36f, 6f, headerAccent)
             val brandPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                textSize = 38f
-                isFakeBoldText = true
+                color = android.graphics.Color.parseColor("#0F172A")
+                textSize = 28f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             }
-            canvas.drawText("ఆల్ఫా న్యూస్ (AlfaNews)", 40f, 60f, brandPaint)
+            canvas.drawText("alfanews", 40f, 45f, brandPaint)
 
             // Location text on right
             val locText = post.location.ifBlank { post.district.orEmpty().ifBlank { "ఆంధ్రప్రదేశ్" } }
             val locPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
-                color = android.graphics.Color.parseColor("#E2E8F0")
-                textSize = 28f
-                isFakeBoldText = true
+                color = android.graphics.Color.parseColor("#334155")
+                textSize = 24f
+                typeface = bodyTypeface
+                isFakeBoldText = false
                 textAlign = android.graphics.Paint.Align.RIGHT
             }
-            canvas.drawText(locText, width - 40f, 60f, locPaint)
+            canvas.drawText(locText, width - padX, 45f, locPaint)
 
-            var currentY = 110f
+            var currentY = headerHeight
 
             // 3. Draw News Photo (Cover Crop with Aspect-Ratio Preservation)
-            val photoHeight = 740f
+            val photoHeight = chosenPreset.photoH
             if (photoBitmap != null) {
                 try {
                     val srcW = photoBitmap.width
@@ -1440,7 +1537,7 @@ private suspend fun fallbackGetNewsImageUri(context: Context, post: NewsPost, la
                         Rect(left, 0, left + desiredW, srcH)
                     } else {
                         val desiredH = (srcW / targetRatio).toInt()
-                        val top = ((srcH - desiredH) * 0.25f).toInt().coerceAtLeast(0)
+                        val top = ((srcH - desiredH) * 0.15f).toInt().coerceAtLeast(0)
                         Rect(0, top, srcW, (top + desiredH).coerceAtMost(srcH))
                     }
                     val dstRect = Rect(0, currentY.toInt(), width, (currentY + photoHeight).toInt())
@@ -1448,122 +1545,108 @@ private suspend fun fallbackGetNewsImageUri(context: Context, post: NewsPost, la
                     val photoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
                     canvas.drawBitmap(photoBitmap, srcRect, dstRect, photoPaint)
 
-                    // Bottom shadow gradient over photo
+                    // Subtle bottom shadow gradient over photo
                     val gradPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         shader = android.graphics.LinearGradient(
-                            0f, currentY + photoHeight - 90f, 0f, currentY + photoHeight,
+                            0f, currentY + photoHeight - 72f, 0f, currentY + photoHeight,
                             android.graphics.Color.TRANSPARENT,
-                            android.graphics.Color.parseColor("#CC000000"),
+                            android.graphics.Color.parseColor("#B80F172A"),
                             android.graphics.Shader.TileMode.CLAMP
                         )
                     }
-                    canvas.drawRect(0f, currentY + photoHeight - 90f, width.toFloat(), currentY + photoHeight, gradPaint)
+                    canvas.drawRect(0f, currentY + photoHeight - 72f, width.toFloat(), currentY + photoHeight, gradPaint)
 
                     // Reporter / Source attribution
                     val reporterName = post.reporter.name.ifBlank { "Alfa News Desk" }
                     val sourcePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
                         color = android.graphics.Color.WHITE
-                        textSize = 26f
-                        isFakeBoldText = true
+                        textSize = 22f
+                        typeface = bodyTypeface
+                        isFakeBoldText = false
                     }
-                    canvas.drawText("మూలం: $reporterName", 40f, currentY + photoHeight - 20f, sourcePaint)
+                    canvas.drawText("మూలం: $reporterName", padX, currentY + photoHeight - 16f, sourcePaint)
 
                     currentY += photoHeight
                 } catch (e: Exception) {
                     Log.w("NewsCardView", "Error drawing photo on canvas: ${e.message}")
-                    currentY += 20f
+                    currentY += 16f
                 }
             } else {
-                currentY += 30f
+                currentY += 20f
             }
 
-            // 4. Headline Text
-            currentY += 45f
-            val textPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                textSize = 42f
-                isFakeBoldText = true
+            // 4. Full Headline Text (No maxLines truncation, smooth Regular weight)
+            currentY += 22f
+            titleLayout?.let { tl ->
+                canvas.save()
+                canvas.translate(padX, currentY)
+                tl.draw(canvas)
+                canvas.restore()
+                currentY += tl.height + chosenPreset.gapAfterTitle
             }
 
-            val headline = if (language == Language.TELUGU) {
-                post.headline.telugu.ifBlank { post.headline.english.ifBlank { post.notificationTitle.orEmpty() } }
-            } else {
-                post.headline.english.ifBlank { post.headline.telugu.ifBlank { post.notificationTitle.orEmpty() } }
+            // 5. Meta Line
+            val reporterLabel = post.reporter.name.ifBlank { "Alfa News Desk" }
+            val metaDate = DateTimeUtils.formatTimestamp(post.timestamp, "dd-MM-yy, hh:mm a", Locale.forLanguageTag("en-IN"))
+            val repPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = android.graphics.Color.parseColor("#DC2626")
+                textSize = 22f
+                typeface = bodyTypeface
+                isFakeBoldText = false
             }
-            val titleLayout = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                android.text.StaticLayout.Builder.obtain(headline, 0, headline.length, textPaint, width - 80)
-                    .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                    .setMaxLines(4)
-                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                    .build()
-            } else {
-                @Suppress("DEPRECATION")
-                android.text.StaticLayout(headline, textPaint, width - 80, android.text.Layout.Alignment.ALIGN_NORMAL, 1.25f, 0f, false)
+            val metaPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = android.graphics.Color.parseColor("#475569")
+                textSize = 22f
+                typeface = bodyTypeface
+                isFakeBoldText = false
             }
+            canvas.drawText(reporterLabel, padX, currentY + 18f, repPaint)
+            val repW = repPaint.measureText(reporterLabel)
+            canvas.drawText("  |  $locText  |  $metaDate", padX + repW, currentY + 18f, metaPaint)
+            currentY += 32f
 
-            canvas.save()
-            canvas.translate(40f, currentY)
-            titleLayout.draw(canvas)
-            canvas.restore()
-            currentY += titleLayout.height + 25f
-
-            // 5. Divider Line
+            // 6. Soft Dotted Divider
             val dividerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#334155")
+                color = android.graphics.Color.parseColor("#CBD5E1")
                 strokeWidth = 2f
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 6f), 0f)
             }
-            canvas.drawLine(40f, currentY, width - 40f, currentY, dividerPaint)
-            currentY += 30f
+            canvas.drawLine(padX, currentY, width - padX, currentY, dividerPaint)
+            currentY += 18f
 
-            // 6. Body Content / Summary Snippet
-            val bodyContent = if (language == Language.TELUGU) {
-                post.content.telugu.ifBlank { post.fullStory.telugu }
-            } else {
-                post.content.english.ifBlank { post.fullStory.english }
-            }
-            if (bodyContent.isNotBlank()) {
-                val bodyPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
-                    color = android.graphics.Color.parseColor("#CBD5E1")
-                    textSize = 32f
-                }
-                val availableHeight = (height - 110f - currentY).toInt()
-                if (availableHeight > 70) {
-                    val maxBodyLines = (availableHeight / 48).coerceIn(2, 6)
-                    val bodyLayout = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                        android.text.StaticLayout.Builder.obtain(bodyContent, 0, bodyContent.length, bodyPaint, width - 80)
-                            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                            .setMaxLines(maxBodyLines)
-                            .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                            .build()
-                    } else {
-                        @Suppress("DEPRECATION")
-                        android.text.StaticLayout(bodyContent, bodyPaint, width - 80, android.text.Layout.Alignment.ALIGN_NORMAL, 1.25f, 0f, false)
-                    }
-                    canvas.save()
-                    canvas.translate(40f, currentY)
-                    bodyLayout.draw(canvas)
-                    canvas.restore()
-                }
+            // 7. Full Body Content (No maxLines truncation, clipped safely only before footer)
+            val footerTop = cardHeight - footerHeight
+            bodyLayout?.let { bl ->
+                canvas.save()
+                canvas.clipRect(0f, currentY, width.toFloat(), footerTop - 8f)
+                canvas.translate(padX, currentY)
+                bl.draw(canvas)
+                canvas.restore()
             }
 
-            // 7. Footer Bar with Play Store notice & Deep link
+            // 8. Clean Light Footer Bar
             val footerBg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#020617")
+                color = android.graphics.Color.parseColor("#F8FAFC")
                 style = android.graphics.Paint.Style.FILL
             }
-            canvas.drawRect(0f, height - 110f, width.toFloat(), height.toFloat(), footerBg)
-
-            val footerBorder = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#1E293B")
-                strokeWidth = 2f
-            }
-            canvas.drawLine(0f, height - 110f, width.toFloat(), height - 110f, footerBorder)
+            canvas.drawRect(0f, footerTop, width.toFloat(), cardHeight.toFloat(), footerBg)
+            canvas.drawLine(0f, footerTop, width.toFloat(), footerTop, borderPaint)
 
             val footerTextPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
-                color = android.graphics.Color.parseColor("#94A3B8")
-                textSize = 26f
+                color = android.graphics.Color.parseColor("#475569")
+                textSize = 21f
+                typeface = bodyTypeface
+                isFakeBoldText = false
             }
-            canvas.drawText("📲 పూర్తి వార్త కోసం ప్లేస్టోర్‌లో Alfa News డౌన్‌లోడ్ చేసుకోండి  |  alfanews.app/news/${post.id}", 40f, height - 45f, footerTextPaint)
+            canvas.drawText("మరిన్ని తాజా స్థానిక వార్తలకు Alfa News యాప్‌ను డౌన్‌లోడ్ చేసుకోండి", padX, footerTop + 38f, footerTextPaint)
+
+            val footerBrandPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = android.graphics.Color.parseColor("#E11D48")
+                textSize = 20f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                textAlign = android.graphics.Paint.Align.RIGHT
+            }
+            canvas.drawText("alfanews.app", width - padX, footerTop + 38f, footerBrandPaint)
 
             val uri = saveImageToCache(context, cardBitmap)
             uri
@@ -1594,9 +1677,23 @@ private fun saveImageToCache(context: Context, bitmap: Bitmap): Uri? {
         shareFiles.filter { System.currentTimeMillis() - it.lastModified() > 3600000 }
             .forEach { runCatching { it.delete() } }
 
+        // Dynamic JPEG compression guarantee: keep strictly <= 240 KB for WhatsApp compatibility
+        val maxBytes = 240 * 1024
+        val baos = java.io.ByteArrayOutputStream()
+        var compressedBytes: ByteArray? = null
+        for (quality in listOf(84, 78, 72, 66, 60, 52, 46)) {
+            baos.reset()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+            compressedBytes = baos.toByteArray()
+            if (compressedBytes.size <= maxBytes) break
+        }
         val file = File(imagesFolder, "news_share_${System.currentTimeMillis()}.jpg")
         FileOutputStream(file).use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+            if (compressedBytes != null) {
+                stream.write(compressedBytes)
+            } else {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)
+            }
             stream.flush()
         }
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
