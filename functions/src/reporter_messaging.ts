@@ -95,6 +95,7 @@ export const sendAdminReporterMessage = onCall(async (request) => {
     }
 
     const cleanText = String(text).trim();
+    const cleanType = String(type || 'CHAT').trim().toUpperCase();
     const senderName = senderData?.name || (isAdmin ? "AlfaNews Admin" : "Reporter");
 
     // Fetch reporter profile to keep conversation metadata populated
@@ -113,7 +114,7 @@ export const sendAdminReporterMessage = onCall(async (request) => {
         senderName,
         senderRole: isAdmin ? 'ADMIN' : 'REPORTER',
         text: cleanText,
-        type: type || 'CHAT', // 'CHAT' | 'WARNING' | 'BROADCAST' | 'NOTICE'
+        type: cleanType, // 'CHAT' | 'WARNING' | 'BROADCAST' | 'NOTICE'
         read: false,
         isManual: isAdmin,
         timestamp
@@ -138,13 +139,19 @@ export const sendAdminReporterMessage = onCall(async (request) => {
         lastMessageTime: timestamp,
         lastSenderRole: isAdmin ? 'ADMIN' : 'REPORTER',
         lastSenderId: senderId,
+        lastMessageType: cleanType,
         updatedAt: timestamp
     };
 
     if (isAdmin) {
         convUpdates.unreadCountForReporter = admin.firestore.FieldValue.increment(1);
+        convUpdates.unreadCountForAdmin = 0;
+        if (cleanType === 'WARNING') {
+            convUpdates.hasWarning = true;
+        }
     } else {
         convUpdates.unreadCountForAdmin = admin.firestore.FieldValue.increment(1);
+        convUpdates.unreadCountForReporter = 0;
     }
 
     await conversationRef.set(convUpdates, { merge: true });
@@ -162,6 +169,7 @@ export const sendAdminReporterMessage = onCall(async (request) => {
         // Reporter messaged Admin -> send push to all Admins
         const adminsSnapshot = await db.collection('users')
             .where('role', 'in', [UserRole.ADMIN, 'ADMIN', 'admin', 5, 5.0, '5'])
+            .limit(50)
             .get();
 
         const allAdminTokens: string[] = [];
@@ -224,6 +232,7 @@ export const broadcastToAllReporters = onCall(async (request) => {
             'STAFF_REPORTER', 'staff_reporter',
             'REGIONAL_INCHARGE', 'regional_incharge', 3, '3'
         ])
+        .limit(500)
         .get();
 
     if (reportersSnapshot.empty) {
@@ -271,6 +280,7 @@ export const broadcastToAllReporters = onCall(async (request) => {
             lastMessageTime: timestamp,
             lastSenderRole: 'ADMIN',
             lastSenderId: auth.uid,
+            lastMessageType: 'BROADCAST',
             unreadCountForReporter: admin.firestore.FieldValue.increment(1),
             updatedAt: timestamp
         }, { merge: true });

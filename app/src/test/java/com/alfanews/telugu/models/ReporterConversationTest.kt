@@ -95,4 +95,35 @@ class ReporterConversationTest {
         assertTrue(notice.isManual)
         assertEquals("Chief Editor", notice.senderName)
     }
+
+    @Test
+    fun testHasActiveWarning() {
+        // Explicit hasWarning flag persists even after a normal follow-up chat
+        val warnedThenChat = ReporterConversation(
+            reporterId = "rep_1",
+            lastSenderRole = "REPORTER",
+            lastMessage = "సరే సార్, పంపిస్తాను",
+            lastMessageType = "CHAT",
+            hasWarning = true
+        )
+        assertTrue(warnedThenChat.hasActiveWarning())
+
+        // Reporter sending warning emoji should NOT trigger admin Warnings tab
+        val reporterEmoji = ReporterConversation(
+            reporterId = "rep_2",
+            lastSenderRole = "REPORTER",
+            lastMessage = "⚠️ యాప్‌లో సమస్య ఉంది",
+            lastMessageType = "CHAT",
+            hasWarning = false
+        )
+        assertFalse(reporterEmoji.hasActiveWarning())
+
+        // Legacy admin warning without hasWarning/lastMessageType should still match
+        val legacyAdminWarning = ReporterConversation(
+            reporterId = "rep_3",
+            lastSenderRole = "ADMIN",
+            lastMessage = "గమనిక: హెచ్చరిక సందేశం"
+        )
+        assertTrue(legacyAdminWarning.hasActiveWarning())
+    }
 }

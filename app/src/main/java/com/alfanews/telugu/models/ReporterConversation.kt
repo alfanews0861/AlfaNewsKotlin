@@ -11,10 +11,19 @@ data class ReporterConversation(
     val lastMessageTime: Long = 0L,
     val lastSenderRole: String = "",
     val lastSenderId: String = "",
+    val lastMessageType: String = "",
+    val hasWarning: Boolean = false,
     val unreadCountForAdmin: Int = 0,
     val unreadCountForReporter: Int = 0,
     val updatedAt: Long = 0L
-)
+) {
+    fun hasActiveWarning(): Boolean {
+        return hasWarning ||
+            lastMessageType.equals("WARNING", ignoreCase = true) ||
+            (lastSenderRole.equals("ADMIN", ignoreCase = true) &&
+                (lastMessage.contains("⚠️") || lastMessage.contains("హెచ్చరిక")))
+    }
+}
 
 data class ReporterMessage(
     val id: String = "",

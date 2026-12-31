@@ -661,6 +661,8 @@ export interface ReporterConversation {
     lastMessage: string;
     lastMessageTime: number;
     lastSenderRole: string;
+    lastMessageType?: string;
+    hasWarning?: boolean;
     unreadCountForAdmin: number;
     unreadCountForReporter: number;
     updatedAt: number;

@@ -78,6 +78,7 @@ fun ReporterDeskChatView(
                 .document(reporterId)
                 .collection("messages")
                 .whereEqualTo("read", false)
+                .limit(100)
                 .get()
                 .await()
 
@@ -138,6 +139,7 @@ fun ReporterDeskChatView(
                             text = data["text"] as? String ?: "",
                             type = data["type"] as? String ?: "CHAT",
                             read = data["read"] as? Boolean ?: false,
+                            isManual = data["isManual"] as? Boolean ?: false,
                             timestamp = ts
                         )
                     } catch (_: Exception) {
@@ -211,7 +213,9 @@ fun ReporterDeskChatView(
                         "lastMessageTime" to nowTs,
                         "lastSenderRole" to "REPORTER",
                         "lastSenderId" to reporterId,
+                        "lastMessageType" to "CHAT",
                         "unreadCountForAdmin" to com.google.firebase.firestore.FieldValue.increment(1),
+                        "unreadCountForReporter" to 0,
                         "updatedAt" to nowTs
                     )
                     FirebaseService.db.collection("reporter_conversations")
@@ -281,15 +285,15 @@ fun ReporterDeskChatView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SuggestionChip(
-                            onClick = { sendMessage("నా పరిధిలోని వార్తలపై ఎడిటోరియల్ డెస్క్ పరిశీలన కావాలి.") },
+                            onClick = { inputText = "నా పరిధిలోని వార్తలపై ఎడిటోరియల్ డెస్క్ పరిశీలన కావాలి." },
                             label = { Text("వార్త పరిశీలన 📝", fontSize = 11.sp) }
                         )
                         SuggestionChip(
-                            onClick = { sendMessage("నా మండలంలో వార్తలు లేదా యాప్‌లో సాంకేతిక సమస్య ఉంది.") },
+                            onClick = { inputText = "నా మండలంలో వార్తలు లేదా యాప్‌లో సాంకేతిక సమస్య ఉంది." },
                             label = { Text("సమస్య తెలియజేయండి ⚠️", fontSize = 11.sp) }
                         )
                         SuggestionChip(
-                            onClick = { sendMessage("ఐడీ కార్డు లేదా ప్రొఫైల్ వివరాల సవరణ కొరకు సహాయం కావాలి.") },
+                            onClick = { inputText = "ఐడీ కార్డు లేదా ప్రొఫైల్ వివరాల సవరణ కొరకు సహాయం కావాలి." },
                             label = { Text("ఐడీ / ప్రొఫైల్ సాయం 🪪", fontSize = 11.sp) }
                         )
                     }

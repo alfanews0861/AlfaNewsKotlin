@@ -71,7 +71,7 @@ fun AdminReporterMessagingView(
 
     val unreadAdminCount = remember(conversations) { conversations.count { it.unreadCountForAdmin > 0 } }
     val unreadReporterCount = remember(conversations) { conversations.count { it.lastSenderRole == "ADMIN" && it.unreadCountForReporter > 0 } }
-    val warningCount = remember(conversations) { conversations.count { it.lastMessage.contains("⚠️") || it.lastMessage.contains("హెచ్చరిక") } }
+    val warningCount = remember(conversations) { conversations.count { it.hasActiveWarning() } }
     val readCount = remember(conversations) { conversations.count { it.unreadCountForAdmin == 0 && it.unreadCountForReporter == 0 } }
 
     // Safety watchdog: After 2.5s, turn off loading spinner if snapshot listener hasn't finished yet
@@ -171,12 +171,12 @@ fun AdminReporterMessagingView(
     val filteredConversations = remember(conversations, searchQuery, selectedTab, conversationFilter) {
         val q = searchQuery.trim().lowercase()
         val base = when (selectedTab) {
-            2 -> conversations.filter { it.lastMessage.contains("⚠️") || it.lastMessage.contains("హెచ్చరిక") }
+            2 -> conversations.filter { it.hasActiveWarning() }
             else -> when (conversationFilter) {
                 "UNREAD_ADMIN" -> conversations.filter { it.unreadCountForAdmin > 0 }
                 "UNREAD_REPORTER" -> conversations.filter { it.lastSenderRole == "ADMIN" && it.unreadCountForReporter > 0 }
                 "READ" -> conversations.filter { it.unreadCountForAdmin == 0 && it.unreadCountForReporter == 0 }
-                "WARNINGS" -> conversations.filter { it.lastMessage.contains("⚠️") || it.lastMessage.contains("హెచ్చరిక") }
+                "WARNINGS" -> conversations.filter { it.hasActiveWarning() }
                 else -> conversations
             }
         }
@@ -588,7 +588,7 @@ fun ConversationCard(conv: ReporterConversation, onClick: () -> Unit) {
     val hasUnreadByAdmin = conv.unreadCountForAdmin > 0
     val isPendingReporterRead = conv.lastSenderRole == "ADMIN" && conv.unreadCountForReporter > 0
     val isReadByReporter = conv.lastSenderRole == "ADMIN" && conv.unreadCountForReporter == 0
-    val isWarning = conv.lastMessage.contains("⚠️") || conv.lastMessage.contains("హెచ్చరిక")
+    val isWarning = conv.hasActiveWarning()
 
     // Gmail-style contrast:
     // UNREAD (చదవనివి): Elevated surface, Bold text, High Contrast, Primary border & Unread indicator dot
@@ -828,6 +828,7 @@ fun AdminOneOnOneChatView(
     var messages by remember { mutableStateOf<List<ReporterMessage>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var inputText by remember { mutableStateOf("") }
+    var selectedMessageType by remember { mutableStateOf("CHAT") }
     var isSending by remember { mutableStateOf(false) }
 
     val reporterId = reporter.reporterId
@@ -845,6 +846,7 @@ fun AdminOneOnOneChatView(
                     .document(reporterId)
                     .collection("messages")
                     .whereEqualTo("read", false)
+                    .limit(100)
                     .get()
                     .await()
             }
@@ -892,6 +894,7 @@ fun AdminOneOnOneChatView(
                             text = data["text"] as? String ?: "",
                             type = data["type"] as? String ?: "CHAT",
                             read = data["read"] as? Boolean ?: false,
+                            isManual = data["isManual"] as? Boolean ?: false,
                             timestamp = ts
                         )
                     } catch (_: Exception) {
@@ -915,8 +918,9 @@ fun AdminOneOnOneChatView(
         }
     }
 
-    fun sendMessage(customType: String = "CHAT", customText: String? = null) {
+    fun sendMessage(customType: String? = null, customText: String? = null) {
         val text = (customText ?: inputText).trim()
+        val typeToSend = (customType ?: selectedMessageType).uppercase()
         if (text.isEmpty() || isSending) return
 
         scope.launch {
@@ -927,7 +931,7 @@ fun AdminOneOnOneChatView(
                     val result = FirebaseFunctionsService.sendAdminReporterMessage(
                         reporterId = reporterId,
                         text = text,
-                        type = customType
+                        type = typeToSend
                     )
                     if (result.isSuccess) {
                         sentViaFunction = true
@@ -943,7 +947,7 @@ fun AdminOneOnOneChatView(
                         "senderName" to currentUser.name.ifBlank { "AlfaNews Admin" },
                         "senderRole" to "ADMIN",
                         "text" to text,
-                        "type" to customType,
+                        "type" to typeToSend,
                         "read" to false,
                         "isManual" to true,
                         "timestamp" to nowTs
@@ -954,7 +958,7 @@ fun AdminOneOnOneChatView(
                         .add(msgData)
                         .await()
 
-                    val convData = mapOf(
+                    val convData = mutableMapOf<String, Any>(
                         "reporterId" to reporterId,
                         "reporterName" to reporter.reporterName,
                         "reporterPhone" to reporter.reporterPhone,
@@ -965,9 +969,14 @@ fun AdminOneOnOneChatView(
                         "lastMessageTime" to nowTs,
                         "lastSenderRole" to "ADMIN",
                         "lastSenderId" to currentUser.id,
+                        "lastMessageType" to typeToSend,
                         "unreadCountForReporter" to com.google.firebase.firestore.FieldValue.increment(1),
+                        "unreadCountForAdmin" to 0,
                         "updatedAt" to nowTs
                     )
+                    if (typeToSend == "WARNING") {
+                        convData["hasWarning"] = true
+                    }
                     FirebaseService.db.collection("reporter_conversations")
                         .document(reporterId)
                         .set(convData, com.google.firebase.firestore.SetOptions.merge())
@@ -976,7 +985,10 @@ fun AdminOneOnOneChatView(
                     AnalyticsService.logAdminMessageSent("reporter")
                 }
 
-                if (customText == null) inputText = ""
+                if (customText == null) {
+                    inputText = ""
+                    selectedMessageType = "CHAT"
+                }
             } catch (e: Exception) {
                 val isCancellation = e is kotlinx.coroutines.CancellationException || 
                                      e.toString().contains("CancellationException") || 
@@ -1049,25 +1061,68 @@ fun AdminOneOnOneChatView(
                     .imePadding()
                     .background(MaterialTheme.colorScheme.surface)
             ) {
-                // Quick Action Chips
+                // Quick Action Chips (fill composer instead of sending immediately)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SuggestionChip(
-                        onClick = { sendMessage("NOTICE", "దయచేసి మీ ప్రాంత తాజా వార్తలను వెంటనే అప్‌డేట్ చేయండి.") },
+                        onClick = {
+                            selectedMessageType = "NOTICE"
+                            inputText = "దయచేసి మీ ప్రాంత తాజా వార్తలను వెంటనే అప్‌డేట్ చేయండి."
+                        },
                         label = { Text("వార్తలు పంపండి", fontSize = 11.sp) }
                     )
                     SuggestionChip(
-                        onClick = { sendMessage("CHAT", "మీరు పంపిన వార్త చాలా బాగుంది. అభినందనలు! 👏") },
+                        onClick = {
+                            selectedMessageType = "CHAT"
+                            inputText = "మీరు పంపిన వార్త చాలా బాగుంది. అభినందనలు! 👏"
+                        },
                         label = { Text("అభినందనలు 👏", fontSize = 11.sp) }
                     )
                     SuggestionChip(
-                        onClick = { sendMessage("WARNING", "గమనిక: వార్తల్లో సరైన ఫోటోలు మరియు పూర్తి వివరాలు పొందుపరచండి.") },
+                        onClick = {
+                            selectedMessageType = "WARNING"
+                            inputText = "గమనిక: వార్తల్లో సరైన ఫోటోలు మరియు పూర్తి వివరాలు పొందుపరచండి."
+                        },
                         label = { Text("హెచ్చరిక ⚠️", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
                     )
+                }
+
+                if (selectedMessageType != "CHAT") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isWarnType = selectedMessageType == "WARNING"
+                        InputChip(
+                            selected = true,
+                            onClick = { selectedMessageType = "CHAT" },
+                            label = {
+                                Text(
+                                    text = if (isWarnType) "⚠️ హెచ్చరిక సందేశం" else "📢 నోటీసు సందేశం",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Cancel type",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            colors = InputChipDefaults.inputChipColors(
+                                selectedContainerColor = if (isWarnType) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = if (isWarnType) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
                 }
 
                 Row(
@@ -1298,6 +1353,8 @@ private fun parseReporterConversationDoc(doc: DocumentSnapshot): ReporterConvers
             lastMessageTime = lastMsgTs,
             lastSenderRole = data["lastSenderRole"] as? String ?: "",
             lastSenderId = data["lastSenderId"] as? String ?: "",
+            lastMessageType = data["lastMessageType"] as? String ?: "",
+            hasWarning = data["hasWarning"] as? Boolean ?: false,
             unreadCountForAdmin = (data["unreadCountForAdmin"] as? Number)?.toInt() ?: 0,
             unreadCountForReporter = (data["unreadCountForReporter"] as? Number)?.toInt() ?: 0,
             updatedAt = updatedTs

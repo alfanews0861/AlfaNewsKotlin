@@ -18,7 +18,8 @@ const {
   increment,
   writeBatch,
   serverTimestamp,
-  limit
+  limit,
+  limitToLast
 } = _firestore as any;
 
 const { getFunctions, httpsCallable } = _functions as any;
@@ -63,10 +64,16 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const hasActiveWarning = (c: ReporterConversation): boolean =>
+    Boolean(c.hasWarning) ||
+    String(c.lastMessageType || '').toUpperCase() === 'WARNING' ||
+    (c.lastSenderRole === 'ADMIN' &&
+      ((c.lastMessage || '').includes('⚠️') || (c.lastMessage || '').includes('హెచ్చరిక')));
+
   // Unread summary metrics
   const unreadAdminCount = conversations.reduce((acc, c) => acc + (c.unreadCountForAdmin || 0), 0);
   const unreadReporterCount = conversations.filter(c => c.lastSenderRole === 'ADMIN' && (c.unreadCountForReporter || 0) > 0).length;
-  const warningCount = conversations.filter(c => (c.lastMessage || '').includes('⚠️') || (c.lastMessage || '').includes('హెచ్చరిక')).length;
+  const warningCount = conversations.filter(hasActiveWarning).length;
   const readCount = conversations.filter(c => (c.unreadCountForAdmin || 0) === 0 && (c.unreadCountForReporter || 0) === 0).length;
 
   // 1. If Reporter / Non-Admin: Automatically lock active conversation to their own reporter account
@@ -98,7 +105,8 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
     setLoadingConv(true);
     const q = query(
       collection(db, 'reporter_conversations'),
-      orderBy('updatedAt', 'desc')
+      orderBy('updatedAt', 'desc'),
+      limit(150)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot: any) => {
@@ -121,6 +129,8 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
           lastMessage: data.lastMessage || '',
           lastMessageTime: lastMsgTs,
           lastSenderRole: data.lastSenderRole || 'REPORTER',
+          lastMessageType: data.lastMessageType || '',
+          hasWarning: Boolean(data.hasWarning),
           unreadCountForAdmin: Number(data.unreadCountForAdmin || 0),
           unreadCountForReporter: Number(data.unreadCountForReporter || 0),
           updatedAt: updatedTs
@@ -217,8 +227,12 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
     }
 
     setLoadingMessages(true);
+    let hasClearedInitialUnread = false;
+    const initialUnreadCount = isAdmin
+      ? (activeReporter.unreadCountForAdmin || 0)
+      : (activeReporter.unreadCountForReporter || 0);
     const messagesCol = collection(db, 'reporter_conversations', activeReporter.reporterId, 'messages');
-    const q = query(messagesCol, orderBy('timestamp', 'asc'));
+    const q = query(messagesCol, orderBy('timestamp', 'asc'), limitToLast(150));
 
     const unsubscribe = onSnapshot(q, async (snapshot: any) => {
       const list: ReporterMessage[] = snapshot.docs.map((d: any) => {
@@ -235,6 +249,7 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
           text: data.text || '',
           type: data.type || 'CHAT',
           read: Boolean(data.read),
+          isManual: Boolean(data.isManual),
           timestamp: ts
         } as ReporterMessage;
       });
@@ -242,31 +257,27 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
       setMessages(list);
       setLoadingMessages(false);
 
-      // Auto mark messages as read and clear unread counter
+      // Auto mark incoming unread messages as read (checks snapshot docs directly so live messages while open are also cleared)
       try {
         const convRef = doc(db, 'reporter_conversations', activeReporter.reporterId);
-        if (isAdmin && (activeReporter.unreadCountForAdmin || 0) > 0) {
-          await updateDoc(convRef, { unreadCountForAdmin: 0 });
-          
-          const unreadMsgs = snapshot.docs.filter((d: any) => !d.data().read && d.data().senderRole !== 'ADMIN');
-          if (unreadMsgs.length > 0) {
-            const batch = writeBatch(db);
-            unreadMsgs.forEach((d: any) => {
-              batch.update(d.ref, { read: true });
-            });
-            await batch.commit();
-          }
-        } else if (!isAdmin && (activeReporter.unreadCountForReporter || 0) > 0) {
-          await updateDoc(convRef, { unreadCountForReporter: 0 });
-          
-          const unreadMsgs = snapshot.docs.filter((d: any) => !d.data().read && d.data().senderRole === 'ADMIN');
-          if (unreadMsgs.length > 0) {
-            const batch = writeBatch(db);
-            unreadMsgs.forEach((d: any) => {
-              batch.update(d.ref, { read: true });
-            });
-            await batch.commit();
-          }
+        const unreadMsgs = snapshot.docs.filter((d: any) => {
+          const dData = d.data();
+          if (dData.read) return false;
+          return isAdmin ? dData.senderRole !== 'ADMIN' : dData.senderRole === 'ADMIN';
+        });
+
+        const shouldResetCounter = unreadMsgs.length > 0 || (!hasClearedInitialUnread && initialUnreadCount > 0);
+        if (shouldResetCounter) {
+          hasClearedInitialUnread = true;
+          await updateDoc(convRef, isAdmin ? { unreadCountForAdmin: 0 } : { unreadCountForReporter: 0 });
+        }
+
+        if (unreadMsgs.length > 0) {
+          const batch = writeBatch(db);
+          unreadMsgs.forEach((d: any) => {
+            batch.update(d.ref, { read: true });
+          });
+          await batch.commit();
         }
       } catch (err) {
         console.error('Error marking messages as read:', err);
@@ -338,12 +349,16 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
           lastMessageTime: serverTimestamp ? serverTimestamp() : now,
           lastSenderRole: senderRole,
           lastSenderId: currentUser.id,
+          lastMessageType: currentType,
           updatedAt: serverTimestamp ? serverTimestamp() : now
         };
 
         if (isAdmin) {
           updateData.unreadCountForReporter = increment(1);
           updateData.unreadCountForAdmin = 0;
+          if (currentType === 'WARNING') {
+            updateData.hasWarning = true;
+          }
         } else {
           updateData.unreadCountForAdmin = increment(1);
           updateData.unreadCountForReporter = 0;
@@ -398,15 +413,13 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
     
     // Tab filter
     if (selectedTab === 2) {
-      const isWarn = (c.lastMessage || '').includes('⚠️') || (c.lastMessage || '').includes('హెచ్చరిక');
-      if (!isWarn) return false;
+      if (!hasActiveWarning(c)) return false;
     } else {
       if (conversationFilter === 'UNREAD_ADMIN' && (c.unreadCountForAdmin || 0) <= 0) return false;
       if (conversationFilter === 'UNREAD_REPORTER' && !(c.lastSenderRole === 'ADMIN' && (c.unreadCountForReporter || 0) > 0)) return false;
       if (conversationFilter === 'READ' && !((c.unreadCountForAdmin || 0) === 0 && (c.unreadCountForReporter || 0) === 0)) return false;
       if (conversationFilter === 'WARNINGS') {
-        const isWarn = (c.lastMessage || '').includes('⚠️') || (c.lastMessage || '').includes('హెచ్చరిక');
-        if (!isWarn) return false;
+        if (!hasActiveWarning(c)) return false;
       }
     }
 
@@ -666,7 +679,7 @@ const AdminReporterMessagingPage: React.FC<AdminReporterMessagingPageProps> = ({
                     const hasUnreadByAdmin = (conv.unreadCountForAdmin || 0) > 0;
                     const isPendingReporterRead = conv.lastSenderRole === 'ADMIN' && (conv.unreadCountForReporter || 0) > 0;
                     const isReadByReporter = conv.lastSenderRole === 'ADMIN' && (conv.unreadCountForReporter || 0) === 0;
-                    const isWarning = (conv.lastMessage || '').includes('⚠️') || (conv.lastMessage || '').includes('హెచ్చరిక');
+                    const isWarning = hasActiveWarning(conv);
 
                     // Gmail-style contrast:
                     // UNREAD: Elevated, bold, high contrast, colored ring, unread dot
